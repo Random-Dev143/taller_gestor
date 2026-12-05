@@ -79,6 +79,11 @@
           </div>
         </template>
         <div class="form-group">
+          <label>Horas productivas por persona y día</label>
+          <input type="number" form="form-config" v-model="form.horas_productivas_dia" min="1" max="24" step="0.5" required />
+          <small class="hint">Mecánicos y jefe de taller. Es la base de la capacidad que se ve al dar turnos (8 por defecto).</small>
+        </div>
+        <div class="form-group">
           <label>Puerto del servidor</label>
           <input type="number" form="form-config" v-model="form.puerto_servidor" required />
           <small class="hint hint--warn"><AppIcon name="alert" /> Si lo modificás, hay que reiniciar el servidor.</small>
@@ -178,7 +183,8 @@ const form = ref({
   hora_almuerzo_inicio: 13, hora_almuerzo_fin: 14, trabaja_corrido: false,
   puerto_servidor: 5881,
   slogan: '', direccion: '', cuit: '', telefono: '', email: '',
-  trabaja_sabados: true, sabado_hora_apertura: 8, sabado_hora_cierre: 13
+  trabaja_sabados: true, sabado_hora_apertura: 8, sabado_hora_cierre: 13,
+  horas_productivas_dia: 8
 })
 
 onMounted(async () => {
@@ -200,6 +206,7 @@ onMounted(async () => {
     telefono: c.telefono || '',     
     email: c.email || '',
     trabaja_sabados: c.trabaja_sabados === undefined ? true : c.trabaja_sabados === 1,
+    horas_productivas_dia: c.horas_productivas_dia || 8,
     sabado_hora_apertura: c.sabado_hora_apertura ?? 8,
     sabado_hora_cierre: c.sabado_hora_cierre ?? 13
   }

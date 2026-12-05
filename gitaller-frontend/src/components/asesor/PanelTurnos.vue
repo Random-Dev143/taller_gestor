@@ -16,16 +16,34 @@
       <!-- Lista agrupada por día, con la capacidad de cada uno -->
       <aside class="lista">
         <section v-for="dia in diasConTurnos" :key="dia.fecha" class="dia">
-          <header class="dia__cab">
+          <button type="button" class="dia__cab" :disabled="!dia.cap || !dia.cap.abierto" @click="alternarDia(dia.fecha)"
+            :aria-expanded="!!diaAbierto[dia.fecha]" :title="resumenCap(dia.cap)">
             <span class="dia__nombre">{{ nombreDia(dia.fecha) }}</span>
             <span v-if="dia.cap && !dia.cap.abierto" class="dia__cerrado">Cerrado</span>
-            <span v-else-if="dia.cap" class="dia__cap" :class="{ 'dia__cap--excedido': dia.cap.horas_comprometidas > dia.cap.horas_disponibles }"
-              :title="`Horas estimadas de turnos normales sobre horas disponibles de mecánicos. No incluye las OT que ya están en el taller.`">
-              {{ redondear(dia.cap.horas_comprometidas) }} / {{ redondear(dia.cap.horas_disponibles) }} h
-              <template v-if="dia.cap.horas_prioritarias > 0"> · +{{ redondear(dia.cap.horas_prioritarias) }} h prioridad</template>
+            <span v-else-if="dia.cap" class="dia__cap num" :class="{ 'dia__cap--excedido': dia.cap.horas_libres < 0 }">
+              {{ dia.cap.horas_libres < 0 ? `${redondear(-dia.cap.horas_libres)} h de sobrecupo` : `${redondear(dia.cap.horas_libres)} h libres` }}
+              <small>de {{ redondear(dia.cap.horas_disponibles) }} h</small>
             </span>
-          </header>
-          <div v-if="dia.cap && dia.cap.abierto" class="barra"><div class="barra__fill" :class="{ 'barra__fill--excedida': dia.cap.horas_comprometidas > dia.cap.horas_disponibles }" :style="{ width: porcentaje(dia.cap) + '%' }"></div></div>
+            <AppIcon v-if="dia.cap && dia.cap.abierto" :name="diaAbierto[dia.fecha] ? 'chevron-up' : 'chevron-down'" class="dia__chev" />
+          </button>
+          <div v-if="dia.cap && dia.cap.abierto" class="barra" role="img" :aria-label="resumenCap(dia.cap)">
+            <div class="barra__ot" :style="{ width: pctDe(dia.cap.horas_ot, dia.cap) + '%' }"></div>
+            <div class="barra__turnos" :class="{ 'barra__turnos--excedida': dia.cap.horas_libres < 0 }" :style="{ width: pctDe(dia.cap.horas_turnos, dia.cap, dia.cap.horas_ot) + '%' }"></div>
+          </div>
+          <div v-if="diaAbierto[dia.fecha] && dia.cap" class="dia__detalle">
+            <div class="dia__tot num">
+              <span><i class="k k--ot"></i>En taller {{ redondear(dia.cap.horas_ot) }} h</span>
+              <span><i class="k k--turnos"></i>Turnos {{ redondear(dia.cap.horas_turnos) }} h<template v-if="dia.cap.horas_prioritarias"> ({{ redondear(dia.cap.horas_prioritarias) }} h de garantías y retrabajos)</template></span>
+            </div>
+            <ul class="personas">
+              <li v-for="p in dia.cap.por_persona" :key="p.legajo">
+                <span class="personas__n">{{ p.nombre }}<small v-if="p.rol === 'jefe'"> · jefe</small></span>
+                <span class="personas__b"><i :style="{ width: Math.min(100, p.capacidad ? ((p.ot + p.turnos) / p.capacidad) * 100 : 0) + '%' }" :class="{ 'personas__b--lleno': p.libres <= 0 }"></i></span>
+                <span class="personas__l num" :class="{ 'personas__l--cero': p.libres <= 0 }">{{ redondear(p.libres) }} h</span>
+                <small v-if="p.ocupado_con.length" class="personas__oc">con OT {{ p.ocupado_con.map(o => o.ot).join(', ') }}</small>
+              </li>
+            </ul>
+          </div>
 
           <p v-if="dia.items.length === 0" class="dia__vacio">Sin turnos</p>
           <button v-for="t in dia.items" :key="t.id" type="button" class="item" :class="{ 'item--sel': seleccionado && seleccionado.id === t.id }" @click="seleccionar(t)">
@@ -37,7 +55,7 @@
                 <span v-if="t.tipo !== 'normal'" class="prio" :class="`prio--${t.tipo}`">{{ t.tipo === 'garantia' ? 'Garantía' : 'Retrabajo' }}</span>
               </span>
               <span class="item__l2" :title="$unidadCompleta(t.unidad)">{{ $modelo(t.unidad) }} · {{ t.cliente }}</span>
-              <span class="item__l3">{{ ESTADOS[t.estado].texto }}<template v-if="t.ot"> · OT {{ t.ot }}</template></span>
+              <span class="item__l3">{{ ESTADOS[t.estado].texto }}<template v-if="t.ot"> · OT {{ t.ot }}</template><template v-if="t.horas_estimadas"> · {{ t.horas_estimadas }} h</template><template v-if="t.mecanico_nombre"> · {{ t.mecanico_nombre }}</template></span>
             </span>
           </button>
         </section>
@@ -70,6 +88,7 @@
             <div><small>Teléfono</small><strong>{{ seleccionado.telefono || '—' }}</strong></div>
             <div><small>Correo</small><strong>{{ seleccionado.correo || '—' }}</strong></div>
             <div><small>Horas estimadas</small><strong>{{ seleccionado.horas_estimadas || 0 }} h</strong></div>
+            <div><small>Mecánico previsto</small><strong>{{ seleccionado.mecanico_nombre || 'Sin asignar' }}</strong></div>
             <div><small>Km estimado</small><strong>{{ seleccionado.km_estimado ?? '—' }}</strong></div>
             <div><small>Chasis</small><strong>{{ seleccionado.chasis || '—' }}</strong></div>
           </div>
@@ -204,8 +223,14 @@ const diasConTurnos = computed(() => {
   return dias
 })
 
+const diaAbierto = ref({})
+const alternarDia = (f) => { diaAbierto.value = { ...diaAbierto.value, [f]: !diaAbierto.value[f] } }
+const resumenCap = (c) => c && c.abierto
+  ? `Capacidad ${redondear(c.horas_disponibles)} h (personas × horas productivas) · en taller ${redondear(c.horas_ot)} h · turnos ${redondear(c.horas_turnos)} h · libres ${redondear(c.horas_libres)} h`
+  : 'Día sin atención'
+// Ancho (en % de la capacidad) de cada tramo de la barra; el de turnos se apila después del de OT.
+const pctDe = (horas, c, previo = 0) => c.horas_disponibles > 0 ? Math.max(0, Math.min(100 - (previo / c.horas_disponibles) * 100, (horas / c.horas_disponibles) * 100)) : 0
 const redondear = (n) => Math.round((Number(n) || 0) * 10) / 10
-const porcentaje = (c) => c.horas_disponibles > 0 ? Math.min(100, Math.round((c.horas_comprometidas / c.horas_disponibles) * 100)) : 100
 const nombreDia = (f) => new Date(`${f}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' })
 const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
 const fechaLarga = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
@@ -213,7 +238,7 @@ const fechaCorta = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('
 const nombreEvento = (t) => ({
   creado: 'Turno programado', editado: 'Turno modificado', reprogramado: 'Turno reprogramado', llamado: 'Llamado al cliente',
   confirmado: 'Confirmado', sin_confirmar: 'Sin confirmar', reprogramar: 'Pidió reprogramar', cancelado: 'Cancelado',
-  no_asistio: 'No asistió', ot_creada: 'OT creada'
+  no_asistio: 'No asistió', ot_creada: 'OT creada', tarea_asignada: 'Tarea asignada'
 }[t] || t)
 
 const cargar = async () => {
@@ -298,15 +323,36 @@ defineExpose({ cargar, abrirNuevo })
 
 .lista { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 6px; max-height: 76vh; overflow-y: auto; }
 .dia { padding: 8px 6px 4px; border-bottom: 1px solid var(--border-soft); }
-.dia__cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; }
+/* Encabezado del día: botón que despliega el detalle por persona */
+.dia__cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 2px 0; border: none; background: transparent; font: inherit; color: inherit; cursor: pointer; text-align: left; }
+.dia__cab:disabled { cursor: default; }
+.dia__chev { color: var(--muted); align-self: center; }
 .dia__nombre { font-weight: 700; text-transform: capitalize; }
-.dia__cap { font-size: 0.78rem; color: var(--text-soft); }
+
+.dia__cap { margin-left: auto; font-size: 0.8rem; font-weight: 650; color: var(--status-progress-text); }
+.dia__cap small { font-weight: 500; color: var(--muted); }
 .dia__cap--excedido { color: var(--warning); font-weight: 700; }
 .dia__cerrado { font-size: 0.78rem; color: var(--muted); }
 .dia__vacio { font-size: 0.82rem; color: var(--muted); margin: 4px 0; }
-.barra { height: 4px; background: var(--border-soft); border-radius: 3px; margin: 4px 0 6px; overflow: hidden; }
-.barra__fill { height: 100%; background: var(--success); }
-.barra__fill--excedida { background: var(--warning); }
+
+.barra { display: flex; height: 6px; background: var(--border-soft); border-radius: 4px; margin: 4px 0 6px; overflow: hidden; }
+.barra__ot { background: var(--muted); opacity: 0.7; }
+.barra__turnos { background: var(--success); }
+.barra__turnos--excedida { background: var(--amber); }
+.dia__detalle { margin: 0 0 8px; padding: 8px 10px; background: var(--surface-sub); border-radius: 8px; font-size: 0.8rem; }
+.dia__tot { display: flex; flex-direction: column; gap: 2px; color: var(--text-soft); margin-bottom: 8px; }
+.k { display: inline-block; width: 9px; height: 9px; border-radius: 3px; margin-right: 6px; }
+.k--ot { background: var(--muted); opacity: 0.7; }
+.k--turnos { background: var(--success); }
+.personas { list-style: none; margin: 0; padding: 0; display: grid; gap: 6px; }
+.personas li { display: grid; grid-template-columns: 1fr 70px 44px; align-items: center; gap: 8px; }
+.personas__n small { color: var(--muted); }
+.personas__b { height: 5px; background: var(--border-soft); border-radius: 3px; overflow: hidden; }
+.personas__b i { display: block; height: 100%; background: var(--success); }
+.personas__b i.personas__b--lleno { background: var(--amber); }
+.personas__l { text-align: right; font-weight: 650; color: var(--status-progress-text); }
+.personas__l--cero { color: var(--status-danger-text); }
+.personas__oc { grid-column: 1 / -1; color: var(--muted); margin-top: -3px; }
 
 .item { display: flex; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 7px 8px; margin: 2px 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
 .item:hover { background: var(--hover-row); }

@@ -12,7 +12,7 @@ const { all, get } = require('../../config/database');
 const turnosService = require('../turnos/turnos.service');
 const { getFinanciero } = require('../../services/informes/financiero');
 
-const UMBRAL_DIAS_ESTANCADA = 7;      // igual que la alerta de la tabla de OT
+const { CONDICIONES, OT_VIVA, UMBRAL_DIAS_ESTANCADA } = require('../../services/ot-condiciones');
 const UMBRAL_DIAS_PRESUPUESTO = 3;    // un presupuesto sin respuesta más de N días merece seguimiento
 const DIAS_FALTA_FACTURAR = 30;       // ventana por defecto de la lista de Finalizadas
 const LIMITE_ATENCION = 5;
@@ -24,8 +24,6 @@ const pct = (a, b) => b > 0 ? redondear(100 * a / b) : null;
 
 // Misma fórmula que MONTOS_EXPR del listado de OT y que los informes financieros.
 const MONTOS = `(COALESCE(o.monto_repuestos,0) + COALESCE(o.monto_mano_obra,0) + COALESCE(o.monto_repuestos_garantia,0) + COALESCE(o.monto_mano_obra_garantia,0) - (CASE WHEN o.descuento_estado = 'autorizado' THEN COALESCE(o.monto_descuento,0) ELSE 0 END))`;
-// OT del taller (sin la OT interna '0000' ni las anuladas).
-const OT_VIVA = `o.ot != '0000' AND COALESCE(o.anulada,0) = 0`;
 
 // ═════════════════════════════════════════════════════════════════
 //  PANEL DE INICIO ("qué está pasando hoy")
@@ -41,24 +39,15 @@ async function panel({ puedeFinanzas = false } = {}) {
     for (const f of filasEstado) por_estado[f.estado] = f.n;
     const en_taller = filasEstado.reduce((a, f) => a + f.n, 0);
 
-    const estancadas = await all(
+    // Las condiciones son las mismas que usa el listado de OT al filtrar (services/ot-condiciones.js).
+    const detalleOt = (cond) => all(
         `SELECT o.ot, o.patente, u.unidad, c.nombre AS cliente, o.estado_actual,
                 CAST(julianday('now') - julianday(o.fecha_apertura) AS INTEGER) AS dias
          FROM ordenes o JOIN unidades u ON o.patente = u.patente JOIN clientes c ON u.cliente_id = c.id
-         WHERE ${OT_VIVA} AND o.estado_actual != 'Finalizada' AND julianday('now') - julianday(o.fecha_apertura) > ?
-         ORDER BY o.fecha_apertura ASC`, [UMBRAL_DIAS_ESTANCADA]);
-
-    const listas = await all(
-        `SELECT o.ot, o.patente, u.unidad, c.nombre AS cliente
-         FROM ordenes o JOIN unidades u ON o.patente = u.patente JOIN clientes c ON u.cliente_id = c.id
-         WHERE ${OT_VIVA} AND o.estado_actual != 'Finalizada' AND COALESCE(o.controlada,0) = 0
-           AND (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) > 0
-           AND (SELECT COUNT(*) FROM actividades WHERE ot = o.ot AND estado != 'Finalizada') = 0
-         ORDER BY o.fecha_apertura ASC`);
-
-    const sinTareas = (await get(
-        `SELECT COUNT(*) AS n FROM ordenes o WHERE ${OT_VIVA} AND o.estado_actual != 'Finalizada'
-           AND NOT EXISTS (SELECT 1 FROM actividades a WHERE a.ot = o.ot)`)).n;
+         WHERE ${cond} ORDER BY o.fecha_apertura ASC`);
+    const estancadas = await detalleOt(CONDICIONES.estancadas);
+    const listas = await detalleOt(CONDICIONES.listas);
+    const sinTareas = (await get(`SELECT COUNT(*) AS n FROM ordenes o WHERE ${CONDICIONES.sin_tareas}`)).n;
 
     // ── Turnos de hoy ──
     const turnosHoy = await all(
@@ -72,9 +61,13 @@ async function panel({ puedeFinanzas = false } = {}) {
         confirmados: th.confirmado,
         sin_confirmar: th.sin_confirmar,
         llegaron: th.ot_creada,
+        // Capacidad = personas × horas productivas. Ocupadas = trabajo ya en el taller + turnos. Libres = lo que queda.
+        horas_disponibles: redondear(cap.horas_disponibles || 0),
+        horas_ot: redondear(cap.horas_ot || 0),
+        horas_turnos: redondear(cap.horas_turnos || 0),
         horas_comprometidas: redondear(cap.horas_comprometidas || 0),
         horas_prioritarias: redondear(cap.horas_prioritarias || 0),
-        horas_disponibles: redondear(cap.horas_disponibles || 0),
+        horas_libres: redondear(cap.horas_libres || 0),
         abierto: cap.abierto !== false
     };
 

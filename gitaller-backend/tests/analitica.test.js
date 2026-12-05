@@ -46,6 +46,33 @@ describe('analítica: panel de inicio', () => {
     });
 });
 
+describe('filtros de las tarjetas del Inicio', () => {
+    const total = async (filtro) => (await get(`/api/ordenes?estado=activas&limit=100&filtro=${filtro}`, { token })).data.total;
+
+    test('cada tarjeta coincide exactamente con las filas que muestra el listado filtrado', async () => {
+        const { data: p } = await get('/api/analitica/panel', { token });
+        expect(await total('estancadas')).toBe(p.taller.estancadas);
+        expect(await total('listas')).toBe(p.taller.listas_para_controlar);
+        expect(await total('sin_tareas')).toBe(p.taller.sin_tareas);
+        expect(await total('en_proceso')).toBe(p.taller.por_estado['En Proceso'] || 0);
+        expect(await total('en_espera')).toBe(p.taller.por_estado['En Espera'] || 0);
+    });
+
+    test('una OT nueva sin tareas aparece en "sin tareas asignadas" y el listado la trae', async () => {
+        const antes = await total('sin_tareas');
+        const ot = `9${Date.now().toString().slice(-7)}`;
+        const r = await post('/api/ordenes', { ot, cliente: `Cliente ${sufijo}`, patente: `FT${sufijo}`, unidad: 'Unidad Test', asesor_legajo: 'ADMIN' }, { token });
+        expect(r.status).toBe(200);
+        expect(await total('sin_tareas')).toBe(antes + 1);
+        const lista = (await get('/api/ordenes?estado=activas&limit=100&filtro=sin_tareas', { token })).data.data;
+        expect(lista.some(o => o.ot === ot)).toBe(true);
+        // Un filtro desconocido se ignora: trae todas las abiertas
+        const todas = (await get('/api/ordenes?estado=activas&limit=1&filtro=inventado', { token })).data.total;
+        const sinFiltro = (await get('/api/ordenes?estado=activas&limit=1', { token })).data.total;
+        expect(todas).toBe(sinFiltro);
+    });
+});
+
 describe('analítica: cruce de turnos, OT y presupuestos', () => {
     const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'gitaller-an-'));
     let base;

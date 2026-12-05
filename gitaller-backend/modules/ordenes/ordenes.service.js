@@ -32,6 +32,8 @@ const ORDENABLES = {
     fecha_cierre: 'o.fecha_cierre'
 };
 
+const { CONDICIONES, ESTADOS_POR_FILTRO } = require('../../services/ot-condiciones');
+
 async function listar(query) {
     const page = Math.max(1, parseInt(query.page) || 1);
     const limit = Math.min(100, Math.max(1, parseInt(query.limit) || 25));
@@ -43,6 +45,12 @@ async function listar(query) {
     if (query.estado === 'activas') where += ` AND o.estado_actual != 'Finalizada'`;
     else if (query.estado === 'finalizadas') where += ` AND o.estado_actual = 'Finalizada'`;
     else if (query.estado) { where += ` AND o.estado_actual = ?`; params.push(query.estado); }
+
+    // Filtros de atención (los de las tarjetas del Inicio): estancadas | listas | sin_tareas.
+    // También se aceptan por estado: en_proceso | en_espera | repuestos | terceros.
+    // Un valor desconocido se ignora, igual que `garantia`.
+    if (CONDICIONES[query.filtro]) where += ` AND (${CONDICIONES[query.filtro]})`;
+    else if (ESTADOS_POR_FILTRO[query.filtro]) { where += ` AND o.estado_actual = ? AND COALESCE(o.anulada,0) = 0`; params.push(ESTADOS_POR_FILTRO[query.filtro]); }
 
     // Solo se filtra con '1' (es garantía) o '0' (no es garantía); cualquier otro
     // valor (vacío, 'todas', etc.) se ignora y trae todas.

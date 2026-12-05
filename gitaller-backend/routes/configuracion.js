@@ -61,7 +61,7 @@ router.put('/', requireAuth(['usuario_gestionar']), async (req, res) => {
         nombre_taller, hora_apertura, hora_cierre, hora_almuerzo_inicio, 
         hora_almuerzo_fin, trabaja_corrido, puerto_servidor,
         slogan, direccion, cuit, telefono, email,
-        trabaja_sabados, sabado_hora_apertura, sabado_hora_cierre
+        trabaja_sabados, sabado_hora_apertura, sabado_hora_cierre, horas_productivas_dia
     } = req.body;
     
     await run(`
@@ -69,13 +69,14 @@ router.put('/', requireAuth(['usuario_gestionar']), async (req, res) => {
         nombre_taller = ?, hora_apertura = ?, hora_cierre = ?, 
         hora_almuerzo_inicio = ?, hora_almuerzo_fin = ?, trabaja_corrido = ?, puerto_servidor = ?,
         slogan = ?, direccion = ?, cuit = ?, telefono = ?, email = ?,
-        trabaja_sabados = ?, sabado_hora_apertura = ?, sabado_hora_cierre = ?
+        trabaja_sabados = ?, sabado_hora_apertura = ?, sabado_hora_cierre = ?, horas_productivas_dia = ?
         WHERE id = 1
     `, [
         nombre_taller, hora_apertura, hora_cierre, hora_almuerzo_inicio, 
         hora_almuerzo_fin, trabaja_corrido ? 1 : 0, puerto_servidor || 5881,
         slogan, direccion, cuit, telefono, email,
-        trabaja_sabados ? 1 : 0, sabado_hora_apertura, sabado_hora_cierre
+        trabaja_sabados ? 1 : 0, sabado_hora_apertura, sabado_hora_cierre,
+        Number(horas_productivas_dia) > 0 && Number(horas_productivas_dia) <= 24 ? Number(horas_productivas_dia) : 8
     ]);
     res.json({ status: 'Configuración actualizada' });
 });

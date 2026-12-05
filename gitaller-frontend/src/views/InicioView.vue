@@ -21,11 +21,11 @@
         <div class="kpis">
           <KpiCard label="En taller" icon="wrench" :value="panel.taller.en_taller" :sub="desgloseEstados" tone="primary" to="/ordenes" />
           <KpiCard label="Estancadas" icon="clock" :value="panel.taller.estancadas" :sub="`Abiertas hace más de ${panel.taller.umbral_dias_estancada} días`"
-            :tone="panel.taller.estancadas > 0 ? 'danger' : 'ok'" to="/ordenes" />
+            :tone="panel.taller.estancadas > 0 ? 'danger' : 'ok'" :to="filtro('estancadas')" />
           <KpiCard label="Listas para controlar" icon="check" :value="panel.taller.listas_para_controlar" sub="Con todas sus tareas terminadas"
-            :tone="panel.taller.listas_para_controlar > 0 ? 'warn' : 'neutral'" to="/ordenes" />
+            :tone="panel.taller.listas_para_controlar > 0 ? 'warn' : 'neutral'" :to="filtro('listas')" />
           <KpiCard label="Sin tareas asignadas" icon="alert" :value="panel.taller.sin_tareas" sub="OT abiertas que ningún mecánico tiene"
-            :tone="panel.taller.sin_tareas > 0 ? 'warn' : 'ok'" to="/ordenes" />
+            :tone="panel.taller.sin_tareas > 0 ? 'warn' : 'ok'" :to="filtro('sin_tareas')" />
         </div>
       </section>
 
@@ -38,10 +38,11 @@
             :progreso="panel.turnos_hoy.total ? (panel.turnos_hoy.llegaron / panel.turnos_hoy.total) * 100 : null" to="/turnos" />
           <KpiCard label="Confirmados sin OT" icon="phone" :value="panel.pendientes.turnos_confirmados_sin_ot" sub="Hoy y mañana: generá la OT cuando lleguen"
             :tone="panel.pendientes.turnos_confirmados_sin_ot > 0 ? 'warn' : 'ok'" to="/turnos" />
-          <KpiCard label="Ocupación de hoy" icon="target"
-            :value="panel.turnos_hoy.abierto ? `${panel.turnos_hoy.horas_comprometidas} / ${panel.turnos_hoy.horas_disponibles} h` : 'Cerrado'"
-            :sub="panel.turnos_hoy.horas_prioritarias ? `+ ${panel.turnos_hoy.horas_prioritarias} h de garantías y retrabajos` : 'Horas de turnos sobre horas de mecánicos'"
-            :progreso="panel.turnos_hoy.horas_disponibles ? (panel.turnos_hoy.horas_comprometidas / panel.turnos_hoy.horas_disponibles) * 100 : null" />
+          <KpiCard label="Lugar disponible hoy" icon="target"
+            :value="panel.turnos_hoy.abierto ? `${panel.turnos_hoy.horas_libres < 0 ? 0 : panel.turnos_hoy.horas_libres} h libres` : 'Cerrado'"
+            :sub="panel.turnos_hoy.abierto ? `${panel.turnos_hoy.horas_ot} h en taller · ${panel.turnos_hoy.horas_turnos} h de turnos · capacidad ${panel.turnos_hoy.horas_disponibles} h${panel.turnos_hoy.horas_libres < 0 ? ` · sobrecupo de ${-panel.turnos_hoy.horas_libres} h` : ''}` : 'Hoy el taller no trabaja'"
+            :tone="panel.turnos_hoy.horas_libres < 0 ? 'danger' : panel.turnos_hoy.abierto && panel.turnos_hoy.horas_libres < panel.turnos_hoy.horas_disponibles * 0.15 ? 'warn' : 'ok'"
+            :progreso="panel.turnos_hoy.horas_disponibles ? (panel.turnos_hoy.horas_comprometidas / panel.turnos_hoy.horas_disponibles) * 100 : null" to="/turnos" />
           <KpiCard v-if="puede('informe_operativo') || puede('informe_financiero')" label="Presupuestos sin respuesta" icon="file"
             :value="panel.pendientes.presupuestos_sin_respuesta" :sub="panel.pendientes.presupuestos_sin_respuesta ? `${moneda(panel.pendientes.presupuestos_monto)} esperando al cliente` : 'No hay presupuestos pendientes'"
             :tone="panel.pendientes.presupuestos_sin_respuesta > 0 ? 'warn' : 'ok'" :to="{ path: '/informes', query: { tab: 'turnos' } }" />
@@ -134,6 +135,9 @@ const desgloseEstados = computed(() => {
   const partes = ORDEN_ESTADOS.filter(([k]) => e[k]).map(([k, t]) => `${e[k]} ${t}`)
   return partes.length ? partes.join(' · ') : 'No hay órdenes abiertas'
 })
+
+// Las tarjetas del taller llevan a la lista de órdenes ya filtrada (el número de la tarjeta = las filas que se ven).
+const filtro = (f) => ({ path: '/ordenes', query: { filtro: f } })
 
 const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
 const ESTADOS = {

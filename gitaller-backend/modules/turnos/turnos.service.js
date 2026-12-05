@@ -7,6 +7,8 @@
 
 const { run, all, get } = require('../../config/database');
 const ordenesService = require('../ordenes/ordenes.service');
+const actividadesService = require('../actividades/actividades.service');
+const capacidadService = require('./capacidad.service');
 
 const TIPOS = ['normal', 'garantia', 'retrabajo'];
 const ESTADOS_MANUALES = ['sin_confirmar', 'confirmado', 'reprogramar', 'cancelado', 'no_asistio'];
@@ -46,6 +48,14 @@ async function diasDeAntelacion(fechaHoraUtc) {
     return r.dias;
 }
 
+// El mecánico previsto para el turno tiene que ser un mecánico o el jefe de taller (los dos tienen capacidad de trabajo).
+async function validarMecanico(legajo) {
+    if (!legajo) return null;
+    const l = await get(`SELECT legajo, rol FROM legajos WHERE legajo = ?`, [legajo]);
+    if (!l || !['mecanico', 'jefe'].includes(l.rol)) throw fail(400, 'El mecánico elegido no existe o no es mecánico ni jefe de taller.');
+    return l.legajo;
+}
+
 function leerDatos(body, parcial = false) {
     const d = {};
     const set = (k, v) => { if (!parcial || body[k] !== undefined) d[k] = v; };
@@ -68,6 +78,7 @@ function leerDatos(body, parcial = false) {
     set('telefono', txt(body.telefono));
     set('correo', txt(body.correo));
     set('motivo', txt(body.motivo));
+    if (!parcial || body.mecanico_legajo !== undefined) d.mecanico_legajo = txt(body.mecanico_legajo) || null;
     if (!parcial || body.horas_estimadas !== undefined) {
         const h = Number(body.horas_estimadas);
         d.horas_estimadas = Number.isFinite(h) && h > 0 ? h : 0;
@@ -90,17 +101,18 @@ function leerDatos(body, parcial = false) {
 
 async function crear(body, usuario) {
     const d = leerDatos(body);
+    d.mecanico_legajo = await validarMecanico(d.mecanico_legajo);
     const dias = await diasDeAntelacion(d.fecha_hora);
     const nace_confirmado = dias <= DIAS_SIN_CONFIRMACION;
     const asesor = txt(body.asesor_legajo) || (usuario && usuario.legajo) || null;
 
     const r = await run(
         `INSERT INTO turnos (fecha_hora, tipo, estado, cliente, patente, unidad, chasis, contacto_nombre, telefono, correo,
-                             motivo, horas_estimadas, km_estimado, asesor_legajo, confirmado_via, confirmado_en, creado_por)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?)`,
+                             motivo, horas_estimadas, km_estimado, asesor_legajo, confirmado_via, confirmado_en, creado_por, mecanico_legajo)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?, ?)`,
         [d.fecha_hora, d.tipo, nace_confirmado ? 'confirmado' : 'sin_confirmar', d.cliente, d.patente, d.unidad, d.chasis,
          d.contacto_nombre, d.telefono, d.correo, d.motivo, d.horas_estimadas, d.km_estimado, asesor,
-         nace_confirmado ? 'otorgado_con_antelacion' : null, nombreUsuario(usuario)]
+         nace_confirmado ? 'otorgado_con_antelacion' : null, nombreUsuario(usuario), d.mecanico_legajo]
     );
     const id = r.lastID;
     await evento(id, 'creado', nace_confirmado ? 'Turno otorgado con poca antelación: no requiere confirmación.' : 'Turno programado.', nombreUsuario(usuario));
@@ -108,7 +120,7 @@ async function crear(body, usuario) {
 }
 
 async function obtener(id) {
-    const turno = await get(`SELECT t.*, o.estado_actual AS ot_estado FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot WHERE t.id = ?`, [id]);
+    const turno = await get(`SELECT t.*, o.estado_actual AS ot_estado, lm.nombre AS mecanico_nombre FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot LEFT JOIN legajos lm ON lm.legajo = t.mecanico_legajo WHERE t.id = ?`, [id]);
     if (!turno) throw fail(404, 'Turno no encontrado.');
     turno.eventos = await all(`SELECT id, tipo, detalle, usuario, ts FROM turno_eventos WHERE turno_id = ? ORDER BY ts, id`, [id]);
     return turno;
@@ -120,6 +132,7 @@ async function actualizar(id, body, usuario) {
     if (turno.estado === 'cancelado') throw fail(409, 'El turno está cancelado.');
 
     const d = leerDatos(body, true);
+    if ('mecanico_legajo' in d) d.mecanico_legajo = await validarMecanico(d.mecanico_legajo);
     const campos = Object.keys(d);
     if (campos.length === 0) return { status: 'Sin cambios', id: turno.id, estado: turno.estado };
 
@@ -183,8 +196,8 @@ async function listar({ desde, hasta, estado } = {}) {
     let filtro = '';
     if (estado) { filtro = ' AND t.estado = ?'; params.push(estado); }
     return all(
-        `SELECT t.*, o.estado_actual AS ot_estado, date(t.fecha_hora, 'localtime') AS dia
-         FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot
+        `SELECT t.*, o.estado_actual AS ot_estado, lm.nombre AS mecanico_nombre, date(t.fecha_hora, 'localtime') AS dia
+         FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot LEFT JOIN legajos lm ON lm.legajo = t.mecanico_legajo
          WHERE date(t.fecha_hora, 'localtime') BETWEEN ? AND ?${filtro}
          ORDER BY t.fecha_hora, t.id`, params);
 }
@@ -259,57 +272,32 @@ async function generarOt(id, body, usuario) {
          WHERE patente = ?`,
         [turno.telefono || '', turno.correo || '', turno.contacto_nombre || '', turno.chasis || '', turno.patente]);
 
-    return { status: 'OT creada desde el turno', ot, turno_id: id };
+    // Si el turno ya tenía mecánico y horas previstas, se deja la tarea asignada para que la vea en su tablero.
+    let tarea = { creada: false };
+    if (body.crear_tarea !== false && turno.mecanico_legajo && Number(turno.horas_estimadas) > 0) {
+        try {
+            await actividadesService.asignarAOrden(ot, {
+                descripcion: turno.motivo || 'Trabajos del turno',
+                tiempo_estimado: Number(turno.horas_estimadas),
+                legajos_mecanicos: [turno.mecanico_legajo],
+                jefe_legajo: null,
+                es_rutina: false
+            });
+            await evento(id, 'tarea_asignada', `${turno.horas_estimadas} h para ${turno.mecanico_legajo}`, nombreUsuario(usuario));
+            tarea = { creada: true, legajo: turno.mecanico_legajo, horas: Number(turno.horas_estimadas) };
+        } catch (e) {
+            console.error('⚠️ turnos: no se pudo asignar la tarea del turno', e.message);
+            tarea = { creada: false, aviso: 'La OT se creó, pero no se pudo asignar la tarea al mecánico: asignala desde la OT.' };
+        }
+    }
+
+    return { status: 'OT creada desde el turno', ot, turno_id: id, tarea };
 }
 
 // ─── Capacidad ───────────────────────────────────────────────────────
-// Horas disponibles = mecánicos × horas de jornada − ausencias (excepciones_mecanicos).
-// Horas comprometidas = horas estimadas de los turnos vigentes del día. Es un indicador de ayuda:
-// no incluye las OT que ya están en el taller, ni bloquea. Garantías y retrabajos se informan
-// aparte porque se pueden dar como sobreturno.
-async function capacidad({ desde, hasta } = {}) {
-    const hoy = (await get(`SELECT date('now', 'localtime') AS d`)).d;
-    const d1 = fechaValida(desde) ? desde : hoy;
-    const d2 = fechaValida(hasta) ? hasta : (await get(`SELECT date(?, '+6 day') AS d`, [d1])).d;
-    if ((new Date(d2) - new Date(d1)) / 86400000 > 62) throw fail(400, 'El rango máximo es de 62 días.');
-
-    const cfg = (await get(`SELECT * FROM configuracion WHERE id = 1`)) || {};
-    const mecanicos = (await get(`SELECT COUNT(*) AS n FROM legajos WHERE rol = 'mecanico'`)).n;
-    const feriados = new Set((await all(`SELECT fecha FROM feriados WHERE fecha BETWEEN ? AND ?`, [d1, d2])).map(f => f.fecha));
-    const ausencias = await all(`SELECT fecha, horas_descontadas FROM excepciones_mecanicos WHERE fecha BETWEEN ? AND ?`, [d1, d2]);
-    const turnos = await all(
-        `SELECT date(fecha_hora, 'localtime') AS dia, tipo, horas_estimadas FROM turnos
-         WHERE estado IN ('sin_confirmar','confirmado','ot_creada') AND date(fecha_hora, 'localtime') BETWEEN ? AND ?`, [d1, d2]);
-
-    const horasDeJornada = (dow) => {
-        if (dow === 0) return 0;
-        if (dow === 6) return cfg.trabaja_sabados ? Math.max(0, (cfg.sabado_hora_cierre ?? 13) - (cfg.sabado_hora_apertura ?? 8)) : 0;
-        const bruto = (cfg.hora_cierre ?? 18) - (cfg.hora_apertura ?? 8);
-        const almuerzo = cfg.trabaja_corrido ? 0 : Math.max(0, (cfg.hora_almuerzo_fin ?? 14) - (cfg.hora_almuerzo_inicio ?? 13));
-        return Math.max(0, bruto - almuerzo);
-    };
-
-    const dias = [];
-    const cursor = new Date(`${d1}T12:00:00`);
-    const fin = new Date(`${d2}T12:00:00`);
-    while (cursor <= fin) {
-        const fecha = `${cursor.getFullYear()}-${pad(cursor.getMonth() + 1)}-${pad(cursor.getDate())}`;
-        const jornada = feriados.has(fecha) ? 0 : horasDeJornada(cursor.getDay());
-        const descuento = ausencias.filter(a => a.fecha === fecha)
-            .reduce((acc, a) => acc + Math.min(Number(a.horas_descontadas) || 0, jornada), 0);
-        const delDia = turnos.filter(t => t.dia === fecha);
-        dias.push({
-            fecha,
-            abierto: jornada > 0,
-            horas_disponibles: Math.max(0, mecanicos * jornada - descuento),
-            horas_comprometidas: delDia.filter(t => t.tipo === 'normal').reduce((a, t) => a + (t.horas_estimadas || 0), 0),
-            horas_prioritarias: delDia.filter(t => t.tipo !== 'normal').reduce((a, t) => a + (t.horas_estimadas || 0), 0),
-            turnos: delDia.length
-        });
-        cursor.setDate(cursor.getDate() + 1);
-    }
-    return { mecanicos, dias };
-}
+// Ver capacidad.service.js: personas × horas productivas, menos el trabajo ya en el taller y los turnos.
+const capacidad = (q) => capacidadService.simular(q);
+const disponibilidad = (q) => capacidadService.disponibilidad(q);
 
 // ─── Legajo digital de una OT ────────────────────────────────────────
 async function legajo(ot) {
@@ -331,5 +319,5 @@ async function legajo(ot) {
 
 module.exports = {
     crear, obtener, actualizar, cambiarEstado, registrarLlamado, listar, resumen,
-    siguienteOt, ultimoKm, generarOt, capacidad, legajo
+    siguienteOt, ultimoKm, generarOt, capacidad, disponibilidad, legajo
 };

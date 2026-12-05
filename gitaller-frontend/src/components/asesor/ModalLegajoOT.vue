@@ -154,7 +154,7 @@ const tipoTurno = (t) => ({ normal: 'normal', garantia: 'garantía', retrabajo: 
 const nombreEvento = (t) => ({
   creado: 'Turno programado', editado: 'Turno modificado', reprogramado: 'Turno reprogramado', llamado: 'Llamado al cliente',
   confirmado: 'Confirmado', sin_confirmar: 'Sin confirmar', reprogramar: 'Pidió reprogramar', cancelado: 'Cancelado',
-  no_asistio: 'No asistió', ot_creada: 'OT creada'
+  no_asistio: 'No asistió', ot_creada: 'OT creada', tarea_asignada: 'Tarea asignada al mecánico'
 }[t] || t)
 
 const cargar = async () => {

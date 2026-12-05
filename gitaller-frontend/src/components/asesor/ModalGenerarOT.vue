@@ -43,6 +43,11 @@
           </div>
         </div>
 
+        <label v-if="turno.mecanico_legajo && Number(turno.horas_estimadas) > 0" class="check-tarea">
+          <input type="checkbox" v-model="form.crear_tarea" />
+          <span>Dejar la tarea asignada a <strong>{{ turno.mecanico_nombre || turno.mecanico_legajo }}</strong> ({{ turno.horas_estimadas }} h) para que la vea en su tablero</span>
+        </label>
+
         <p v-if="advertenciaKm" class="aviso">{{ advertenciaKm }}</p>
 
         <div style="display: flex; gap: 10px; margin-top: 12px;">
@@ -71,7 +76,8 @@ const form = ref({
   kilometraje: props.turno.km_estimado ? String(props.turno.km_estimado) : '',
   asesor_legajo: props.turno.asesor_legajo || authStore.usuario?.legajo || '',
   es_no_iveco: 0,
-  ot_retrabajo_origen: ''
+  ot_retrabajo_origen: '',
+  crear_tarea: true
 })
 const ultimo = ref({ km: null, ot: null })
 const enviando = ref(false)
@@ -94,7 +100,8 @@ const generar = async () => {
   enviando.value = true
   try {
     const r = await fetchJSON(`/turnos/${props.turno.id}/generar-ot`, { method: 'POST', body: JSON.stringify(form.value) })
-    toast.success(`OT ${r.ot} creada desde el turno`)
+    toast.success(r.tarea?.creada ? `OT ${r.ot} creada y tarea asignada a ${props.turno.mecanico_nombre || r.tarea.legajo}` : `OT ${r.ot} creada desde el turno`)
+    if (r.tarea?.aviso) toast.error(r.tarea.aviso)
     emit('creada', r.ot)
   } catch (err) { toast.error(errMsg(err)) }
   finally { enviando.value = false }
@@ -105,5 +112,7 @@ const generar = async () => {
 .resumen { background: var(--border-soft); border: 1px solid var(--border); border-radius: 8px; padding: 10px 14px; margin: 10px 0 14px; display: grid; gap: 2px; }
 .sub { font-size: 0.82rem; color: var(--text-soft); }
 .sin-conf { color: var(--warning); }
+.check-tarea { display: flex; align-items: flex-start; gap: 10px; margin-top: 4px; padding: 10px 12px; background: var(--surface-sub); border: 1px solid var(--border-soft); border-radius: 8px; font-size: 0.88rem; cursor: pointer; }
+.check-tarea input { margin-top: 3px; }
 .aviso { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 0.88rem; background: var(--warning-light); border: 1px solid var(--warning); color: var(--text); }
 </style>

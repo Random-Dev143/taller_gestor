@@ -8,11 +8,13 @@
     <PanelGarantias v-if="modo === 'finalizadas' && subTab === 'garantias'" />
 
     <template v-else>
-      <!-- Cómo está el taller, de un vistazo (solo en la lista de OT abiertas) -->
-      <div v-if="modo === 'activas' && resumen" class="estados" aria-label="Resumen de órdenes abiertas">
-        <span v-for="e in chipsEstado" :key="e.texto" class="estados__chip" :class="`estados__chip--${e.tono}`">
+      <!-- Cómo está el taller, de un vistazo. Cada número es un filtro: tocarlo muestra solo esas órdenes. -->
+      <div v-if="modo === 'activas' && resumen" class="estados" role="group" aria-label="Filtrar órdenes abiertas">
+        <button v-for="e in chipsEstado" :key="e.filtro" type="button" class="estados__chip" :class="[`estados__chip--${e.tono}`, { 'estados__chip--on': filtroActivo === e.filtro }]"
+          :aria-pressed="filtroActivo === e.filtro" @click="alternarFiltro(e.filtro)">
           <strong class="num">{{ e.n }}</strong> {{ e.texto }}
-        </span>
+        </button>
+        <button v-if="filtroActivo" type="button" class="estados__quitar" @click="alternarFiltro(filtroActivo)"><AppIcon name="x" /> Quitar filtro</button>
       </div>
 
       <div class="header-row">
@@ -58,7 +60,10 @@
           @ver-legajo="abrirLegajo"
           @refrescar="cargarDatos"
         />
-        <p v-if="ots.length === 0 && busqueda.trim() && modo === 'activas'" class="sin-resultados">
+        <p v-if="ots.length === 0 && filtroActivo && modo === 'activas'" class="sin-resultados">
+          Ninguna orden cumple este filtro. <a href="#" @click.prevent="alternarFiltro(filtroActivo)">Ver todas</a>
+        </p>
+        <p v-else-if="ots.length === 0 && busqueda.trim() && modo === 'activas'" class="sin-resultados">
           No hay órdenes abiertas que coincidan con "{{ busqueda.trim() }}".
           <router-link :to="{ path: '/finalizadas', query: { q: busqueda.trim() } }">Buscar también en finalizadas</router-link>
         </p>
@@ -89,7 +94,7 @@
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
-import { useRoute } from 'vue-router'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../composables/useApi'
 import { useToast, errMsg } from '../composables/useToast'
 import { usePdfGenerator } from '../composables/usePdfGenerator'
@@ -109,6 +114,7 @@ import ModalAsignar from '../components/jefe/ModalAsignar.vue'
 const props = defineProps({ modo: { type: String, default: 'activas' } }) // 'activas' | 'finalizadas'
 
 const route = useRoute()
+const router = useRouter()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()
@@ -153,16 +159,26 @@ const legajoJefe = () => authStore.usuario?.legajo || localStorage.getItem('lega
   return v || ''
 })()
 
+// Filtro activo: viene de la dirección (?filtro=estancadas) para poder llegar desde el Inicio o compartir el enlace.
+const FILTROS_VALIDOS = ['en_proceso', 'en_espera', 'repuestos', 'terceros', 'estancadas', 'listas', 'sin_tareas']
+const filtroActivo = computed(() => (props.modo === 'activas' && FILTROS_VALIDOS.includes(String(route.query.filtro))) ? String(route.query.filtro) : '')
+const alternarFiltro = (f) => {
+  const query = { ...route.query }
+  if (filtroActivo.value === f) delete query.filtro; else query.filtro = f
+  router.replace({ query })
+}
+
 const chipsEstado = computed(() => {
   const t = resumen.value?.taller; if (!t) return []
   const e = t.por_estado || {}
   return [
-    { n: e['En Proceso'] || 0, texto: 'en proceso', tono: 'ok' },
-    { n: e['En Espera'] || 0, texto: 'en espera', tono: 'wait' },
-    { n: e['Espera de Repuestos'] || 0, texto: 'esperando repuestos', tono: 'warn' },
-    { n: e['Trabajos de Terceros'] || 0, texto: 'en terceros', tono: 'violet' },
-    { n: t.estancadas, texto: `estancadas (+${t.umbral_dias_estancada} d)`, tono: t.estancadas ? 'danger' : 'wait' },
-    { n: t.listas_para_controlar, texto: 'listas para controlar', tono: t.listas_para_controlar ? 'primary' : 'wait' }
+    { filtro: 'en_proceso', n: e['En Proceso'] || 0, texto: 'en proceso', tono: 'ok' },
+    { filtro: 'en_espera', n: e['En Espera'] || 0, texto: 'en espera', tono: 'wait' },
+    { filtro: 'repuestos', n: e['Espera de Repuestos'] || 0, texto: 'esperando repuestos', tono: 'warn' },
+    { filtro: 'terceros', n: e['Trabajos de Terceros'] || 0, texto: 'en terceros', tono: 'violet' },
+    { filtro: 'estancadas', n: t.estancadas, texto: `estancadas (+${t.umbral_dias_estancada} d)`, tono: t.estancadas ? 'danger' : 'wait' },
+    { filtro: 'listas', n: t.listas_para_controlar, texto: 'listas para controlar', tono: t.listas_para_controlar ? 'primary' : 'wait' },
+    { filtro: 'sin_tareas', n: t.sin_tareas, texto: 'sin tareas asignadas', tono: t.sin_tareas ? 'warn' : 'wait' }
   ]
 })
 
@@ -171,6 +187,7 @@ const cargarDatos = async () => {
   try {
     const params = new URLSearchParams({ estado: props.modo, page: page.value, limit: LIMIT })
     if (busqueda.value.trim()) params.set('busqueda', busqueda.value.trim())
+    if (filtroActivo.value) params.set('filtro', filtroActivo.value)
     if (sortBy.value) { params.set('sortBy', sortBy.value); params.set('sortDir', sortDir.value) }
     if (props.modo === 'finalizadas') {
       if (soloFaltaFacturar.value) params.set('facturacion', 'pendientes')
@@ -219,6 +236,7 @@ const resetearFechas = () => { fechaDesde.value = fechaLocalISO(DIAS_POR_DEFECTO
 
 // La búsqueda global de la barra superior llega como ?q=
 watch(() => route.query.q, (q) => { busqueda.value = String(q || ''); page.value = 1; cargarDatos() })
+watch(() => route.query.filtro, () => { page.value = 1; cargarDatos() })
 watch(subTab, (t) => { if (t === 'ordenes') cargarDatos() })
 
 const abrirAsignacion = (ot) => { otSeleccionada.value = ot; actividadAEditar.value = null; showModalAsignar.value = true }
@@ -286,9 +304,14 @@ onMounted(cargarDatos)
 <style scoped>
 .estados { display: flex; flex-wrap: wrap; gap: 8px; margin-bottom: 14px; }
 .estados__chip {
-  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px;
-  background: var(--chip-bg); color: var(--text-soft); font-size: 0.82rem;
+  display: inline-flex; align-items: baseline; gap: 6px; padding: 5px 12px; border-radius: 999px; border: 1px solid transparent;
+  background: var(--chip-bg); color: var(--text-soft); font: inherit; font-size: 0.82rem; cursor: pointer;
+  transition: border-color 0.12s, box-shadow 0.12s;
 }
+.estados__chip:hover { border-color: var(--muted); }
+.estados__chip--on { border-color: var(--primary-text); box-shadow: 0 0 0 2px var(--focus-ring); font-weight: 650; }
+.estados__quitar { display: inline-flex; align-items: center; gap: 5px; padding: 5px 10px; border: none; background: transparent; color: var(--primary-text); font: inherit; font-size: 0.82rem; font-weight: 600; cursor: pointer; }
+.estados__quitar:hover { text-decoration: underline; }
 .estados__chip strong { font-size: 0.95rem; color: var(--text); }
 .estados__chip--ok { background: var(--status-progress-bg); color: var(--status-progress-text); }
 .estados__chip--warn { background: var(--status-warn-bg); color: var(--status-warn-text); }
