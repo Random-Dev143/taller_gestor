@@ -20,11 +20,12 @@
       <p v-else-if="!cargando && !filas.length" class="empty-state">No hay operaciones que coincidan.<template v-if="puedeCargar"> <button class="btn btn-outline btn-sm" @click="abrirDesdeBusqueda">Cargarla</button></template></p>
       <div v-else class="table-wrapper">
         <table>
-          <thead><tr><th>Código</th><th>Descripción</th><th class="num">UT</th><th class="num">Tiempo</th><th class="num">Usos</th><th></th></tr></thead>
+          <thead><tr><th>Código</th><th>Descripción</th><th>Clase</th><th class="num">UT</th><th class="num">Tiempo</th><th class="num">Usos</th><th></th></tr></thead>
           <tbody>
             <tr v-for="o in filas" :key="o.id" :class="{ sv__baja: o.estado === 'Inactivo' }">
               <td class="cod"><strong>{{ o.codigo }}</strong></td>
               <td>{{ o.descripcion }}<div v-if="o.grupo" class="sub">{{ o.grupo }}</div></td>
+              <td>{{ textoClase(o.clase_servicio) || '—' }}</td>
               <td class="num">{{ o.ut }}</td>
               <td class="num">{{ o.minutos }} min<div class="sub">{{ o.horas }} h</div></td>
               <td class="num">{{ o.usos }}</td>
@@ -46,6 +47,11 @@
           <div class="form-group"><label>Tiempo (UT)</label><input v-model="edicion.ut" class="form-control" inputmode="decimal" /></div>
           <div class="form-group"><label>Grupo (opcional)</label><input v-model="edicion.grupo" class="form-control" /></div>
         </div>
+        <div class="form-group"><label>Clase de servicio</label>
+          <select v-model="edicion.clase_servicio" class="form-control">
+            <option value="">Sin definir (se completa al usarla)</option>
+            <option v-for="c in CLASES_SERVICIO" :key="c.valor" :value="c.valor">{{ c.texto }}</option>
+          </select></div>
         <p v-if="utOk" class="sub">{{ utAMinutos(utNum, minutosPorUt) }} minutos ({{ utAHoras(utNum, minutosPorUt) }} h)</p>
         <div v-if="edicion.id" class="form-group"><label><input type="checkbox" :checked="edicion.estado === 'Inactivo'" @change="edicion.estado = $event.target.checked ? 'Inactivo' : 'Activo'" /> Operación inactiva (no aparece en el buscador)</label></div>
         <p v-if="edicion.error" class="sv__error">{{ edicion.error }}</p>
@@ -74,6 +80,7 @@
 </template>
 
 <script setup>
+import { CLASES_SERVICIO, textoClase } from '../utils/clasesServicio.js'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/useAuthStore'
@@ -107,7 +114,7 @@ onBeforeUnmount(() => clearTimeout(timer))
 const edicion = ref(null)
 const utNum = computed(() => Number(String(edicion.value?.ut ?? '').replace(',', '.')))
 const utOk = computed(() => edicion.value && edicion.value.ut !== '' && Number.isFinite(utNum.value) && utNum.value >= 0)
-const abrir = (o) => { edicion.value = o ? { ...o, error: '', enviando: false } : { id: null, codigo: '', descripcion: '', ut: '', grupo: '', estado: 'Activo', error: '', enviando: false } }
+const abrir = (o) => { edicion.value = o ? { ...o, clase_servicio: o.clase_servicio || '', error: '', enviando: false } : { id: null, codigo: '', descripcion: '', ut: '', grupo: '', clase_servicio: '', estado: 'Activo', error: '', enviando: false } }
 const abrirDesdeBusqueda = () => {
   const t = q.value.trim(); const esCodigo = /^\d[\d\s.\-]*$/.test(t)
   abrir(null); edicion.value.codigo = esCodigo ? t : ''; edicion.value.descripcion = esCodigo ? '' : t
@@ -118,7 +125,7 @@ const guardar = async () => {
   if (!utOk.value) { f.error = 'Indicá el tiempo en UT (un número).'; return }
   f.enviando = true
   try {
-    const body = { codigo: f.codigo, descripcion: f.descripcion, ut: utNum.value, grupo: f.grupo, ...(f.id ? { estado: f.estado } : {}) }
+    const body = { codigo: f.codigo, descripcion: f.descripcion, ut: utNum.value, grupo: f.grupo, clase_servicio: f.clase_servicio || '', ...(f.id ? { estado: f.estado } : {}) }
     const g = await fetchJSON(f.id ? `/srt/${f.id}` : '/srt', { method: f.id ? 'PUT' : 'POST', body: JSON.stringify(body) })
     toast.success(f.id ? 'Operación actualizada.' : 'Operación creada.')
     edicion.value = null

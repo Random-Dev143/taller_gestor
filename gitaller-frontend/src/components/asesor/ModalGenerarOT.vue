@@ -30,10 +30,10 @@
             <label>Asesor (legajo) *</label>
             <input type="text" v-model="form.asesor_legajo" required />
           </div>
-          <div class="form-group">
-            <label>¿Es otra marca (no Iveco)?</label>
+          <div v-if="marcaNombre" class="form-group">
+            <label>¿Es otra marca (no {{ marcaNombre }})?</label>
             <select v-model="form.es_no_iveco">
-              <option :value="0">No (es Iveco)</option>
+              <option :value="0">No (es {{ marcaNombre }})</option>
               <option :value="1">Sí (otra marca)</option>
             </select>
           </div>
@@ -61,12 +61,14 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import { useModulos } from '../../composables/useModulos'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 
 const props = defineProps({ turno: { type: Object, required: true } })
 const emit = defineEmits(['close', 'creada'])
+const { marcaNombre } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()

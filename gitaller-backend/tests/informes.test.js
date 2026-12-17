@@ -183,13 +183,6 @@ describe('Informe financiero: Eficiencia/Eficacia y definición estricta de gara
         expect(data.resumen.eficiencia_pct).toBeCloseTo(40.0, 1);
     });
 
-    test('eficacia_iveco_pct: 1 de 3 OTs IVECO cerrada el mismo día -> 33.3%', async () => {
-        const { data } = await get(`/api/informes/mensual/financiero?${RANGO_AISLADO}`, { token });
-        expect(data.resumen.total_iveco).toBe(3); // mismo_dia_iveco + varios_dias_iveco + garantia_real
-        expect(data.resumen.cantidad_iveco_mismo_dia).toBe(1);
-        expect(data.resumen.eficacia_iveco_pct).toBeCloseTo(33.3, 1);
-    });
-
     test('una OT no-IVECO marcada por error como garantía NO cuenta como garantía', async () => {
         const { data } = await get(`/api/informes/mensual/financiero?${RANGO_AISLADO}`, { token });
         // Solo OT_GARANTIA_REAL debe contar; OT_GARANTIA_MAL_MARCADA queda afuera por ser es_no_iveco=true
@@ -200,6 +193,6 @@ describe('Informe financiero: Eficiencia/Eficacia y definición estricta de gara
         const { data } = await get('/api/informes/mensual/financiero?desde=2015-01-01&hasta=2015-02-01', { token });
         expect(data.resumen.total_ot).toBe(0);
         expect(data.resumen.eficiencia_pct).toBeNull();
-        expect(data.resumen.eficacia_iveco_pct).toBeNull();
+        expect(data.servicios_en_plazo.pct).toBeNull();
     });
 });

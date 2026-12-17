@@ -28,8 +28,8 @@
               <option :value="1">Sí</option>
             </select>
           </div>
-          <div class="form-group">
-            <label>¿Otra Marca?</label>
+          <div v-if="marcaNombre || form.es_no_iveco" class="form-group">
+            <label>¿Otra marca{{ marcaNombre ? ' (no ' + marcaNombre + ')' : '' }}?</label>
             <select v-model="form.es_no_iveco">
               <option :value="0">No</option>
               <option :value="1">Sí</option>
@@ -127,12 +127,14 @@
 <script setup>
 import { utcAInputLocal, fechaParaGuardar } from '../../utils/fechas'
 import { ref, computed, onMounted } from 'vue'
+import { useModulos } from '../../composables/useModulos'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 
 const props = defineProps({ otId: { type: String, required: true } })
 const emit = defineEmits(['close', 'updated'])
+const { marcaNombre } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()

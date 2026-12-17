@@ -11,6 +11,8 @@ export function useModulos() {
     modoRepuestos: computed(() => m.value.modoRepuestos),
     repuestosActivo: computed(() => m.value.repuestosActivo),
     conConfirmacion: computed(() => m.value.conConfirmacion),
-    controlStock: computed(() => m.value.controlStock)
+    controlStock: computed(() => m.value.controlStock),
+    marcaNombre: computed(() => m.value.marcaNombre),
+    nombreMetrica: computed(() => m.value.nombreMetrica)
   }
 }

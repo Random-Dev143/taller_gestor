@@ -1,5 +1,6 @@
 'use strict';
 const { all, get } = require('../../config/database');
+const serviciosLigeros = require('./servicios-ligeros');
 
 // Informe financiero: criterio único en todo el bloque = OT Finalizada + fecha_cierre (fecha real de facturación)
 // Un descuento/bonificación sólo resta de la facturación una vez que un admin
@@ -41,17 +42,14 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
                -- EFICIENCIA: % de las OTs del período (sin importar marca)
                -- que se abrieron y se cerraron el mismo día calendario —
                -- mide qué tan rápido responde el taller en el caso general.
-               -- EFICACIA (IVECO): mismo criterio de "mismo día", pero
-               -- solo sobre OTs IVECO (incluye garantía) y sobre el total
-               -- de OTs IVECO, no sobre el total general.
+               -- La métrica de servicios ligeros en plazo se calcula por TAREA
+               -- (ver services/informes/servicios-ligeros.js), ya no por OT.
                -- NULLIF evita división por cero cuando el período no tiene
                -- OTs (o no tiene OTs IVECO) — el resultado queda NULL, que
                -- el frontend interpreta como "sin datos" en vez de mostrar
                -- un 0% engañoso.
                ROUND(100.0 * SUM(CASE WHEN DATE(fecha_apertura) = DATE(fecha_cierre) THEN 1 ELSE 0 END) / NULLIF(COUNT(*), 0), 1) AS eficiencia_pct,
                COALESCE(SUM(CASE WHEN DATE(fecha_apertura) = DATE(fecha_cierre) THEN 1 ELSE 0 END), 0) AS cantidad_mismo_dia,
-               ROUND(100.0 * SUM(CASE WHEN es_no_iveco = 0 AND DATE(fecha_apertura) = DATE(fecha_cierre) THEN 1 ELSE 0 END) / NULLIF(SUM(CASE WHEN es_no_iveco = 0 THEN 1 ELSE 0 END), 0), 1) AS eficacia_iveco_pct,
-               COALESCE(SUM(CASE WHEN es_no_iveco = 0 AND DATE(fecha_apertura) = DATE(fecha_cierre) THEN 1 ELSE 0 END), 0) AS cantidad_iveco_mismo_dia,
                -- Horas de OTs en garantía: reales (siempre disponibles, se
                -- miden solas con el trabajo) vs. facturadas (las carga a
                -- mano el asesor cuando llega la respuesta de fábrica, algo
@@ -104,7 +102,8 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
         GROUP BY c.id ORDER BY cantidad_ot DESC, facturacion_total DESC LIMIT 10
     `, [inicio, fin]);
 
-    return { resumen, resumen_anterior, facturacion_diaria, facturacion_por_marca, rentabilidad_unidad, top_clientes };
+    const servicios_en_plazo = await serviciosLigeros.resumen(inicio, fin, inicioAnterior, finAnterior);
+    return { resumen, resumen_anterior, servicios_en_plazo, facturacion_diaria, facturacion_por_marca, rentabilidad_unidad, top_clientes };
 }
 
 module.exports = { getFinanciero };

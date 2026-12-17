@@ -173,6 +173,36 @@
             <small class="hint">Dejalo apagado mientras no se pueda cargar el stock: el catálogo se arma de a poco con las piezas que se usan y no se pide ni se descuenta nada del inventario.</small>
           </div>
         </div>
+        <h4 class="subtitulo">Marca y servicios en plazo</h4>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Marca principal del taller (opcional)</label>
+            <input type="text" maxlength="60" v-model="modulos.marca_nombre" placeholder="Vacío: no se nombra ninguna marca" />
+            <small class="hint">Si la dejás vacía, el sistema no nombra ninguna marca ni pregunta si la unidad es "de otra marca". Si la cargás, aparece en esas preguntas y en los informes.</small>
+          </div>
+          <div class="form-group">
+            <label>Nombre de la métrica</label>
+            <input type="text" maxlength="60" v-model="modulos.eficiencia_nombre" placeholder="Servicios en plazo" />
+            <small class="hint">Cómo se llama en los informes el porcentaje de servicios terminados a tiempo.</small>
+          </div>
+          <div class="form-group">
+            <label>Plazo para terminar (horas)</label>
+            <input type="number" min="1" max="720" step="1" v-model="modulos.eficiencia_horas" required />
+            <small class="hint">Reloj corrido, desde que el mecánico comienza la tarea. Por defecto 24.</small>
+          </div>
+          <div class="form-group">
+            <label>Meta (%)</label>
+            <input type="number" min="1" max="100" step="1" v-model="modulos.eficiencia_meta_pct" required />
+            <small class="hint">Por defecto 100 %.</small>
+          </div>
+          <div class="form-group span-full">
+            <label>Clases de servicio que cuentan para la métrica</label>
+            <div class="radio-col">
+              <label v-for="c in CLASES_SERVICIO" :key="c.valor"><input type="checkbox" :value="c.valor" v-model="modulos.eficiencia_clases" /> {{ c.texto }}</label>
+            </div>
+            <small class="hint">La clase se elige por tarea al crearla y se guarda en el SRT. Por defecto solo cuentan los Ligeros.</small>
+          </div>
+        </div>
         <div class="config-block__actions">
           <button type="submit" class="btn" :disabled="guardandoModulos">{{ guardandoModulos ? 'Guardando...' : 'Guardar módulos y tiempos' }}</button>
         </div>
@@ -197,6 +227,7 @@
 </template>
 
 <script setup>
+import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { ref, onMounted, watch } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
@@ -268,7 +299,7 @@ const elegirCarpeta = async () => {
 
 // ─── Módulos y tiempos (UT, repuestos) ───
 const guardandoModulos = ref(false)
-const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false })
+const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false, marca_nombre: '', eficiencia_nombre: '', eficiencia_horas: 24, eficiencia_meta_pct: 100, eficiencia_clases: ['ligero'] })
 const cargarModulos = async () => {
   try { modulos.value = await fetchJSON('/configuracion/modulos') } catch (err) { toast.error(errMsg(err)) }
 }
@@ -276,7 +307,8 @@ const guardarModulos = async () => {
   guardandoModulos.value = true
   try {
     const m = modulos.value
-    await fetchJSON('/configuracion/modulos', { method: 'PUT', body: JSON.stringify({ minutos_por_ut: Number(m.minutos_por_ut), repuestos_modo: m.repuestos_modo, repuestos_control_stock: !!m.repuestos_control_stock }) })
+    await fetchJSON('/configuracion/modulos', { method: 'PUT', body: JSON.stringify({ minutos_por_ut: Number(m.minutos_por_ut), repuestos_modo: m.repuestos_modo, repuestos_control_stock: !!m.repuestos_control_stock,
+      marca_nombre: m.marca_nombre || '', eficiencia_nombre: m.eficiencia_nombre || '', eficiencia_horas: Number(m.eficiencia_horas), eficiencia_meta_pct: Number(m.eficiencia_meta_pct), eficiencia_clases: m.eficiencia_clases }) })
     await configStore.cargarConfig()
     toast.success('Módulos y tiempos guardados')
   } catch (err) { toast.error(errMsg(err)) }
@@ -401,6 +433,7 @@ const subirLogo = () => {
 .config-block__head { margin-bottom: 16px; }
 .config-block__head h3 { margin: 0 0 4px; }
 .config-block__head p { margin: 0; font-size: 0.86rem; color: var(--text-soft); }
+.subtitulo { margin: 18px 0 8px; font-size: .95rem; }
 .config-block__actions { display: flex; justify-content: flex-end; margin-top: 4px; }
 .check { display: flex; align-items: center; gap: 9px; font-size: 0.92rem; font-weight: 500; color: var(--text); cursor: pointer; }
 .hint { color: var(--muted); font-size: 0.8rem; }

@@ -80,10 +80,10 @@
             <label>OT original <small class="sub">(opcional)</small></label>
             <input type="text" v-model="form.ot_retrabajo_origen" placeholder="Ej: 12345" />
           </div>
-          <div class="form-group">
-            <label>¿Es otra marca (no Iveco)?</label>
+          <div v-if="marcaNombre" class="form-group">
+            <label>¿Es otra marca (no {{ marcaNombre }})?</label>
             <select v-model="form.es_no_iveco">
-              <option :value="0">No, es Iveco</option>
+              <option :value="0">No, es {{ marcaNombre }}</option>
               <option :value="1">Sí, otra marca</option>
             </select>
           </div>
@@ -155,10 +155,12 @@
 
 <script setup>
 import { ref, computed, watch } from 'vue'
+import { useModulos } from '../../composables/useModulos'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 
 const emit = defineEmits(['ot-creada'])
+const { marcaNombre } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 

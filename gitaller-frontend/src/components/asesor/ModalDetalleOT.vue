@@ -31,7 +31,7 @@
           <p :title="$unidadCompleta(data.unidad)"><strong>Unidad:</strong> {{ $modelo(data.unidad) }}</p>
           <p><strong>Asesor:</strong> {{ data.asesor_legajo }}</p>
           <p><strong>Garantía:</strong> {{ data.es_garantia ? 'Sí' : 'No' }}</p>
-          <p><strong>Otra Marca:</strong> {{ data.es_no_iveco ? 'Sí' : 'No' }}</p>
+          <p v-if="marcaNombre || data.es_no_iveco"><strong>Otra marca:</strong> {{ data.es_no_iveco ? 'Sí' : 'No' }}</p>
           <p><strong>Controlada:</strong> {{ data.controlada ? 'Sí' : 'No' }}</p>
           <p><strong>Hs Asignadas:</strong> {{ data.tiempo_asignado_horas }}</p>
           <p><strong>Hs Empleadas:</strong> {{ Number(data.tiempo_empleado_horas || 0).toFixed(1) }}</p>
@@ -188,6 +188,7 @@ import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import PanelRepuestosOT from './PanelRepuestosOT.vue'
 import ModalEspera from '../common/ModalEspera.vue'
+import { useModulos } from '../../composables/useModulos'
 import { resumenEspera } from '../../utils/esperas.js'
 
 const props = defineProps({
@@ -197,6 +198,7 @@ const props = defineProps({
 
 const emit = defineEmits(['close', 'editar-actividad', 'eliminar-actividad'])
 const { fetchJSON } = useApi()
+const { marcaNombre } = useModulos()
 const toast = useToast()
 
 const data = ref(null)

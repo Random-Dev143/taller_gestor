@@ -4,6 +4,7 @@
 // modules/actividades/actividades.routes.js queda como controlador delgado.
 
 const { run, all, get, cambiarEstado, recalcularTiempoEmpleado, withTransaction, sincronizarEstadoOT, sincronizarEstadoActividad } = require('../../config/database');
+const clases = require('../../services/clases-servicio');
 
 // Calcula horas transcurridas entre el inicio de una sesión abierta y ahora
 function horasDesde(inicioStr) {
@@ -12,7 +13,20 @@ function horasDesde(inicioStr) {
     return horas < 0 ? 0 : horas;
 }
 
-async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanicos, jefe_legajo, es_rutina }) {
+// Clase de servicio de la tarea: la que se eligió al crearla; si no se eligió ninguna, la de la operación SRT
+// (queda "aprendida" de la vez anterior); y si tampoco hay, ligero. Lo elegido se guarda en el SRT para la próxima vez.
+async function resolverClase(clase_servicio, srt_id) {
+    const op = srt_id ? await get(`SELECT id, clase_servicio FROM srt_operaciones WHERE id = ?`, [srt_id]) : null;
+    let clase = null;
+    if (clase_servicio !== undefined && clase_servicio !== null && clase_servicio !== '') {
+        clase = clases.normalizar(clase_servicio);
+        if (!clase) { const e = new Error('Clase de servicio inválida (ligero, regular, pesado o eléctrico).'); e.status = 400; throw e; }
+        if (op && op.clase_servicio !== clase) await run(`UPDATE srt_operaciones SET clase_servicio = ? WHERE id = ?`, [clase, op.id]);
+    }
+    return { clase: clase || (op && op.clase_servicio) || clases.DEFECTO, srtId: op ? op.id : null };
+}
+
+async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanicos, jefe_legajo, es_rutina, clase_servicio, srt_id }) {
     if (!Array.isArray(legajos_mecanicos) || legajos_mecanicos.length === 0) {
         const error = new Error('Debes seleccionar al menos un mecánico');
         error.status = 400;
@@ -22,7 +36,8 @@ async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanic
     await withTransaction(async () => {
         if (jefe_legajo) await run(`UPDATE ordenes SET jefe_legajo = ? WHERE ot = ?`, [jefe_legajo, ot]);
 
-        const result = await run(`INSERT INTO actividades (ot, descripcion, tiempo_estimado, legajo_mecanico, estado, es_rutina) VALUES (?, ?, ?, ?, 'Asignada', ?)`, [ot, descripcion, tiempo_estimado, legajos_mecanicos[0], es_rutina ? 1 : 0]);
+        const { clase, srtId } = await resolverClase(clase_servicio, srt_id);
+        const result = await run(`INSERT INTO actividades (ot, descripcion, tiempo_estimado, legajo_mecanico, estado, es_rutina, clase_servicio, srt_id) VALUES (?, ?, ?, ?, 'Asignada', ?, ?, ?)`, [ot, descripcion, tiempo_estimado, legajos_mecanicos[0], es_rutina ? 1 : 0, clase, srtId]);
 
         for (const legajo of legajos_mecanicos) {
             await run(`INSERT INTO actividad_mecanicos (actividad_id, legajo_mecanico, estado, tiempo_real) VALUES (?, ?, 'Asignada', 0)`, [result.lastID, legajo]);
@@ -270,7 +285,7 @@ async function eliminarTiempo(id) {
     return { status: 'Tiempo eliminado' };
 }
 
-async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado, tiempo_real, fecha_inicio, fecha_fin }) {
+async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado, tiempo_real, fecha_inicio, fecha_fin, clase_servicio }) {
     await withTransaction(async () => {
         const actividad = await get(`SELECT ot FROM actividades WHERE id = ?`, [id]);
         if (!actividad) throw new Error('Actividad no encontrada');
@@ -283,6 +298,11 @@ async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado,
              WHERE id = ?`,
             [descripcion, tiempo_estimado, fecha_inicio, fecha_fin, id]
         );
+        if (clase_servicio !== undefined && clase_servicio !== null && clase_servicio !== '') {
+            const actual = await get(`SELECT srt_id FROM actividades WHERE id = ?`, [id]);
+            const { clase } = await resolverClase(clase_servicio, actual && actual.srt_id);
+            await run(`UPDATE actividades SET clase_servicio = ? WHERE id = ?`, [clase, id]);
+        }
 
         if (legajos_mecanicos && legajos_mecanicos.length > 0) {
             const actuales = (await all(`SELECT legajo_mecanico FROM actividad_mecanicos WHERE actividad_id = ?`, [id])).map(r => r.legajo_mecanico);

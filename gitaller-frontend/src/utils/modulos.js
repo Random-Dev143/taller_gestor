@@ -13,6 +13,9 @@ export function normalizarModulos(config) {
     repuestosActivo: activo,
     conConfirmacion: modo === 'con_confirmacion',
     // El control de stock solo tiene sentido con el módulo encendido.
-    controlStock: activo && !!Number(c.repuestos_control_stock)
+    controlStock: activo && !!Number(c.repuestos_control_stock),
+    // Marca blanca: sin nombre de marca configurado no se nombra ninguna marca ni se pregunta por "otra marca".
+    marcaNombre: String(c.marca_nombre || '').trim(),
+    nombreMetrica: String(c.eficiencia_nombre || '').trim() || 'Servicios en plazo'
   }
 }

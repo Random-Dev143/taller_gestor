@@ -11,7 +11,7 @@
       <li v-for="(o, i) in resultados" :key="o.id" class="bus__item" :class="{ 'bus__item--on': i === activo }" role="option"
         @mousedown.prevent="elegir(o)" @mouseenter="activo = i">
         <div class="bus__lin1"><strong class="cod">{{ o.codigo }}</strong><span class="bus__desc">{{ o.descripcion }}</span></div>
-        <div class="bus__lin2"><span>{{ o.ut }} UT · {{ o.minutos }} min · {{ o.horas }} h</span><span v-if="o.grupo">{{ o.grupo }}</span></div>
+        <div class="bus__lin2"><span>{{ o.ut }} UT · {{ o.minutos }} min · {{ o.horas }} h</span><span v-if="o.clase_servicio">{{ textoClase(o.clase_servicio) }}</span><span v-else-if="o.grupo">{{ o.grupo }}</span></div>
       </li>
       <li v-if="!cargando && !resultados.length" class="bus__msg">
         No hay operaciones que coincidan con «{{ q }}».
@@ -27,6 +27,10 @@
         <input v-model="alta.ut" class="form-control alta__ut" inputmode="decimal" placeholder="UT" />
       </div>
       <input v-model="alta.descripcion" class="form-control" placeholder="Descripción de la operación" />
+      <select v-model="alta.clase_servicio" class="form-control" aria-label="Clase de servicio">
+        <option value="">Clase de servicio: sin definir</option>
+        <option v-for="c in CLASES_SERVICIO" :key="c.valor" :value="c.valor">{{ c.texto }}</option>
+      </select>
       <p v-if="alta.ut !== '' && utValida" class="alta__ayuda">{{ utAMinutos(utNum, minutosPorUt) }} min ({{ utAHoras(utNum, minutosPorUt) }} h)</p>
       <p v-if="errorAlta" class="alta__error">{{ errorAlta }}</p>
       <div class="alta__acc">
@@ -44,6 +48,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 import { errMsg } from '../../composables/useToast'
 import { utAHoras, utAMinutos } from '../../utils/repuestos'
 import { useModulos } from '../../composables/useModulos'
+import { CLASES_SERVICIO, textoClase } from '../../utils/clasesServicio.js'
 
 // Buscador de operaciones SRT por código o palabra clave. Emite `elegir` con la operación (código, descripción, UT).
 // Si no está en el catálogo, quien tenga permiso la da de alta ahí mismo ("se va cargando a medida que se usa").
@@ -87,7 +92,7 @@ const abrirAlta = () => {
   // Si lo tipeado parece un código (empieza con dígitos) se usa de código; si no, de descripción.
   const t = q.value.trim()
   const esCodigo = /^\d[\d\s.\-]*$/.test(t)
-  alta.value = { codigo: esCodigo ? t : '', descripcion: esCodigo ? '' : t, ut: '' }
+  alta.value = { codigo: esCodigo ? t : '', descripcion: esCodigo ? '' : t, ut: '', clase_servicio: '' }
   errorAlta.value = ''; abierto.value = false
 }
 const guardarAlta = async () => {

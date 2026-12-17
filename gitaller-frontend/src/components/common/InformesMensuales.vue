@@ -42,14 +42,16 @@
             </template>
           </span>
         </div>
-        <div class="stat-card stat-card--eficiencia">
-          <span class="stat-label">Eficacia (IVECO)</span>
-          <span class="stat-value" v-if="store.financiero.resumen.eficacia_iveco_pct !== null">{{ store.financiero.resumen.eficacia_iveco_pct }}%</span>
+        <div class="stat-card stat-card--eficiencia" v-if="enPlazo">
+          <span class="stat-label">{{ enPlazo.nombre }}</span>
+          <span class="stat-value" v-if="enPlazo.pct !== null">{{ enPlazo.pct }}%</span>
           <span class="stat-value" v-else>—</span>
           <span class="stat-sub">
-            {{ store.financiero.resumen.cantidad_iveco_mismo_dia }} de {{ store.financiero.resumen.total_iveco }} OTs IVECO se abrieron y cerraron el mismo día
-            <template v-if="deltaPuntosEficacia !== null">
-              ({{ deltaPuntosEficacia >= 0 ? '▲' : '▼' }} {{ Math.abs(deltaPuntosEficacia).toFixed(1) }} pts vs. período anterior)
+            <template v-if="enPlazo.total">{{ enPlazo.a_tiempo }} de {{ enPlazo.total }} tareas ({{ textoClases }}) terminadas dentro de {{ enPlazo.horas }} h desde que se comenzaron.</template>
+            <template v-else>Todavía no hay tareas terminadas en el período.</template>
+            Meta: {{ enPlazo.meta_pct }} %<template v-if="enPlazo.cumple !== null"> — {{ enPlazo.cumple ? 'cumplida' : 'sin cumplir' }}</template>
+            <template v-if="deltaPuntosEnPlazo !== null">
+              ({{ deltaPuntosEnPlazo >= 0 ? '▲' : '▼' }} {{ Math.abs(deltaPuntosEnPlazo).toFixed(1) }} pts vs. período anterior)
             </template>
           </span>
         </div>
@@ -76,8 +78,8 @@
           <span class="stat-value">{{ store.financiero.resumen.total_ot }}</span>
           <DeltaBadge :valor="deltaOts" invertido />
         </div>
-        <div class="stat-card">
-          <span class="stat-label">OT IVECO</span>
+        <div class="stat-card" v-if="marcaNombre">
+          <span class="stat-label">OT {{ marcaNombre }}</span>
           <span class="stat-value">{{ store.financiero.resumen.total_iveco }}</span>
           <span class="stat-sub">{{ pctSobreTotalOts(store.financiero.resumen.total_iveco) }}% del total — incluye garantía</span>
           <DeltaBadge :valor="deltaOtsIveco" invertido />
@@ -379,6 +381,8 @@ import { useInformesStore } from '../../stores/useInformesStore'
 import { useChartConfig } from '../../composables/useChartConfig'
 import { useDashboardExporter } from '../../composables/useDashboardExporter'
 import DeltaBadge from './DeltaBadge.vue'
+import { useModulos } from '../../composables/useModulos'
+import { textoClase } from '../../utils/clasesServicio.js'
 import TableroOperativo from '../informes/TableroOperativo.vue'
 import PlanillaNpsPanel from '../informes/PlanillaNpsPanel.vue'
 
@@ -447,7 +451,10 @@ const deltaOtsGarantia = computed(() => calcularDelta(store.financiero?.resumen.
 // relativos). null cuando alguno de los dos períodos no tiene datos.
 const deltaPuntos = (actual, anterior) => (actual === null || anterior === null || actual === undefined || anterior === undefined) ? null : actual - anterior
 const deltaPuntosEficiencia = computed(() => deltaPuntos(store.financiero?.resumen.eficiencia_pct, store.financiero?.resumen_anterior.eficiencia_pct))
-const deltaPuntosEficacia = computed(() => deltaPuntos(store.financiero?.resumen.eficacia_iveco_pct, store.financiero?.resumen_anterior.eficacia_iveco_pct))
+const enPlazo = computed(() => store.financiero?.servicios_en_plazo || null)
+const deltaPuntosEnPlazo = computed(() => deltaPuntos(enPlazo.value?.pct, enPlazo.value?.anterior_pct))
+const textoClases = computed(() => (enPlazo.value?.clases || []).map(textoClase).join(', '))
+const { marcaNombre } = useModulos()
 
 // % que representa cada categoría de OT sobre el total del período (punto 3)
 const pctSobreTotalOts = (cantidad) => {
@@ -651,7 +658,7 @@ const chartCuellos = computed(() => {
 const calidadData = computed(() => {
   const r = store.financiero?.resumen || {}
   return {
-    labels: ['Normales', 'Garantía IVECO', 'Otras Marcas (No Iveco)'],
+    labels: ['Normales', marcaNombre.value ? `Garantía ${marcaNombre.value}` : 'Garantía', marcaNombre.value ? `Otras marcas (no ${marcaNombre.value})` : 'Otras marcas'],
     datasets: [{ data: [r.total_normales || 0, r.total_garantia || 0, r.total_no_iveco || 0], backgroundColor: ['#3b7ddd', '#d79a1e', '#8b95a5'] }]
   }
 })

@@ -17,6 +17,13 @@
           <small v-if="srtElegida" class="text-muted">Se completaron la descripción y el tiempo ({{ srtElegida.ut }} UT = {{ srtElegida.horas }} h). Podés ajustarlos.</small>
         </div>
         <div class="form-group">
+          <label for="clase-serv">Clase de servicio</label>
+          <select id="clase-serv" v-model="form.clase_servicio" class="form-control">
+            <option v-for="c in CLASES_SERVICIO" :key="c.valor" :value="c.valor">{{ c.texto }}</option>
+          </select>
+          <small class="text-muted">Se guarda en la operación del SRT: la próxima vez que se use, la clase viene sola.</small>
+        </div>
+        <div class="form-group">
           <label>Descripción de la tarea</label>
           <textarea v-model="form.descripcion" required rows="3"></textarea>
         </div>
@@ -62,6 +69,7 @@ import { utcAInputLocal, fechaParaGuardar } from '../../utils/fechas'
 import { redondear1 } from '../../utils/horas'
 import { ref, onMounted, computed } from 'vue'
 import BuscadorSrt from '../common/BuscadorSrt.vue'
+import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { textoOperacionSrt } from '../../utils/repuestos'
 
@@ -82,8 +90,10 @@ const aplicarSrt = (op) => {
   srtElegida.value = op
   form.value.descripcion = textoOperacionSrt(op)
   form.value.tiempo_estimado = Math.max(op.horas, 0.1)
+  form.value.srt_id = op.id
+  if (op.clase_servicio) form.value.clase_servicio = op.clase_servicio   // clase aprendida de la vez anterior
 }
-const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false })
+const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false, clase_servicio: 'ligero', srt_id: null })
 
 const fechasOriginales = { inicio: null, fin: null }
 let tiempoRealMostrado = 0
@@ -103,7 +113,8 @@ onMounted(() => {
       tiempo_estimado: props.actividadEdit.tiempo_estimado,
       tiempo_real: tiempoRealMostrado,
       fecha_inicio: utcAInputLocal(props.actividadEdit.fecha_inicio),
-      fecha_fin: utcAInputLocal(props.actividadEdit.fecha_fin)
+      fecha_fin: utcAInputLocal(props.actividadEdit.fecha_fin),
+      clase_servicio: props.actividadEdit.clase_servicio || 'ligero'
     }
   }
 })

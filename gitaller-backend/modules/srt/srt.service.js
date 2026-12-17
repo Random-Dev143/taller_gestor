@@ -6,6 +6,7 @@ const { run, all, get, withTransaction } = require('../../db/connection');
 const { normalizarTexto, normalizarCodigo, escaparLike, condicionPalabras } = require('../repuestos/normalizacion');
 
 const err = (status, message) => Object.assign(new Error(message), { status });
+const clases = require('../../services/clases-servicio');
 const configModulos = require('../../services/config-modulos');
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
 const horasDe = (ut, min) => r2((Number(ut) * min) / 60);
@@ -28,7 +29,7 @@ async function buscar({ q = '', limite = 30, incluir_inactivas = false } = {}) {
         ? `CASE WHEN codigo_norm = ? THEN 0 WHEN codigo_norm LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, usos DESC, codigo`
         : `usos DESC, codigo`;
     const ordenParams = codigo ? [codigo, `${escaparLike(codigo)}%`] : [];
-    const filas = await all(`SELECT id, codigo, descripcion, ut, grupo, estado, usos FROM srt_operaciones ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY ${orden} LIMIT ${lim}`, [...params, ...ordenParams]);
+    const filas = await all(`SELECT id, codigo, descripcion, ut, grupo, estado, usos, clase_servicio FROM srt_operaciones ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY ${orden} LIMIT ${lim}`, [...params, ...ordenParams]);
     const { minutos_por_ut } = await configModulos.leer();
     return filas.map(f => conTiempos(f, minutos_por_ut));
 }
@@ -38,6 +39,14 @@ async function obtener(id) {
     if (!o) throw err(404, 'La operación SRT no existe.');
     const { minutos_por_ut } = await configModulos.leer();
     return conTiempos(o, minutos_por_ut);
+}
+
+// Clase de servicio de la operación (ligero, regular, pesado, electrico); vacío = todavía sin definir.
+function claseValida(v, permitirVacia) {
+    if (v === undefined || v === null || v === '') { if (permitirVacia) return null; throw err(400, 'Indicá la clase de servicio.'); }
+    const c = clases.normalizar(v);
+    if (!c) throw err(400, 'Clase de servicio inválida (ligero, regular, pesado o eléctrico).');
+    return c;
 }
 
 async function crear(d = {}, usuario) {
@@ -51,7 +60,7 @@ async function crear(d = {}, usuario) {
     const ut = validarUt(d.ut);
     if (await get(`SELECT id FROM srt_operaciones WHERE codigo_norm = ?`, [norm])) throw err(409, `Ya existe la operación ${codigo}.`);
     const o = { codigo, descripcion, grupo: d.grupo?.trim() || null };
-    const res = await run(`INSERT INTO srt_operaciones (codigo, codigo_norm, descripcion, ut, grupo, busqueda, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?)`, [codigo, norm, descripcion, ut, o.grupo, textoBusqueda(o), quien(usuario)]);
+    const res = await run(`INSERT INTO srt_operaciones (codigo, codigo_norm, descripcion, ut, grupo, busqueda, creado_por, clase_servicio) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [codigo, norm, descripcion, ut, o.grupo, textoBusqueda(o), quien(usuario), claseValida(d.clase_servicio, true)]);
     return obtener(res.lastID);
 }
 
@@ -67,8 +76,9 @@ async function actualizar(id, d = {}, usuario) {
     const estado = d.estado !== undefined ? d.estado : actual.estado;
     if (!['Activo', 'Inactivo'].includes(estado)) throw err(400, 'Estado inválido.');
     const grupo = d.grupo !== undefined ? (String(d.grupo).trim() || null) : actual.grupo;
-    await run(`UPDATE srt_operaciones SET codigo = ?, codigo_norm = ?, descripcion = ?, ut = ?, grupo = ?, estado = ?, busqueda = ?, actualizado_por = ?, actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`,
-        [codigo, norm, descripcion, ut, grupo, estado, textoBusqueda({ codigo, descripcion, grupo }), quien(usuario), id]);
+    const clase = d.clase_servicio !== undefined ? claseValida(d.clase_servicio, true) : actual.clase_servicio;
+    await run(`UPDATE srt_operaciones SET codigo = ?, codigo_norm = ?, descripcion = ?, ut = ?, grupo = ?, estado = ?, busqueda = ?, clase_servicio = ?, actualizado_por = ?, actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`,
+        [codigo, norm, descripcion, ut, grupo, estado, textoBusqueda({ codigo, descripcion, grupo }), clase, quien(usuario), id]);
     return obtener(id);
 }
 

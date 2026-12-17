@@ -1,5 +1,6 @@
 const express = require('express');
 const router = express.Router();
+const clasesServicio = require('../services/clases-servicio');
 const { run, get } = require('../config/database');
 const upload = require('../middlewares/upload');
 const { requireAuth } = require('../middlewares/auth');
@@ -73,6 +74,28 @@ router.put('/modulos', requireAuth(['usuario_gestionar']), async (req, res) => {
     }
     if (b.repuestos_control_stock !== undefined) {
         sets.push('repuestos_control_stock = ?'); params.push(b.repuestos_control_stock === true || b.repuestos_control_stock === 1 || b.repuestos_control_stock === '1' ? 1 : 0);
+    }
+    for (const campo of ['marca_nombre', 'eficiencia_nombre']) {
+        if (b[campo] === undefined) continue;
+        const t = String(b[campo] || '').trim();
+        if (t.length > 60) return res.status(400).json({ error: 'El nombre puede tener hasta 60 caracteres.' });
+        sets.push(`${campo} = ?`); params.push(t);
+    }
+    if (b.eficiencia_meta_pct !== undefined) {
+        const n = Number(String(b.eficiencia_meta_pct).replace(',', '.'));
+        if (!Number.isFinite(n) || n <= 0 || n > 100) return res.status(400).json({ error: 'La meta tiene que ser un porcentaje entre 1 y 100.' });
+        sets.push('eficiencia_meta_pct = ?'); params.push(n);
+    }
+    if (b.eficiencia_clases !== undefined) {
+        const lista = Array.isArray(b.eficiencia_clases) ? b.eficiencia_clases : String(b.eficiencia_clases || '').split(',');
+        const norm = lista.map(x => clasesServicio.normalizar(x));
+        if (!norm.length || norm.some(x => !x)) return res.status(400).json({ error: 'Elegí al menos una clase de servicio válida (ligero, regular, pesado o eléctrico).' });
+        sets.push('eficiencia_clases = ?'); params.push([...new Set(norm)].join(','));
+    }
+    if (b.eficiencia_horas !== undefined) {
+        const n = Number(String(b.eficiencia_horas).replace(',', '.'));
+        if (!Number.isFinite(n) || n <= 0 || n > 720) return res.status(400).json({ error: 'Las horas para terminar un servicio ligero tienen que ser un número mayor a 0 (hasta 720).' });
+        sets.push('eficiencia_horas = ?'); params.push(n);
     }
     if (sets.length) await run(`UPDATE configuracion SET ${sets.join(', ')} WHERE id = 1`, params);
     res.json({ status: 'Ajustes de módulos actualizados', ...(await configModulos.leer()) });

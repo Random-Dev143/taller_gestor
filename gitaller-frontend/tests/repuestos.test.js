@@ -69,8 +69,8 @@ test('importación SRT: informa cada línea con problema y sigue con las demás'
 import { normalizarModulos } from '../src/utils/modulos.js'
 
 test('módulos: sin configuración todo viene apagado y 1 UT = 6 minutos', () => {
-  assert.deepEqual(normalizarModulos(undefined), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false })
-  assert.deepEqual(normalizarModulos({ repuestos_modo: 'raro', minutos_por_ut: 0 }), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false })
+  assert.deepEqual(normalizarModulos(undefined), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', nombreMetrica: 'Servicios en plazo' })
+  assert.deepEqual(normalizarModulos({ repuestos_modo: 'raro', minutos_por_ut: 0 }), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', nombreMetrica: 'Servicios en plazo' })
 })
 
 test('módulos: el control de stock solo cuenta con el módulo encendido', () => {
@@ -84,4 +84,23 @@ test('UT con minutos configurables', () => {
   assert.equal(utAMinutos(5, 7.5), 38)
   assert.equal(utAHoras(10, 7.5), 1.25)
   assert.equal(utAMinutos(5, 0), 30)   // valor inválido: vuelve a 6
+})
+
+// ── Marca blanca y clases de servicio ──
+import { normalizarModulos as _nm } from '../src/utils/modulos.js'
+import { textoClase as _tc, CLASES_SERVICIO as _cs } from '../src/utils/clasesServicio.js'
+
+test('marca blanca: por defecto no se nombra ninguna marca y la métrica tiene nombre neutro', () => {
+  const m = _nm({})
+  assert.equal(m.marcaNombre, '')
+  assert.equal(m.nombreMetrica, 'Servicios en plazo')
+  const c = _nm({ marca_nombre: ' Acme ', eficiencia_nombre: 'Servicios del día' })
+  assert.equal(c.marcaNombre, 'Acme')
+  assert.equal(c.nombreMetrica, 'Servicios del día')
+})
+
+test('clases de servicio: Ligeros, Regular, Pesado y Reparación eléctrica', () => {
+  assert.deepEqual(_cs.map(c => c.texto), ['Ligeros', 'Regular', 'Pesado', 'Reparación eléctrica'])
+  assert.equal(_tc('electrico'), 'Reparación eléctrica')
+  assert.equal(_tc('nada'), '')
 })
