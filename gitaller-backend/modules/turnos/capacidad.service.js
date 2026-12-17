@@ -192,9 +192,9 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
             const cap = pasado ? Math.min(horasProductivas, j.horas) : (rec ? rec.cap[p.legajo] : 0);
             const ot = rec && !pasado ? rec.ot[p.legajo] : 0;
             const tu = rec && !pasado ? rec.turnos[p.legajo] : 0;
-            const ocupadoCon = rec && !pasado
-                ? [...rec.otPP[p.legajo].entries()].sort((a, b) => b[1] - a[1]).slice(0, 3).map(([o, h]) => ({ ot: o, horas: r1(h) })) : [];
-            return { legajo: p.legajo, nombre: p.nombre, rol: p.rol, capacidad: r1(cap), ot: r1(ot), turnos: r1(tu), libres: r1(cap - ot - tu), ocupado_con: ocupadoCon };
+            const trabajo = rec && !pasado
+                ? [...rec.otPP[p.legajo].entries()].sort((a, b) => b[1] - a[1]).map(([o, h]) => ({ ot: o, horas: r1(h) })).filter(x => x.horas > 0) : [];
+            return { legajo: p.legajo, nombre: p.nombre, rol: p.rol, capacidad: r1(cap), ot: r1(ot), turnos: r1(tu), libres: r1(cap - ot - tu), ocupado_con: trabajo.slice(0, 3), trabajo };
         });
         const sum = (k) => porPersona.reduce((s, x) => s + x[k], 0);
         const horasTurnos = pasado ? turnosDelDia.reduce((s, t) => s + (Number(t.horas_estimadas) || 0), 0) : sum('turnos');

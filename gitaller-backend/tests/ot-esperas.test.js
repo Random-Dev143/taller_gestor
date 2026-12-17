@@ -25,6 +25,13 @@ describe('esperas con fecha estimada', () => {
         expect(c.esperas.map(x => x.ot)).not.toContain(OT);
     });
 
+    test('el detalle por persona trae todas las OT del día (para la vista general)', async () => {
+        const c = await eta();
+        const hay = c.dias.flatMap(d => d.por_persona.flatMap(p => p.trabajo || []));
+        expect(hay.map(t => t.ot)).toContain(OT);
+        for (const d of c.dias) for (const p of d.por_persona) expect(p.ocupado_con.length).toBeLessThanOrEqual(3);
+    });
+
     test('validaciones: tipo inválido, fecha inválida, OT inexistente', async () => {
         expect((await post(`/api/ordenes/${OT}/espera`, { tipo: 'otra' }, { token })).status).toBe(400);
         expect((await post(`/api/ordenes/${OT}/espera`, { tipo: 'repuestos', fecha_estimada: '31/12' }, { token })).status).toBe(400);

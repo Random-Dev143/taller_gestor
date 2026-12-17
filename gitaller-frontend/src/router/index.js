@@ -36,6 +36,8 @@ const routes = [
         meta: { title: 'Repuestos', anyPermission: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'] } },
       { path: 'srt', name: 'srt', component: () => import('../views/SrtView.vue'),
         meta: { title: 'Catálogo SRT', anyPermission: ['srt_ver', 'srt_cargar', 'srt_gestionar'] } },
+      { path: 'taller', name: 'taller-general', component: () => import('../views/TallerGeneralView.vue'),
+        meta: { title: 'Vista general del taller', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'turnos', name: 'turnos', component: () => import('../views/TurnosView.vue'),
         meta: { title: 'Turnos', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'clientes', name: 'clientes', component: () => import('../components/asesor/AgendaClientes.vue'),
