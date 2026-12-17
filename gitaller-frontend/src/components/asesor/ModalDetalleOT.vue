@@ -12,7 +12,7 @@
         
         <div v-if="data.ot !== '0000'" class="info-grid">
           <p><strong>Cliente:</strong> {{ data.cliente }}</p>
-          <p><strong>Patente:</strong> {{ data.patente }}</p>
+          <p><strong>Patente:</strong> {{ data.patente }} <router-link v-can="'agenda_ver'" class="link-legajo" :to="`/unidades/${encodeURIComponent(data.patente)}?ot=${encodeURIComponent(data.ot)}`" @click="$emit('close')">Ver legajo de la unidad</router-link></p>
           <p :title="$unidadCompleta(data.unidad)"><strong>Unidad:</strong> {{ $modelo(data.unidad) }}</p>
           <p><strong>Asesor:</strong> {{ data.asesor_legajo }}</p>
           <p><strong>Garantía:</strong> {{ data.es_garantia ? 'Sí' : 'No' }}</p>
@@ -377,6 +377,7 @@ const guardarTiempo = async (t, actId) => {
 </script>
 
 <style scoped>
+.link-legajo { margin-left: 8px; font-size: .85rem; font-weight: 600; color: var(--primary-text); text-decoration: underline; }
 .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--overlay); z-index: 1000; display: flex; justify-content: center; align-items: center; padding: 20px; }
 .modal-content { background: var(--surface-raised); color: var(--text); width: 100%; border-radius: 12px; padding: 25px; position: relative; max-height: 90vh; overflow-y: auto; }
 .modal-large { max-width: 900px; }

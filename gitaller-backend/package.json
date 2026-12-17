@@ -1,6 +1,6 @@
 {
   "name": "gitaller-backend",
-  "version": "0.1.9",
+  "version": "0.1.10",
   "description": "",
   "main": "server.js",
   "bin": "server.js",

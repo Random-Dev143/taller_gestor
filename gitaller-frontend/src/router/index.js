@@ -40,6 +40,8 @@ const routes = [
         meta: { title: 'Turnos', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'clientes', name: 'clientes', component: () => import('../components/asesor/AgendaClientes.vue'),
         meta: { title: 'Clientes y unidades', anyPermission: ['ot_ver_lista'] } },
+      { path: 'unidades/:patente', name: 'legajo-unidad', component: () => import('../views/LegajoUnidadView.vue'),
+        meta: { title: 'Legajo de la unidad', anyPermission: ['agenda_ver', 'agenda_gestionar'] } },
       { path: 'informes', name: 'informes', component: () => import('../views/InformesView.vue'),
         meta: { title: 'Informes', anyPermission: ['informe_financiero', 'informe_operativo', 'informe_taller'] } },
       { path: 'rendimiento', name: 'rendimiento', component: () => import('../components/jefe/TableroRendimiento.vue'),

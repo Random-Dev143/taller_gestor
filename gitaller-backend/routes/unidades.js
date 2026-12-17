@@ -41,6 +41,12 @@ router.get('/', async (req, res) => {
     res.json(await all(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit FROM unidades u JOIN clientes c ON u.cliente_id = c.id ORDER BY u.id DESC`));
 });
 
+// Legajo completo de la unidad: cronología, OT con su detalle, documentos y repuestos usados.
+router.get('/:patente/legajo', async (req, res) => {
+    try { res.json(await require('../services/legajo-unidad').obtener(req.params.patente.toUpperCase())); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
+
 router.get('/:patente', async (req, res) => {
     const unidad = await get(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.patente = ?`, [req.params.patente]);
     if (!unidad) return res.status(404).json({ error: 'Unidad no encontrada' });

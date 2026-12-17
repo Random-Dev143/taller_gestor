@@ -80,7 +80,7 @@
                   </template>
                   <template v-else>
                     <button class="btn btn-sm" v-can="'agenda_gestionar'" @click="iniciarEdicion(u)">Editar</button>
-                    <button class="btn btn-outline btn-sm" v-can="'agenda_ver'" @click="verHistorial(u)"><AppIcon name="clock" /> Historial</button>
+                    <router-link class="btn btn-outline btn-sm" v-can="'agenda_ver'" :to="`/unidades/${encodeURIComponent(u.patente)}`"><AppIcon name="folder" /> Legajo</router-link>
                   </template>
                 </td>
               </tr>
@@ -110,27 +110,17 @@
 
     <ImportarPlanillasModal v-if="mostrarImportar" @close="mostrarImportar = false" @cambios="cargarAgenda" />
 
-    <ModalHistorialCliente
-      v-if="historialSeleccionado"
-      :patente="historialSeleccionado.patente"
-      :cliente="historialSeleccionado.cliente"
-      :unidad="historialSeleccionado.unidad"
-      @close="historialSeleccionado = null"
-    />
   </div>
 </template>
 
 <script setup>
 import { ref, computed, onMounted, watch } from 'vue'
 import { useAgenda } from '../../composables/useAgenda'
-import ModalHistorialCliente from './ModalHistorialCliente.vue'
 import ImportarPlanillasModal from './ImportarPlanillasModal.vue'
 
 const { unidadesRaw, loading, cargarAgenda, crearCliente, guardarEdicion } = useAgenda()
 
 const mostrarImportar = ref(false)
-const historialSeleccionado = ref(null)
-const verHistorial = (u) => { historialSeleccionado.value = u }
 
 const busqueda = ref('')
 const enviando = ref(false)
