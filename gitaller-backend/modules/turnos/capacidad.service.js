@@ -19,6 +19,7 @@
 //     aparte porque pueden darse como sobreturno.
 
 const { all, get } = require('../../config/database');
+const { EN_ESPERA_EXTERNA } = require('../../services/ot-esperas.service');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const fechaValida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
@@ -80,11 +81,13 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
                 (SELECT legajo_mecanico FROM asignaciones WHERE ot = o.ot ORDER BY id DESC LIMIT 1) AS ult_mecanico,
                 (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) AS n_actividades
          FROM ordenes o WHERE o.ot != '0000' AND COALESCE(o.anulada,0) = 0 AND o.estado_actual != 'Finalizada'
+           AND NOT ${EN_ESPERA_EXTERNA}
          ORDER BY o.fecha_apertura ASC, o.ot`);
     const pendientes = await all(
         `SELECT a.id, a.ot, a.tiempo_estimado, COALESCE(a.tiempo_real,0) AS tiempo_real, a.legajo_mecanico
          FROM actividades a JOIN ordenes o ON o.ot = a.ot
          WHERE o.ot != '0000' AND COALESCE(o.anulada,0) = 0 AND o.estado_actual != 'Finalizada'
+           AND NOT ${EN_ESPERA_EXTERNA}
            AND a.estado NOT IN ('Finalizada','Cerrada por Jefe')`);
     const equipos = await all(`SELECT actividad_id, legajo_mecanico FROM actividad_mecanicos`);
     const miembros = new Map();
@@ -118,6 +121,20 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
         items.push({ tipo: 'turno', ref: t.id, legajo: esPersona.has(t.mecanico_legajo) ? t.mecanico_legajo : null, rest: h, liberar: t.dia, orden: base + i, prioritario: t.tipo !== 'normal' });
     });
     const eta = new Map();   // ot -> último día con trabajo
+
+    // OT que esperan algo de afuera: no consumen capacidad, pero se informa cuánto trabajo vuelve y cuándo
+    // (sirve para no llenar de turnos el día en que se espera el repuesto).
+    const esperando = await all(
+        `SELECT o.ot, o.patente, e.tipo AS tipo_espera, o.estado_actual, e.fecha_estimada,
+                COALESCE((SELECT SUM(MAX(0, a.tiempo_estimado - COALESCE(a.tiempo_real,0))) FROM actividades a WHERE a.ot = o.ot AND a.estado NOT IN ('Finalizada','Cerrada por Jefe')), 0) AS horas_pendientes
+         FROM ordenes o LEFT JOIN ot_esperas e ON e.ot = o.ot AND e.hasta IS NULL
+         WHERE o.ot != '0000' AND COALESCE(o.anulada,0) = 0 AND o.estado_actual != 'Finalizada' AND ${EN_ESPERA_EXTERNA}
+         ORDER BY (e.fecha_estimada IS NULL), e.fecha_estimada, o.ot`);
+    const esperas = esperando.map(x => ({
+        ot: x.ot, patente: x.patente,
+        tipo: x.tipo_espera || (x.estado_actual === 'Espera de Repuestos' ? 'repuestos' : x.estado_actual === 'Trabajos de Terceros' ? 'terceros' : 'cliente'),
+        fecha_estimada: x.fecha_estimada || null, vencida: !!x.fecha_estimada && x.fecha_estimada <= hoy, horas_pendientes: r1(x.horas_pendientes)
+    }));
 
     // ── Simulación día por día ──
     const dias = [];
@@ -192,14 +209,15 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
             horas_libres: r1(sum('capacidad') - sum('ot') - horasTurnos),
             turnos: turnosDelDia.length || turnosPorDia.get(iso) || 0,
             por_persona: porPersona,
-            ots: otsDia
+            ots: otsDia,
+            vuelven: esperas.filter(e => e.fecha_estimada === iso && e.horas_pendientes > 0).map(e => ({ ot: e.ot, tipo: e.tipo, horas: e.horas_pendientes }))
         });
     }
     const pendientesPorOt = new Map();
     for (const it of items) if (it.tipo === 'ot') pendientesPorOt.set(it.ref, (pendientesPorOt.get(it.ref) || 0) + it.rest);
     const ots_eta = [...eta.entries()].map(([ot, fecha]) => ({ ot, fecha_estimada: fecha, horas_sin_ubicar: r1(pendientesPorOt.get(ot) || 0) }));
 
-    return { mecanicos: personas.length, horas_productivas: horasProductivas, personas, dias: salida, ots_eta };
+    return { mecanicos: personas.length, horas_productivas: horasProductivas, personas, dias: salida, ots_eta, esperas };
 }
 
 // ¿Quién tiene lugar ese día y cuándo es el primer día con hueco para N horas?

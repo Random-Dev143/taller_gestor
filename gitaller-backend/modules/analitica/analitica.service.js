@@ -48,6 +48,7 @@ async function panel({ puedeFinanzas = false } = {}) {
     const estancadas = await detalleOt(CONDICIONES.estancadas);
     const listas = await detalleOt(CONDICIONES.listas);
     const sinTareas = (await get(`SELECT COUNT(*) AS n FROM ordenes o WHERE ${CONDICIONES.sin_tareas}`)).n;
+    const esperasVencidas = (await get(`SELECT COUNT(*) AS n FROM ordenes o WHERE ${CONDICIONES.esperas_vencidas}`)).n;
 
     // ── Turnos de hoy ──
     const turnosHoy = await all(
@@ -102,6 +103,7 @@ async function panel({ puedeFinanzas = false } = {}) {
             estancadas: estancadas.length,
             listas_para_controlar: listas.length,
             sin_tareas: sinTareas,
+            esperas_vencidas: esperasVencidas,
             umbral_dias_estancada: UMBRAL_DIAS_ESTANCADA
         },
         turnos_hoy,

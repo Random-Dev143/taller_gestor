@@ -17,6 +17,12 @@ async function cambiarEstado(ot, nuevoEstado) {
     }
     await run(`INSERT INTO estados_historial (ot, estado, ts_desde) VALUES (?, ?, CURRENT_TIMESTAMP)`, [ot, nuevoEstado]);
     await run(`UPDATE ordenes SET estado_actual = ? WHERE ot = ?`, [nuevoEstado, ot]);
+    // Si el estado ya no corresponde a la espera vigente (p. ej. se retomó el trabajo), la espera se cierra.
+    await run(
+        `UPDATE ot_esperas SET hasta = CURRENT_TIMESTAMP, cierre_motivo = 'cambio_estado'
+         WHERE ot = ? AND hasta IS NULL AND CASE tipo WHEN 'repuestos' THEN 'Espera de Repuestos' WHEN 'terceros' THEN 'Trabajos de Terceros' ELSE 'En Espera' END != ?`,
+        [ot, nuevoEstado]
+    );
 }
 
 async function sincronizarEstadoOT(ot) {

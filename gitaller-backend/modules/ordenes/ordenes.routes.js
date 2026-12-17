@@ -6,6 +6,16 @@ router.get('/', async (req, res) => {
     res.json(await ordenesService.listar(req.query));
 });
 
+const esperas = require('../../services/ot-esperas.service');
+const quienEs = (req) => (req.usuario && (req.usuario.nombre_completo || req.usuario.legajo || req.usuario.email)) || '';
+const conErrores = (fn) => async (req, res) => {
+    try { res.json(await fn(req)); }
+    catch (error) { if (error.status) return res.status(error.status).json({ error: error.message }); throw error; }
+};
+
+// Esperas vigentes de todo el taller (con fecha estimada y si ya venció).
+router.get('/esperas/vigentes', conErrores((req) => esperas.listarVigentes({ soloVencidas: req.query.vencidas === '1' })));
+
 router.get('/historial/:patente', async (req, res) => {
     res.json(await ordenesService.historialPorPatente(req.params.patente));
 });
@@ -87,8 +97,19 @@ router.post('/:ot/reactivar', async (req, res) => {
 });
 
 const cambiarEstadoHandler = async (req, res) => {
-    res.json(await ordenesService.cambiarEstadoOrden(req.params.ot, req.body.estado));
+    const { estado, fecha_estimada, nota } = req.body || {};
+    const r = await ordenesService.cambiarEstadoOrden(req.params.ot, estado);
+    // Si se pasó a una espera de repuestos o de terceros, se puede dejar la fecha estimada en el mismo paso.
+    if (fecha_estimada && ['Espera de Repuestos', 'Trabajos de Terceros'].includes(estado)) {
+        try { r.espera = await esperas.registrarFechaSiEsperaExterna(req.params.ot, fecha_estimada, nota, quienEs(req)); }
+        catch (error) { if (error.status) return res.status(error.status).json({ error: error.message }); throw error; }
+    }
+    res.json(r);
 };
+// Espera con fecha estimada: iniciar/corregir, reprogramar y aceptar que la situación cambió.
+router.post('/:ot/espera', conErrores((req) => esperas.iniciar(req.params.ot, req.body || {}, quienEs(req))));
+router.put('/:ot/espera', conErrores((req) => esperas.reprogramar(req.params.ot, req.body || {}, quienEs(req))));
+router.post('/:ot/espera/aceptar', conErrores((req) => esperas.aceptar(req.params.ot, quienEs(req))));
 router.put('/:ot/estado', cambiarEstadoHandler);
 router.post('/:ot/estado', cambiarEstadoHandler);
 

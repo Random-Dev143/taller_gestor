@@ -26,6 +26,8 @@
             :tone="panel.taller.listas_para_controlar > 0 ? 'warn' : 'neutral'" :to="filtro('listas')" />
           <KpiCard label="Sin tareas asignadas" icon="alert" :value="panel.taller.sin_tareas" sub="OT abiertas que ningún mecánico tiene"
             :tone="panel.taller.sin_tareas > 0 ? 'warn' : 'ok'" :to="filtro('sin_tareas')" />
+          <KpiCard v-if="panel.taller.esperas_vencidas > 0" label="Esperas vencidas" icon="alert" :value="panel.taller.esperas_vencidas"
+            sub="Llegó la fecha estimada y nadie aceptó el cambio" tone="warn" :to="filtro('esperas_vencidas')" />
         </div>
       </section>
 

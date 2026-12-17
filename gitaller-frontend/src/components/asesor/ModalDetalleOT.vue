@@ -10,6 +10,21 @@
           <span v-if="data.ot !== '0000'" class="badge">{{ data.estado_actual }}</span>
         </div>
         
+        <div v-if="espera" class="aviso-espera" :class="{ 'aviso-espera--vencida': espera.vencida }" role="status">
+          <AppIcon :name="espera.vencida ? 'alert' : 'clock'" />
+          <div class="aviso-espera__txt">
+            <strong>{{ espera.tipo.texto }}<template v-if="espera.vencida"> — {{ espera.aviso }}</template></strong>
+            <span>{{ espera.fecha ? 'Fecha estimada: ' + espera.fecha.split('-').reverse().join('/') + (espera.dias > 0 ? ` (faltan ${espera.dias} ${espera.dias === 1 ? 'día' : 'días'})` : ' · ' + espera.texto) : 'Sin fecha estimada.' }}<template v-if="data.espera && data.espera.nota"> · {{ data.espera.nota }}</template></span>
+            <small>Mientras espera, la OT no cuenta en las horas asignadas ni en la agenda de los mecánicos.</small>
+          </div>
+          <div v-can="'ot_cambiar_estado'" class="aviso-espera__acc">
+            <button class="btn btn-sm btn-ghost" @click="reprogramando = true">Reprogramar</button>
+            <button class="btn btn-sm btn-primary" @click="aceptarEspera">{{ espera.vencida ? 'Aceptar: la situación cambió' : 'Terminó la espera' }}</button>
+          </div>
+        </div>
+        <ModalEspera v-if="reprogramando && data.espera" :ot="String(data.ot)" reprogramar :tipo-inicial="data.espera.tipo"
+                     :fecha-inicial="data.espera.fecha_estimada || ''" :nota-inicial="data.espera.nota || ''" @close="reprogramando = false" @confirm="guardarReprogramacion" />
+
         <div v-if="data.ot !== '0000'" class="info-grid">
           <p><strong>Cliente:</strong> {{ data.cliente }}</p>
           <p><strong>Patente:</strong> {{ data.patente }} <router-link v-can="'agenda_ver'" class="link-legajo" :to="`/unidades/${encodeURIComponent(data.patente)}?ot=${encodeURIComponent(data.ot)}`" @click="$emit('close')">Ver legajo de la unidad</router-link></p>
@@ -168,10 +183,12 @@
 </template>
 
 <script setup>
-import { ref, onMounted } from 'vue'
+import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import PanelRepuestosOT from './PanelRepuestosOT.vue'
+import ModalEspera from '../common/ModalEspera.vue'
+import { resumenEspera } from '../../utils/esperas.js'
 
 const props = defineProps({
   otId: { type: String, required: true },
@@ -184,6 +201,23 @@ const toast = useToast()
 
 const data = ref(null)
 const loading = ref(true)
+const reprogramando = ref(false)
+const espera = computed(() => (data.value && data.value.espera) ? resumenEspera(data.value.espera) : null)
+const aceptarEspera = async () => {
+  try {
+    await fetchJSON(`/ordenes/${props.otId}/espera/aceptar`, { method: 'POST' })
+    toast.success('Espera cerrada: la OT vuelve a contar en la agenda')
+    await cargarDatos()
+  } catch (err) { toast.error(errMsg(err)) }
+}
+const guardarReprogramacion = async (d) => {
+  try {
+    await fetchJSON(`/ordenes/${props.otId}/espera`, { method: 'PUT', body: JSON.stringify({ fecha_estimada: d.fecha_estimada, nota: d.nota }) })
+    reprogramando.value = false
+    toast.success('Nueva fecha estimada guardada')
+    await cargarDatos()
+  } catch (err) { toast.error(errMsg(err)) }
+}
 
 const formatCurrency = (val) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(val || 0)
 const formatearFechaAporte = (fechaStr) => {
@@ -377,6 +411,11 @@ const guardarTiempo = async (t, actId) => {
 </script>
 
 <style scoped>
+.aviso-espera { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--border, #d1d5db); border-left: 4px solid var(--accent, #2563eb); border-radius: 6px; background: var(--surface-2, transparent); }
+.aviso-espera--vencida { border-left-color: var(--warn, #d97706); background: var(--warn-bg, #fef3c7); }
+.aviso-espera__txt { display: flex; flex-direction: column; gap: 2px; flex: 1; }
+.aviso-espera__txt small { color: var(--text-muted, #6b7280); }
+.aviso-espera__acc { display: flex; gap: 6px; flex-wrap: wrap; }
 .link-legajo { margin-left: 8px; font-size: .85rem; font-weight: 600; color: var(--primary-text); text-decoration: underline; }
 .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--overlay); z-index: 1000; display: flex; justify-content: center; align-items: center; padding: 20px; }
 .modal-content { background: var(--surface-raised); color: var(--text); width: 100%; border-radius: 12px; padding: 25px; position: relative; max-height: 90vh; overflow-y: auto; }

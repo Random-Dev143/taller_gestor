@@ -39,6 +39,12 @@ router.delete('/:id', async (req, res) => {
     res.json(await actividadesService.eliminar(req.params.id));
 });
 
+// Avisos de espera vencida para un mecánico (llegó el repuesto, volvió el trabajo de terceros...).
+// La fecha se conserva: el aviso sigue hasta que alguien acepta el cambio en la OT.
+router.get('/mecanico/:legajo/esperas', async (req, res) => {
+    res.json(await require('../../services/ot-esperas.service').listarVigentes({ soloVencidas: true, legajo: req.params.legajo }));
+});
+
 router.get('/mecanico/:legajo', async (req, res) => {
     res.json(await actividadesService.listarPorMecanico(req.params.legajo));
 });

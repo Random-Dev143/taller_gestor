@@ -199,7 +199,11 @@ const calcularFechaFinHabil = (horasRestantes) => {
 
 const calcularETA = (ot) => {
   if (ot.estado_actual === 'Finalizada') return 'COMPLETADO'
-  if (['Trabajos de Terceros', 'Espera de Repuestos'].includes(ot.estado_actual)) return 'A DETERMINAR'
+  if (['Trabajos de Terceros', 'Espera de Repuestos'].includes(ot.estado_actual)) {
+    // Con fecha estimada de regreso se informa; si no, queda a determinar.
+    const f = /^(\d{4})-(\d{2})-(\d{2})/.exec(ot.espera_fecha || '')
+    return f ? `EN ESPERA · ESTIMADO ${f[3]}/${f[2]}` : 'A DETERMINAR'
+  }
   
   const asignado = Math.max(0, ot.tiempo_asignado_horas || 0)
   

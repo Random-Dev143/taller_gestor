@@ -48,11 +48,12 @@
           </td>
 
           <td data-label="Estado" class="cell-estado" @click.stop>
-            <select v-if="esJefe && can('ot_cambiar_estado')" class="estado-select" @change="$emit('update-status', {ot: ot.ot, estado: $event.target.value})">
-              <option v-for="est in ['En Proceso', 'En Espera', 'Espera de Repuestos', 'Trabajos de Terceros', 'Finalizada']"
-                      :key="est" :value="est" :selected="ot.estado_actual === est">{{ est }}</option>
+            <select v-if="esJefe && can('ot_cambiar_estado')" class="estado-select" @change="cambiarEstadoDesdeSelect(ot, $event)">
+              <option v-for="op in OPCIONES_ESTADO" :key="op.valor" :value="op.valor" :selected="valorSelect(ot) === op.valor">{{ op.texto }}</option>
             </select>
-            <span v-else :class="['status-tag', statusClass(ot.estado_actual)]">{{ ot.estado_actual }}</span>
+            <span v-else :class="['status-tag', statusClass(ot.estado_actual)]">{{ etiquetaEstado(ot) }}</span>
+            <span v-if="ot.espera_tipo" :class="['tag', 'tag-espera', { 'tag-espera--vencida': ot.espera_vencida }]"
+                  :title="textoEsperaOt(ot)"><AppIcon :name="ot.espera_vencida ? 'alert' : 'clock'" /> {{ chipEspera(ot) }}</span>
             <span v-if="ot.es_garantia" class="tag">Garantía</span>
             <span v-if="ot.controlada" class="tag tag--ok"><AppIcon name="check" /> Controlada</span>
           </td>
@@ -111,6 +112,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { diasDesde } from '../../utils/fechas'
+import { resumenEspera, fechaCorta } from '../../utils/esperas.js'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
@@ -169,6 +171,33 @@ const mostrarFacturacion = computed(() => props.data.some(o => o.estado_actual =
 const cantidadColumnas = computed(() => columnas.length + (mostrarFacturacion.value ? 1 : 0) + 1)
 
 const iconoOrden = (key) => props.sortBy !== key ? 'sort' : (props.sortDir === 'asc' ? 'chevron-up' : 'chevron-down')
+
+// Opciones del selector de estado: la espera por confirmación del cliente se apoya en "En Espera" + una espera vigente.
+const OPCIONES_ESTADO = [
+  { valor: 'En Proceso', texto: 'En Proceso' },
+  { valor: 'En Espera', texto: 'En Espera' },
+  { valor: 'Espera de Repuestos', texto: 'Espera de Repuestos' },
+  { valor: 'Trabajos de Terceros', texto: 'Trabajos de Terceros' },
+  { valor: '@cliente', texto: 'Espera de cliente' },
+  { valor: 'Finalizada', texto: 'Finalizada' }
+]
+const valorSelect = (ot) => (ot.espera_tipo === 'cliente' && ot.estado_actual === 'En Espera') ? '@cliente' : ot.estado_actual
+const etiquetaEstado = (ot) => valorSelect(ot) === '@cliente' ? 'Espera confirmación de cliente' : ot.estado_actual
+const cambiarEstadoDesdeSelect = (ot, ev) => {
+  const v = ev.target.value
+  if (v === '@cliente') emit('update-status', { ot: ot.ot, estado: 'En Espera', espera: 'cliente' })
+  else emit('update-status', { ot: ot.ot, estado: v })
+}
+const textoEsperaOt = (ot) => {
+  const r = resumenEspera(ot)
+  return r ? `${r.tipo.texto}: ${r.texto}${r.aviso ? ' — ' + r.aviso : ''}` : ''
+}
+const chipEspera = (ot) => {
+  const r = resumenEspera(ot)
+  if (!r) return ''
+  if (r.vencida) return r.aviso
+  return r.fecha ? `llega ${fechaCorta(r.fecha)}` : 'sin fecha'
+}
 
 const statusClass = (estado) => ({
   'En Proceso': 'status-progress',
@@ -245,6 +274,8 @@ const abrirFila = (ot) => { if (can('ot_ver_detalle')) emit('view-detail', ot.ot
 .cell-estado .tag { margin: 4px 0 0 0; }
 .cell-estado .tag + .tag { margin-left: 6px; }
 .cell-estado select + .tag, .cell-estado .status-tag + .tag { margin-left: 0; display: inline-flex; }
+.tag-espera { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.74rem; }
+.tag-espera--vencida { background: var(--warn-bg, #fef3c7); color: var(--warn, #92400e); font-weight: 600; }
 .estado-select { min-height: 30px; padding: 3px 8px; font-size: 0.82rem; width: auto; max-width: 172px; }
 
 .tag {

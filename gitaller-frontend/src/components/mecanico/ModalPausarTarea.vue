@@ -11,13 +11,21 @@
           <option value="Trabajos de Terceros">Trabajos de Terceros</option>
         </select>
       </div>
-      <button class="btn btn-warning w-100 mt-15" @click="$emit('confirm', motivo)">Confirmar Pausa</button>
+      <div v-if="motivo !== 'En Espera'" class="form-group">
+        <label for="pausa-fecha">{{ motivo === 'Espera de Repuestos' ? 'Fecha estimada de llegada del repuesto' : 'Fecha estimada de entrega del trabajo' }} (opcional)</label>
+        <input id="pausa-fecha" type="date" v-model="fecha" class="form-control" :min="hoy" />
+        <small class="text-muted">Mientras esperás, la OT no cuenta en tu agenda y podés tomar otras tareas. Cuando llegue la fecha te vamos a avisar.</small>
+      </div>
+      <button class="btn btn-warning w-100 mt-15" @click="$emit('confirm', motivo, motivo === 'En Espera' ? null : (fecha || null))">Confirmar Pausa</button>
     </div>
   </div>
 </template>
 
 <script setup>
 import { ref } from 'vue'
-const emit = defineEmits(['close', 'confirm'])
+import { hoyIso } from '../../utils/esperas.js'
+defineEmits(['close', 'confirm'])
 const motivo = ref('En Espera')
+const fecha = ref('')
+const hoy = hoyIso()
 </script>

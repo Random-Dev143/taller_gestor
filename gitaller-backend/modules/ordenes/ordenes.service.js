@@ -7,6 +7,7 @@
 // se puede probar/reusar sin pasar por Express.
 
 const { run, all, get, cambiarEstado, recalcularTiempoEmpleado, withTransaction } = require('../../config/database');
+const esperasService = require('../../services/ot-esperas.service');
 
 // Filtro de facturación: usa la misma expresión de montos que OTTable.vue
 // (tieneMontos) para que el criterio sea consistente entre lo que se ve
@@ -87,7 +88,10 @@ async function listar(query) {
         SELECT o.*, u.unidad, c.nombre AS cliente, l.nombre AS nombre_asesor,
                (SELECT leg.nombre FROM asignaciones a JOIN legajos leg ON a.legajo_mecanico = leg.legajo WHERE a.ot = o.ot ORDER BY a.id DESC LIMIT 1) AS mecanico,
                (SELECT COUNT(*) FROM actividades WHERE ot = o.ot AND estado != 'Finalizada') AS tareas_pendientes,
-               (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) AS total_tareas
+               (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) AS total_tareas,
+               (SELECT e.tipo FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) AS espera_tipo,
+               (SELECT e.fecha_estimada FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) AS espera_fecha,
+               COALESCE((SELECT e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','localtime') FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL), 0) AS espera_vencida
         FROM ordenes o 
         JOIN unidades u ON o.patente = u.patente
         JOIN clientes c ON u.cliente_id = c.id
@@ -151,6 +155,7 @@ async function obtenerDetalle(ot) {
     const explicacion = await get(`SELECT * FROM explicaciones WHERE ot = ?`, [ot]);
     const aportes = await all(`SELECT ap.*, l.nombre, l.firma_path FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ?`, [ot]);
     const historial = await all(`SELECT * FROM estados_historial WHERE ot = ? ORDER BY id`, [ot]);
+    const espera = await esperasService.vigente(ot);
     // Se trae también el nombre del mecánico (l.nombre) junto a cada
     // registro de tiempo, no solo el legajo: el frontend lo usa para
     // agrupar visualmente los logueos por mecánico cuando una actividad
@@ -158,7 +163,7 @@ async function obtenerDetalle(ot) {
     // una sola lista, sin forma de saber a quién correspondía cada fila.
     const tiempos_actividad = await all(`SELECT ta.*, l.nombre AS nombre_mecanico FROM tiempos_actividad ta JOIN actividades a ON ta.actividad_id = a.id LEFT JOIN legajos l ON ta.legajo_mecanico = l.legajo WHERE a.ot = ?`, [ot]);
 
-    return { ...orden, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad };
+    return { ...orden, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad, espera };
 }
 
 async function crear(body) {

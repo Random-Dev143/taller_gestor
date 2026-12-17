@@ -62,7 +62,7 @@ async function corregirTiempo(id, { inicio, fin }) {
 
 // POR MECÁNICO: cada integrante del equipo tiene su propio play/pausa/finalizar,
 // totalmente independiente del resto.
-async function cambiarEstadoMiembro(id, { nuevo_estado, motivo, legajo_mecanico, es_auxiliar }) {
+async function cambiarEstadoMiembro(id, { nuevo_estado, motivo, legajo_mecanico, es_auxiliar, fecha_estimada, nota_espera }) {
     if (!legajo_mecanico) {
         const error = new Error('Falta indicar qué mecánico está operando la tarea');
         error.status = 400;
@@ -132,6 +132,7 @@ async function cambiarEstadoMiembro(id, { nuevo_estado, motivo, legajo_mecanico,
 
             if (nuevo_estado === 'Pausada' && (motivo === 'Espera de Repuestos' || motivo === 'Trabajos de Terceros')) {
                 await cambiarEstado(actividad.ot, motivo);
+                if (fecha_estimada) await require('../../services/ot-esperas.service').registrarFechaSiEsperaExterna(actividad.ot, fecha_estimada, nota_espera, miEquipo.legajo_mecanico, { yaEnTransaccion: true });
             }
         } else {
             throw new Error('Estado no soportado');

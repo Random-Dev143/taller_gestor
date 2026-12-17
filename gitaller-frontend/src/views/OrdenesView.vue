@@ -72,6 +72,7 @@
     </template>
 
     <ModalLegajoOT v-if="legajoOt" :ot="legajoOt" @close="legajoOt = null" />
+    <ModalEspera v-if="esperaPendiente" :ot="esperaPendiente.ot" :tipo-inicial="esperaPendiente.tipo" @close="cancelarEspera" @confirm="confirmarEspera" />
     <ModalDetalleOT
       v-if="showModalDetalle"
       :otId="otSeleccionada"
@@ -104,6 +105,8 @@ import FiltroFechasFinalizadas from '../components/common/FiltroFechasFinalizada
 import OTTable from '../components/common/OTTable.vue'
 import PaginationBar from '../components/common/PaginationBar.vue'
 import PanelGarantias from '../components/asesor/PanelGarantias.vue'
+import ModalEspera from '../components/common/ModalEspera.vue'
+import { tipoDeEstado, tipoEspera } from '../utils/esperas.js'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
 import ModalEditarOT from '../components/asesor/ModalEditarOT.vue'
 import ModalLegajoOT from '../components/asesor/ModalLegajoOT.vue'
@@ -245,13 +248,28 @@ const abrirEdicion = (ot) => { otSeleccionada.value = ot; showModalEditar.value 
 const cerrarModalAsignar = () => { showModalAsignar.value = false; actividadAEditar.value = null }
 const cerrarModalesYRecargar = () => { showModalEditar.value = false; cerrarModalAsignar(); cargarDatos() }
 
-const actualizarEstado = async ({ ot, estado }) => {
+// Las esperas (repuestos, terceros, cliente) piden la fecha estimada antes de cambiar el estado.
+const esperaPendiente = ref(null)
+const actualizarEstado = async ({ ot, estado, espera }) => {
+  const tipo = espera || tipoDeEstado(estado)
+  if (tipo) { esperaPendiente.value = { ot, tipo }; return }
   try {
     await fetchJSON(`/ordenes/${ot}/estado`, { method: 'PUT', body: JSON.stringify({ estado }) })
     toast.success(`OT ${ot} movida a "${estado}"`)
     cargarDatos()
   } catch (err) { toast.error(errMsg(err)) }
 }
+
+const confirmarEspera = async (datos) => {
+  const { ot } = esperaPendiente.value
+  try {
+    await fetchJSON(`/ordenes/${ot}/espera`, { method: 'POST', body: JSON.stringify(datos) })
+    toast.success(`OT ${ot}: ${tipoEspera(datos.tipo).texto.toLowerCase()}${datos.fecha_estimada ? ' (fecha estimada guardada)' : ''}`)
+    esperaPendiente.value = null
+    cargarDatos()
+  } catch (err) { toast.error(errMsg(err)) }
+}
+const cancelarEspera = () => { esperaPendiente.value = null; cargarDatos() }   // vuelve a mostrar el estado real en el selector
 
 const controlarOT = async (ot) => {
   if (!confirm(`¿Confirmar finalización de la OT ${ot}?`)) return

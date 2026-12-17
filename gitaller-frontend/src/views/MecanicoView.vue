@@ -59,6 +59,14 @@
         <span class="activa-bar__desc">Elegí una OT y presioná <strong>Iniciar</strong> o <strong>Reanudar</strong>.</span>
       </section>
 
+      <div v-if="avisosEspera.length" class="avisos-espera" role="alert">
+        <div v-for="a in avisosEspera" :key="a.ot" class="aviso-espera-m">
+          <AppIcon name="alert" />
+          <span><strong>{{ a.aviso }}</strong> — OT #{{ a.ot }} ({{ a.patente }}). Avisale al jefe de taller para retomar el trabajo.</span>
+          <button type="button" class="act-btn" @click="seleccion = a.ot; activeTab = 'mecanico-ot'">Ver OT</button>
+        </div>
+      </div>
+
       <!-- ═══ 2 y 3. LISTA DE OT (lateral en escritorio, solapas en celular) + DETALLE ═══ -->
       <div v-if="activeTab === 'mecanico-ot'" class="panel">
         <aside class="lista">
@@ -278,10 +286,19 @@ const guardarCorreccionAporte = async (ap) => {
   finally { guardandoAporte.value = null }
 }
 
+// Avisos de espera vencida (llegó el repuesto, volvió el trabajo de terceros...). Se conserva la fecha y el aviso
+// sigue hasta que el jefe acepta el cambio en la OT; por eso aparece cada vez que el mecánico vuelve a entrar.
+const avisosEspera = ref([])
+const cargarAvisosEspera = async () => {
+  try { avisosEspera.value = await fetchJSON(`/actividades/mecanico/${encodeURIComponent(legajo.value)}/esperas`) }
+  catch { avisosEspera.value = [] }
+}
+
 const cargarTareas = async (silencioso = false) => {
   if (!silencioso) loading.value = true
   try {
     tareas.value = await fetchJSON(`/actividades/mecanico/${encodeURIComponent(legajo.value)}`)
+    cargarAvisosEspera()
     ultimaActualizacion.value = Date.now()
   } catch (err) {
     if (!silencioso) toast.error('Error cargando tareas: ' + errMsg(err))
@@ -333,11 +350,11 @@ const abrirFinalizar = (tarea) => {
 }
 const abrirInformar = (tarea) => { tareaActiva.value = tarea; esModoInformar.value = true; showModalFinalizar.value = true; }
 
-const ejecutarPausa = async (motivo) => {
+const ejecutarPausa = async (motivo, fechaEstimada = null) => {
   try {
     await fetchJSON(`/actividades/${tareaActiva.value.id}/estado`, {
       method: 'POST',
-      body: JSON.stringify({ nuevo_estado: 'Pausada', motivo, legajo_mecanico: legajo.value })
+      body: JSON.stringify({ nuevo_estado: 'Pausada', motivo, legajo_mecanico: legajo.value, ...(fechaEstimada ? { fecha_estimada: fechaEstimada } : {}) })
     })
     toast.info(`Tarea pausada: ${motivo}`)
     showModalPausa.value = false
@@ -501,6 +518,9 @@ onUnmounted(() => {
 </script>
 
 <style scoped>
+.avisos-espera { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
+.aviso-espera-m { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--warn, #d97706); border-left-width: 4px; border-radius: 6px; background: var(--warn-bg, #fef3c7); color: var(--text, inherit); }
+.aviso-espera-m span { flex: 1; }
 /* ════════════════════════════════════════════════════════════════
    Layout: pantalla completa, sin scroll de página.
    [NavBar]  [Barra de tarea en curso]  [Lista de OT | Detalle (scroll)]

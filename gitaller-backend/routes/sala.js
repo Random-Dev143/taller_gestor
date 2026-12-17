@@ -7,6 +7,8 @@ router.get('/', async (req, res) => {
         SELECT o.ot, u.unidad, o.patente, o.estado_actual, o.fecha_apertura, o.fecha_cierre, c.nombre AS cliente,
                COALESCE((SELECT SUM(tiempo_estimado) FROM actividades WHERE ot = o.ot), 0) as tiempo_asignado_horas,
                COALESCE((SELECT SUM(tiempo_real) FROM actividades WHERE ot = o.ot), 0) as tiempo_empleado_horas,
+               (SELECT e.tipo FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) as espera_tipo,
+               (SELECT e.fecha_estimada FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) as espera_fecha,
                (SELECT l.nombre FROM asignaciones a JOIN legajos l ON a.legajo_mecanico = l.legajo WHERE a.ot = o.ot ORDER BY a.id DESC LIMIT 1) as mecanico,
                (SELECT ta.inicio FROM tiempos_actividad ta JOIN actividades a ON ta.actividad_id = a.id WHERE a.ot = o.ot AND ta.fin IS NULL ORDER BY ta.id DESC LIMIT 1) as inicio_curso
         FROM ordenes o
