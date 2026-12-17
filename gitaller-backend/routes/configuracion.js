@@ -4,6 +4,7 @@ const { run, get } = require('../config/database');
 const upload = require('../middlewares/upload');
 const { requireAuth } = require('../middlewares/auth');
 const { validarCarpeta } = require('../services/carpeta-informes');
+const configModulos = require('../services/config-modulos');
 
 // GET PÚBLICO (Para que el Login y el Frontend puedan leer el nombre del taller)
 router.get('/', async (req, res) => {
@@ -53,6 +54,28 @@ router.put('/documentos', requireAuth(['usuario_gestionar']), async (req, res) =
     }
     await run(`UPDATE configuracion SET carpeta_documentos = ? WHERE id = 1`, [carpeta]);
     res.json({ status: 'Carpeta de documentos actualizada' });
+});
+
+// Módulos del taller (solo Admin). Actualización PARCIAL: solo se cambia lo que viene en el cuerpo.
+router.get('/modulos', async (req, res) => res.json(await configModulos.leer()));
+
+router.put('/modulos', requireAuth(['usuario_gestionar']), async (req, res) => {
+    const b = req.body || {};
+    const sets = [], params = [];
+    if (b.minutos_por_ut !== undefined) {
+        const n = Number(String(b.minutos_por_ut).replace(',', '.'));
+        if (!Number.isFinite(n) || n <= 0 || n > 120) return res.status(400).json({ error: 'Los minutos por UT tienen que ser un número mayor a 0 (hasta 120).' });
+        sets.push('minutos_por_ut = ?'); params.push(n);
+    }
+    if (b.repuestos_modo !== undefined) {
+        if (!configModulos.MODOS_REPUESTOS.includes(b.repuestos_modo)) return res.status(400).json({ error: 'Modo de repuestos inválido.' });
+        sets.push('repuestos_modo = ?'); params.push(b.repuestos_modo);
+    }
+    if (b.repuestos_control_stock !== undefined) {
+        sets.push('repuestos_control_stock = ?'); params.push(b.repuestos_control_stock === true || b.repuestos_control_stock === 1 || b.repuestos_control_stock === '1' ? 1 : 0);
+    }
+    if (sets.length) await run(`UPDATE configuracion SET ${sets.join(', ')} WHERE id = 1`, params);
+    res.json({ status: 'Ajustes de módulos actualizados', ...(await configModulos.leer()) });
 });
 
 // PUT PROTEGIDO (Solo Admin)

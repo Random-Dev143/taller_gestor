@@ -147,6 +147,38 @@
       </form>
     </section>
 
+    <!-- 4b. Módulos y tiempos -->
+    <section class="card config-block">
+      <header class="config-block__head">
+        <h3>Módulos y tiempos</h3>
+        <p>El taller funciona con o sin el módulo de repuestos. Podés encenderlo de a poco: primero registrar qué piezas se usaron y, cuando puedan cargar el stock, activar su control.</p>
+      </header>
+      <form @submit.prevent="guardarModulos">
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Minutos que vale 1 UT</label>
+            <input type="number" min="0.1" max="120" step="0.1" v-model="modulos.minutos_por_ut" required />
+            <small class="hint">Del SRT: 1 UT = {{ modulos.minutos_por_ut || 6 }} minutos (por defecto 6). Los tiempos de las tareas se calculan con este valor.</small>
+          </div>
+          <div class="form-group span-full">
+            <label>Módulo de repuestos</label>
+            <div class="radio-col">
+              <label><input type="radio" v-model="modulos.repuestos_modo" value="apagado" /> <strong>Apagado</strong> — no se muestra nada de repuestos.</label>
+              <label><input type="radio" v-model="modulos.repuestos_modo" value="directo" /> <strong>Registro directo</strong> — el asesor o el jefe de taller registra la pieza usada y queda cargada en la OT.</label>
+              <label><input type="radio" v-model="modulos.repuestos_modo" value="con_confirmacion" /> <strong>Con confirmación de repuestos</strong> — el asesor pide y repuestos confirma lo entregado.</label>
+            </div>
+          </div>
+          <div v-if="modulos.repuestos_modo !== 'apagado'" class="form-group span-full">
+            <label class="check-line"><input type="checkbox" v-model="modulos.repuestos_control_stock" /> Controlar stock (lotes, kardex y descuento de existencias)</label>
+            <small class="hint">Dejalo apagado mientras no se pueda cargar el stock: el catálogo se arma de a poco con las piezas que se usan y no se pide ni se descuenta nada del inventario.</small>
+          </div>
+        </div>
+        <div class="config-block__actions">
+          <button type="submit" class="btn" :disabled="guardandoModulos">{{ guardandoModulos ? 'Guardando...' : 'Guardar módulos y tiempos' }}</button>
+        </div>
+      </form>
+    </section>
+
     <!-- 5. Logotipo -->
     <section class="card config-block">
       <header class="config-block__head">
@@ -213,6 +245,7 @@ onMounted(async () => {
   puertoOriginal.value = form.value.puerto_servidor
   cargarInformes()
   cargarDocumentos()
+  cargarModulos()
 })
 
 // ─── Informe NPS ───
@@ -231,6 +264,23 @@ const elegirCarpeta = async () => {
     const carpeta = await open({ directory: true, multiple: false })
     if (carpeta) informes.value.carpeta_informes = carpeta
   } catch (err) { toast.error(errMsg(err)) }
+}
+
+// ─── Módulos y tiempos (UT, repuestos) ───
+const guardandoModulos = ref(false)
+const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false })
+const cargarModulos = async () => {
+  try { modulos.value = await fetchJSON('/configuracion/modulos') } catch (err) { toast.error(errMsg(err)) }
+}
+const guardarModulos = async () => {
+  guardandoModulos.value = true
+  try {
+    const m = modulos.value
+    await fetchJSON('/configuracion/modulos', { method: 'PUT', body: JSON.stringify({ minutos_por_ut: Number(m.minutos_por_ut), repuestos_modo: m.repuestos_modo, repuestos_control_stock: !!m.repuestos_control_stock }) })
+    await configStore.cargarConfig()
+    toast.success('Módulos y tiempos guardados')
+  } catch (err) { toast.error(errMsg(err)) }
+  finally { guardandoModulos.value = false }
 }
 
 // ─── Carpeta de documentos del legajo digital ───
@@ -345,6 +395,9 @@ const subirLogo = () => {
 <style scoped>
 .config { display: grid; gap: 16px; max-width: 920px; margin: 0 auto; }
 .config .card { margin-bottom: 0; }
+.radio-col { display: grid; gap: 8px; }
+.radio-col label, .check-line { display: flex; gap: 8px; align-items: flex-start; font-weight: 400; }
+.radio-col input, .check-line input { width: auto; margin-top: 3px; }
 .config-block__head { margin-bottom: 16px; }
 .config-block__head h3 { margin: 0 0 4px; }
 .config-block__head p { margin: 0; font-size: 0.86rem; color: var(--text-soft); }

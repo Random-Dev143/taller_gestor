@@ -242,3 +242,86 @@ describe('legajo digital: documentos PDF', () => {
         expect(archivos.length).toBe(2);
     });
 });
+
+describe('turno con unidad nueva: una sola carga de datos', () => {
+    const patente = `NU${sufijo}`;
+    const nombreCliente = `Cliente Nuevo ${sufijo}`;
+
+    test('al crear el turno se dan de alta el cliente y la unidad con sus datos', async () => {
+        const antes = await get(`/api/unidades/${patente}`, { token });
+        expect(antes.status).toBe(404);
+        const r = await post('/api/turnos', turnoBase({ cliente: nombreCliente, patente, unidad: 'Eurocargo 170E22', chasis: 'ZCFA1234', contacto_nombre: 'Marta Díaz', telefono: '+5491199998888', correo: 'marta@test.com' }), { token });
+        expect(r.status).toBe(200);
+        const u = await get(`/api/unidades/${patente}`, { token });
+        expect(u.status).toBe(200);
+        expect(u.data).toMatchObject({ patente, unidad: 'Eurocargo 170E22', chasis: 'ZCFA1234', contacto_nombre: 'Marta Díaz', telefono: '+5491199998888', correo: 'marta@test.com' });
+        const clientes = await get(`/api/unidades/clientes/buscar?q=${encodeURIComponent(nombreCliente)}`, { token });
+        expect(clientes.data.map(c => c.nombre)).toContain(nombreCliente.toUpperCase());
+    });
+
+    test('si la unidad ya existe no se pisa: solo se completan los datos que le faltan', async () => {
+        const r = await post('/api/turnos', turnoBase({ cliente: nombreCliente, patente, unidad: 'OTRO MODELO', chasis: 'OTRO', contacto_nombre: 'Otra Persona', telefono: '000', correo: 'otro@test.com' }), { token });
+        expect(r.status).toBe(200);
+        const u = (await get(`/api/unidades/${patente}`, { token })).data;
+        expect(u).toMatchObject({ unidad: 'Eurocargo 170E22', chasis: 'ZCFA1234', contacto_nombre: 'Marta Díaz', telefono: '+5491199998888' });
+    });
+
+    test('la OT generada desde ese turno encuentra la unidad ya cargada', async () => {
+        const t = await post('/api/turnos', turnoBase({ cliente: nombreCliente, patente, unidad: 'Eurocargo 170E22' }), { token });
+        const ot = `8${Date.now().toString().slice(-7)}`;
+        const g = await post(`/api/turnos/${t.data.id}/generar-ot`, { ot, kilometraje: '1000', asesor_legajo: 'ADMIN' }, { token });
+        expect(g.status).toBe(200);
+        expect((await get(`/api/unidades/${patente}`, { token })).data.chasis).toBe('ZCFA1234');
+    });
+});
+
+describe('presupuestos desde el turno, sin OT', () => {
+    const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'gitaller-docs-turno-'));
+    const subirAlTurno = async (id, campos, contenido = '%PDF-1.4\n%test\n') => {
+        const fd = new FormData();
+        for (const [k, v] of Object.entries(campos)) fd.append(k, v);
+        fd.append('archivo', new Blob([contenido], { type: 'application/pdf' }), 'presu.pdf');
+        const res = await fetch(`${baseURL()}/api/ot-documentos/turno/${id}`, { method: 'POST', headers: { Authorization: `Bearer ${token}` }, body: fd });
+        return { status: res.status, data: await res.json() };
+    };
+    let turnoId;
+    beforeAll(async () => {
+        await put('/api/configuracion/documentos', { carpeta_documentos: carpeta }, { token });
+        turnoId = (await post('/api/turnos', turnoBase({ patente: `PD${sufijo}` }), { token })).data.id;
+    });
+    afterAll(async () => {
+        await put('/api/configuracion/documentos', { carpeta_documentos: '' }, { token });
+        fs.rmSync(carpeta, { recursive: true, force: true });
+    });
+
+    test('el turno acepta un presupuesto aunque todavía no tenga OT', async () => {
+        const r = await subirAlTurno(turnoId, { tipo: 'presupuesto', monto: '90000' });
+        expect(r.status).toBe(200);
+        expect(r.data.version).toBe(1);
+        expect(fs.existsSync(path.join(carpeta, `TURNO-${turnoId}`))).toBe(true);
+        const dup = await subirAlTurno(turnoId, { tipo: 'presupuesto' });
+        expect(dup.status).toBe(409);
+        const lista = await get(`/api/ot-documentos/turno/${turnoId}`, { token });
+        expect(lista.data).toHaveLength(1);
+        expect(lista.data[0]).toMatchObject({ ot: null, turno_id: turnoId, monto: 90000 });
+    });
+
+    test('rechaza lo que no es PDF y turnos inexistentes', async () => {
+        expect((await subirAlTurno(turnoId, { tipo: 'otro' }, 'no es pdf')).status).toBe(400);
+        expect((await subirAlTurno(99999999, { tipo: 'otro' })).status).toBe(404);
+    });
+
+    test('al generar la OT, los documentos del turno pasan a la OT', async () => {
+        const ot = `9${Date.now().toString().slice(-7)}`;
+        const g = await post(`/api/turnos/${turnoId}/generar-ot`, { ot, kilometraje: '2500', asesor_legajo: 'ADMIN' }, { token });
+        expect(g.status).toBe(200);
+        const docs = await get(`/api/ot-documentos/${ot}`, { token });
+        expect(docs.data).toHaveLength(1);
+        expect(docs.data[0].monto).toBe(90000);
+        // y un presupuesto nuevo cargado al turno ya con OT va directo a la OT (como nueva versión)
+        const v2 = await subirAlTurno(turnoId, { tipo: 'presupuesto', es_revision: 'true', revision_motivo: 'Ampliación', monto: '120000' });
+        expect(v2.status).toBe(200);
+        expect(v2.data.version).toBe(2);
+        expect((await get(`/api/ot-documentos/${ot}`, { token })).data).toHaveLength(2);
+    });
+});

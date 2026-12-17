@@ -98,6 +98,7 @@
           <div class="acciones" v-if="!seleccionado.ot">
             <template v-if="seleccionado.estado !== 'cancelado'">
               <button class="act-btn act-btn--principal" v-can="'turno_gestionar'" @click="generarOt = seleccionado">Generar OT</button>
+              <button class="act-btn" @click="$emit('ver-documentos-turno', seleccionado.id)"><AppIcon name="folder" /> Presupuestos y documentos</button>
               <button class="act-btn" v-can="'turno_gestionar'" @click="abrirLlamado"><AppIcon name="phone" /> Registrar llamado</button>
               <button v-if="seleccionado.estado !== 'confirmado'" class="act-btn" v-can="'turno_gestionar'" @click="confirmarDirecto"><AppIcon name="check" /> Marcar confirmado</button>
               <button class="act-btn" v-can="'turno_gestionar'" @click="editando = seleccionado; mostrarModalTurno = true">Reprogramar / editar</button>
@@ -174,7 +175,7 @@ import ModalTurno from './ModalTurno.vue'
 import ModalGenerarOT from './ModalGenerarOT.vue'
 
 const props = defineProps({ turnoInicial: { type: Number, default: null } })
-const emit = defineEmits(['resumen-cambio', 'ver-legajo'])
+const emit = defineEmits(['resumen-cambio', 'ver-legajo', 'ver-documentos-turno'])
 const { fetchJSON } = useApi()
 const toast = useToast()
 

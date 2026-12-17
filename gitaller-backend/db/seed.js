@@ -73,16 +73,19 @@ async function inicializarRolesYPermisos() {
         // Administración
         { clave: 'usuario_gestionar', modulo: 'Administración', desc: 'Aprobar solicitudes de cuentas y vincular legajos.' },
         { clave: 'rol_gestionar', modulo: 'Administración', desc: 'Crear nuevos perfiles y asignar permisos.' },
-        // Repuestos: preparados de antemano aunque el módulo todavía no esté
-        // montado en server.js (ver nota ahí). Al integrarlo no va a hacer
-        // falta tocar esto — los permisos y el rol Administrador ya los
-        // van a tener asignados desde el primer arranque post-hotfix.
         { clave: 'turno_ver', modulo: 'Turnos', desc: 'Ver la agenda de turnos y la capacidad del taller.' },
         { clave: 'turno_gestionar', modulo: 'Turnos', desc: 'Programar, reprogramar, cancelar y confirmar turnos; generar la OT desde un turno.' },
         { clave: 'ot_documento_subir', modulo: 'Órdenes de Trabajo', desc: 'Subir presupuestos y PDFs al legajo digital de una OT y registrar su estado y monto.' },
         { clave: 'ot_documento_borrar', modulo: 'Órdenes de Trabajo', desc: 'Dar de baja un documento del legajo digital (queda registrado quién y por qué).' },
         { clave: 'repuesto_ver', modulo: 'Repuestos', desc: 'Ver el catálogo de repuestos y el stock disponible.' },
-        { clave: 'repuesto_gestionar', modulo: 'Repuestos', desc: 'Crear/editar piezas, cargar facturas y modificar inventario.' }
+        { clave: 'repuesto_gestionar', modulo: 'Repuestos', desc: 'Crear/editar piezas del catálogo, ingresar mercadería y ajustar el inventario.' },
+        { clave: 'repuesto_cargar', modulo: 'Repuestos', desc: 'Dar de alta una pieza en el catálogo desde el buscador cuando todavía no está (el catálogo se arma de a poco).' },
+        { clave: 'repuesto_solicitar', modulo: 'Repuestos', desc: 'Pedir repuestos para una OT (asesor de servicio / jefe de taller). No descuenta stock hasta que repuestos confirma.' },
+        { clave: 'repuesto_confirmar', modulo: 'Repuestos', desc: 'Entregar o rechazar los pedidos de repuestos de las OT (descuenta el stock) y anular entregas.' },
+        // SRT (tiempos de reparación)
+        { clave: 'srt_ver', modulo: 'SRT', desc: 'Buscar operaciones SRT por código o palabra clave.' },
+        { clave: 'srt_cargar', modulo: 'SRT', desc: 'Dar de alta una operación SRT desde el buscador cuando todavía no está en el catálogo.' },
+        { clave: 'srt_gestionar', modulo: 'SRT', desc: 'Editar y desactivar operaciones SRT e importarlas en bloque.' }
     ];
 
     try {

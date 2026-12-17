@@ -1,7 +1,8 @@
 <template>
   <div>
-    <PanelTurnos ref="panelRef" :turno-inicial="turnoInicial" @resumen-cambio="refrescarResumen" @ver-legajo="abrirLegajo" />
+    <PanelTurnos ref="panelRef" :turno-inicial="turnoInicial" @resumen-cambio="refrescarResumen" @ver-legajo="abrirLegajo" @ver-documentos-turno="abrirDocsTurno" />
     <ModalLegajoOT v-if="legajoOt" :ot="legajoOt" @close="legajoOt = null" />
+    <ModalLegajoOT v-if="docsTurno" :turno-id="docsTurno" @close="docsTurno = null" />
   </div>
 </template>
 
@@ -17,6 +18,8 @@ const { refrescarResumen } = useResumen()
 const panelRef = ref(null)
 const legajoOt = ref(null)
 const abrirLegajo = (ot) => { legajoOt.value = String(ot) }
+const docsTurno = ref(null)
+const abrirDocsTurno = (id) => { docsTurno.value = Number(id) }
 // Desde el inicio se llega con ?turno=ID (abre ese turno) o ?nuevo=1 (abre el formulario).
 const turnoInicial = Number(route.query.turno) || null
 

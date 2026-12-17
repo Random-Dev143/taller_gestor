@@ -37,25 +37,48 @@ async function listar(ot, { incluirBorrados = false } = {}) {
     return all(`SELECT * FROM ot_documentos WHERE ot = ? ${incluirBorrados ? '' : 'AND borrado_en IS NULL'} ORDER BY subido_en, id`, [ot]);
 }
 
+// Documentos cargados en un turno que todavía no tiene OT. Al generar la OT pasan a ella.
+async function listarDeTurno(turnoId, { incluirBorrados = false } = {}) {
+    const t = await get(`SELECT id, ot FROM turnos WHERE id = ?`, [turnoId]);
+    if (!t) throw fail(404, 'Turno no encontrado.');
+    return all(`SELECT * FROM ot_documentos WHERE (turno_id = ? OR (? IS NOT NULL AND ot = ?)) ${incluirBorrados ? '' : 'AND borrado_en IS NULL'} ORDER BY subido_en, id`, [turnoId, t.ot, t.ot]);
+}
+
+async function subirATurno(turnoId, archivo, datos, usuario) {
+    const t = await get(`SELECT id, ot, estado FROM turnos WHERE id = ?`, [turnoId]);
+    if (!t) throw fail(404, 'Turno no encontrado.');
+    if (t.ot) return subir(t.ot, archivo, datos, usuario);   // el turno ya tiene OT: va directo a la OT
+    if (t.estado === 'cancelado') throw fail(409, 'El turno está cancelado.');
+    return guardar({ turnoId }, archivo, datos, usuario);
+}
+
 async function subir(ot, archivo, datos, usuario) {
+    return guardar({ ot }, archivo, datos, usuario);
+}
+
+// `dueno` = { ot } o { turnoId }. Mismo trato para ambos: versión, revisión y archivo en la carpeta configurada.
+async function guardar(dueno, archivo, datos, usuario) {
+    const ot = dueno.ot, turnoId = dueno.turnoId ?? null;
+    const duenoSql = ot ? 'ot = ?' : 'turno_id = ? AND ot IS NULL';
+    const duenoVal = ot ?? turnoId;
     if (!archivo || !archivo.buffer) throw fail(400, 'Adjuntá un archivo PDF.');
     // Se verifica el contenido real y no solo la extensión: un PDF empieza con "%PDF".
     if (archivo.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') throw fail(400, 'El archivo no es un PDF válido.');
-    if (!(await get(`SELECT 1 AS x FROM ordenes WHERE ot = ?`, [ot]))) throw fail(404, 'OT no encontrada.');
+    if (ot && !(await get(`SELECT 1 AS x FROM ordenes WHERE ot = ?`, [ot]))) throw fail(404, 'OT no encontrada.');
 
     const tipo = txt(datos.tipo) || 'presupuesto';
     if (!TIPOS.includes(tipo)) throw fail(400, 'Tipo de documento inválido.');
     const esRevision = datos.es_revision === true || datos.es_revision === 'true' || datos.es_revision === '1' || datos.es_revision === 1;
     const monto = tipo === 'presupuesto' ? montoValido(datos.monto) : null;
 
-    const existentes = (await get(`SELECT COUNT(*) AS n FROM ot_documentos WHERE ot = ? AND tipo = ? AND borrado_en IS NULL`, [ot, tipo])).n;
+    const existentes = (await get(`SELECT COUNT(*) AS n FROM ot_documentos WHERE ${duenoSql} AND tipo = ? AND borrado_en IS NULL`, [duenoVal, tipo])).n;
     if (tipo === 'presupuesto' && existentes > 0 && !esRevision) {
-        throw fail(409, 'Esta OT ya tiene un presupuesto. Si es una ampliación o nueva versión, marcalo como tal.');
+        throw fail(409, `${ot ? 'Esta OT' : 'Este turno'} ya tiene un presupuesto. Si es una ampliación o nueva versión, marcalo como tal.`);
     }
-    const version = (await get(`SELECT COALESCE(MAX(version), 0) + 1 AS v FROM ot_documentos WHERE ot = ? AND tipo = ?`, [ot, tipo])).v;
+    const version = (await get(`SELECT COALESCE(MAX(version), 0) + 1 AS v FROM ot_documentos WHERE ${duenoSql} AND tipo = ?`, [duenoVal, tipo])).v;
 
     const base = await carpetaBase();
-    const dir = path.join(base, `OT-${ot.replace(/[^A-Za-z0-9_-]/g, '_')}`);
+    const dir = path.join(base, ot ? `OT-${ot.replace(/[^A-Za-z0-9_-]/g, '_')}` : `TURNO-${turnoId}`);
     fs.mkdirSync(dir, { recursive: true });
     const d = new Date();
     const sello = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
@@ -65,9 +88,9 @@ async function subir(ot, archivo, datos, usuario) {
 
     try {
         const r = await run(
-            `INSERT INTO ot_documentos (ot, tipo, version, es_revision, revision_motivo, nombre_original, ruta_relativa, tamano, monto, estado_presupuesto, subido_por)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
-            [ot, tipo, version, esRevision ? 1 : 0, esRevision ? txt(datos.revision_motivo) : '',
+            `INSERT INTO ot_documentos (ot, turno_id, tipo, version, es_revision, revision_motivo, nombre_original, ruta_relativa, tamano, monto, estado_presupuesto, subido_por)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [ot ?? null, turnoId, tipo, version, esRevision ? 1 : 0, esRevision ? txt(datos.revision_motivo) : '',
              txt(archivo.originalname).slice(0, 200), rutaRelativa, archivo.buffer.length, monto,
              tipo === 'presupuesto' ? 'pendiente' : null, nombreUsuario(usuario)]);
         return { status: 'Documento subido', id: r.lastID, version };
@@ -114,4 +137,4 @@ async function rutaArchivo(id) {
     return { abs, nombre: doc.nombre_original || `${doc.tipo}_v${doc.version}.pdf` };
 }
 
-module.exports = { listar, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };
+module.exports = { listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };

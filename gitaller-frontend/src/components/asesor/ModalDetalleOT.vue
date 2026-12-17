@@ -143,6 +143,9 @@
           </div>
         </div>
 
+        <PanelRepuestosOT :ot="String(data.ot || otId)" :es-garantia="!!data.es_garantia" :finalizada="data.estado_actual === 'Finalizada'"
+          :actividades="data.actividades || []" @cambio="cargarDatos" />
+
         <div v-if="data.aportes?.length">
           <h3>Aportes (Trabajo realizado)</h3>
           <ul class="aportes-list">
@@ -168,6 +171,7 @@
 import { ref, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
+import PanelRepuestosOT from './PanelRepuestosOT.vue'
 
 const props = defineProps({
   otId: { type: String, required: true },

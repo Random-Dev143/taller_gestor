@@ -45,6 +45,16 @@ router.delete('/item/:id', requireAuth(['ot_documento_borrar']), manejar(async (
     res.json(await docs.borrar(Number(req.params.id), req.body && req.body.motivo, req.usuario));
 }));
 
+// Documentos de un turno (todavía sin OT): los presupuestos se pueden cargar desde el turno.
+router.get('/turno/:id', manejar(async (req, res) => {
+    const veBorrados = (req.usuario.permisos || []).includes('ot_documento_borrar');
+    res.json(await docs.listarDeTurno(Number(req.params.id), { incluirBorrados: veBorrados }));
+}));
+
+router.post('/turno/:id', requireAuth(['ot_documento_subir']), recibirPdf, manejar(async (req, res) => {
+    res.json(await docs.subirATurno(Number(req.params.id), req.file, req.body, req.usuario));
+}));
+
 router.get('/:ot', manejar(async (req, res) => {
     // Los borrados solo los ve quien puede darlos de baja (auditoría).
     const veBorrados = (req.usuario.permisos || []).includes('ot_documento_borrar');

@@ -19,6 +19,7 @@
             :class="{ 'side__item--on': esActivo(it) }" @click="cerrarMenu">
             <AppIcon :name="it.icon" />
             <span class="side__text">{{ it.texto }}</span>
+            <span v-if="it.badge === 'repuestos' && conConfirmacion && repuestosPendientes && puede(['repuesto_confirmar'])" class="side__badge" :title="`${repuestosPendientes} pedido(s) de repuestos esperando entrega`">{{ repuestosPendientes }}</span>
             <span v-if="it.badge === 'turnos' && confirmadosSinOt" class="side__badge" :title="`${confirmadosSinOt} turno(s) confirmado(s) esperando OT`">{{ confirmadosSinOt }}</span>
           </router-link>
         </template>
@@ -68,12 +69,14 @@ import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useResumen } from '../../composables/useResumen'
+import { useModulos } from '../../composables/useModulos'
 
 const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const { confirmadosSinOt, refrescarResumen } = useResumen()
+const { confirmadosSinOt, repuestosPendientes, refrescarResumen } = useResumen()
+const { repuestosActivo, conConfirmacion } = useModulos()
 
 // Cada ítem se muestra solo si el usuario tiene alguno de los permisos indicados (el servidor igual los valida).
 const GRUPOS = [
@@ -82,7 +85,9 @@ const GRUPOS = [
   ] },
   { titulo: 'Taller', items: [
     { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
-    { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] }
+    { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
+    { to: '/repuestos', icon: 'box', texto: 'Repuestos', permisos: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'], badge: 'repuestos', modulo: 'repuestos' },
+    { to: '/srt', icon: 'clock', texto: 'Tiempos SRT', permisos: ['srt_ver', 'srt_cargar', 'srt_gestionar'] }
   ] },
   { titulo: 'Agenda', items: [
     { to: '/turnos', icon: 'calendar', texto: 'Turnos', permisos: ['turno_ver', 'turno_gestionar'], badge: 'turnos' },
@@ -105,7 +110,7 @@ const GRUPOS = [
 const permisosUsuario = computed(() => authStore.usuario?.permisos || [])
 const puede = (lista) => lista.some(p => permisosUsuario.value.includes(p))
 const gruposVisibles = computed(() =>
-  GRUPOS.map(g => ({ ...g, items: g.items.filter(i => puede(i.permisos)) })).filter(g => g.items.length > 0))
+  GRUPOS.map(g => ({ ...g, items: g.items.filter(i => puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value)) })).filter(g => g.items.length > 0))
 
 const esActivo = (it) => it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
 

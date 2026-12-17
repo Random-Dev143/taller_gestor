@@ -149,6 +149,10 @@ app.use('/api/turnos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_deta
 app.use('/api/analitica', requireAuth(['ot_ver_lista', 'turno_ver', 'tarea_gestionar_todas', 'informe_operativo', 'informe_financiero']), require('./modules/analitica/analitica.routes'));
 app.use('/api/ot-documentos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle', 'ot_documento_subir']), require('./modules/turnos/documentos.routes'));
 
+// Repuestos (catálogo, stock, pedidos a las OT) y catálogo SRT. Cada endpoint exige su permiso específico en el router.
+app.use('/api/repuestos', requireAuth(['repuesto_ver', 'repuesto_gestionar', 'repuesto_solicitar', 'repuesto_confirmar']), require('./modules/repuestos/repuestos.routes'));
+app.use('/api/srt', requireAuth(['srt_ver', 'srt_cargar', 'srt_gestionar', 'ot_editar', 'tarea_gestionar_todas']), require('./modules/srt/srt.routes'));
+
 // Tareas Operativas
 app.use('/api/actividades', requireAuth(['tarea_ver_propias', 'tarea_gestionar_todas']), require('./modules/actividades/actividades.routes'));
 
@@ -167,14 +171,6 @@ app.use('/api/importacion', requireAuth(['agenda_importar']), require('./modules
 // Configuración y Administración del Sistema
 app.use('/api/usuarios', requireAuth(['usuario_gestionar']), require('./routes/usuarios'));
 app.use('/api/roles', requireAuth(['rol_gestionar']), require('./routes/roles')); // <-- NUEVA RUTA PARA ROLES
-
-// NOTA: el módulo de Repuestos (Pañol) todavía no pasó a producción — su
-// código vive completo en la rama refactor/backend-estructura, listo para
-// mergear cuando corresponda. El esquema, las migraciones y los permisos
-// ('repuesto_ver', 'repuesto_gestionar') SÍ están preparados de antemano
-// (ver db/seed.js), así que integrarlo después es solo: copiar
-// modules/repuestos/, la migración 013_modulo_repuestos.js, y agregar acá
-// una línea `app.use('/api/repuestos', ...)` — sin tocar nada más.
 
 // Mantenimiento del sistema (checkpoint seguro del WAL + backup antes de
 // cerrar). La propia ruta exige estar logueado (requireAuth([]) por

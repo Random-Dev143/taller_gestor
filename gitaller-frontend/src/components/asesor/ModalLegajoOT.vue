@@ -2,18 +2,23 @@
   <div class="modal-overlay" @click.self="$emit('close')">
     <div class="modal-content modal-large">
       <button class="close-btn" @click="$emit('close')">&times;</button>
-      <h2>Legajo digital · OT {{ ot }}</h2>
+      <h2 v-if="turnoId">Presupuestos y documentos del turno</h2>
+      <h2 v-else>Legajo digital · OT {{ ot }}</h2>
 
       <div v-if="cargando" class="loading-state"><div class="spinner"></div>Cargando legajo...</div>
-      <template v-else-if="legajo">
-        <p class="text-muted">
+      <template v-else-if="legajo || turno">
+        <p v-if="turno" class="text-muted">
+          <span class="patente">{{ turno.patente }}</span> <span :title="$unidadCompleta(turno.unidad)">{{ $modelo(turno.unidad) }}</span> · {{ turno.cliente }} · Turno del <strong>{{ fechaHora(turno.fecha_hora) }}</strong>
+        </p>
+        <p v-if="turno" class="sub">Todavía no tiene OT. Lo que subas acá pasa solo al legajo de la OT cuando se genere.</p>
+        <p v-if="legajo" class="text-muted">
           <span class="patente">{{ legajo.orden.patente }}</span> <span :title="$unidadCompleta(legajo.orden.unidad)">{{ $modelo(legajo.orden.unidad) }}</span> · {{ legajo.orden.cliente }}
           <span v-if="legajo.orden.es_garantia" class="etiqueta">Garantía</span>
           <span v-if="legajo.orden.es_retrabajo" class="etiqueta etiqueta--warn">Retrabajo<template v-if="legajo.orden.ot_retrabajo_origen"> de la OT {{ legajo.orden.ot_retrabajo_origen }}</template></span>
         </p>
 
         <!-- 1. Turno y llamados de confirmación -->
-        <section class="bloque">
+        <section v-if="legajo" class="bloque">
           <h3>Turno y confirmación</h3>
           <p v-if="!legajo.turno" class="vacio">Esta OT no se originó en un turno (ingreso por mostrador).</p>
           <template v-else>
@@ -31,54 +36,8 @@
           </template>
         </section>
 
-        <!-- 2. Presupuestos y documentos -->
-        <section class="bloque">
-          <h3>Presupuestos y documentos</h3>
-          <p v-if="docsVisibles.length === 0" class="vacio">Todavía no hay documentos cargados.</p>
-          <div v-for="d in docsVisibles" :key="d.id" class="doc" :class="{ 'doc--baja': d.borrado_en }">
-            <div class="doc__cab">
-              <strong>{{ d.tipo === 'presupuesto' ? 'Presupuesto' : 'Documento' }} v{{ d.version }}</strong>
-              <span v-if="d.es_revision" class="etiqueta">Ampliación / nueva versión</span>
-              <span class="sub">{{ d.nombre_original }} · {{ fechaHora(d.subido_en) }} · {{ d.subido_por }}</span>
-            </div>
-            <p v-if="d.revision_motivo" class="sub">Motivo: {{ d.revision_motivo }}</p>
-
-            <div v-if="d.borrado_en" class="sub">Dado de baja el {{ fechaHora(d.borrado_en) }} por {{ d.borrado_por }}: {{ d.borrado_motivo }}</div>
-            <div v-else class="doc__acciones">
-              <template v-if="d.tipo === 'presupuesto'">
-                <select v-model="d.estado_presupuesto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" title="Estado del presupuesto">
-                  <option value="pendiente">Pendiente de respuesta</option>
-                  <option value="aprobado">Aprobado</option>
-                  <option value="aprobado_parcial">Aprobado parcial</option>
-                  <option value="rechazado">Rechazado</option>
-                </select>
-                <input type="number" step="0.01" min="0" v-model.number="d.monto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" placeholder="Monto $" title="Monto del presupuesto" />
-              </template>
-              <button class="btn btn-secondary btn-sm" @click="verPdf(d)">Ver PDF</button>
-              <button v-if="puedeBorrar" class="btn btn-danger btn-sm" @click="bajaDe = d; bajaMotivo = ''">Dar de baja</button>
-            </div>
-          </div>
-
-          <form v-if="puedeSubir" class="subida" @submit.prevent="subir">
-            <strong>Subir PDF</strong>
-            <div class="subida__fila">
-              <select v-model="nuevo.tipo">
-                <option value="presupuesto">Presupuesto</option>
-                <option value="otro">Otro documento</option>
-              </select>
-              <input ref="inputArchivo" type="file" accept="application/pdf,.pdf" required />
-              <input v-if="nuevo.tipo === 'presupuesto'" type="number" step="0.01" min="0" v-model.number="nuevo.monto" placeholder="Monto $ (opcional)" />
-            </div>
-            <label v-if="nuevo.tipo === 'presupuesto'" class="check">
-              <input type="checkbox" v-model="nuevo.es_revision" /> Es una ampliación o nueva versión de un presupuesto anterior
-            </label>
-            <input v-if="nuevo.es_revision" type="text" v-model="nuevo.revision_motivo" placeholder="Motivo (ej: se agregó cambio de embrague)" />
-            <button type="submit" class="btn btn-success btn-sm" :disabled="subiendo">{{ subiendo ? 'Subiendo...' : 'Subir' }}</button>
-          </form>
-        </section>
-
         <!-- 3. OT, recepción y entrega -->
-        <section class="bloque">
+        <section v-if="legajo" class="bloque">
           <h3>OT, recepción y entrega</h3>
           <div class="datos">
             <div><small>OT</small><strong>{{ legajo.orden.ot }}</strong></div>
@@ -90,7 +49,7 @@
         </section>
 
         <!-- 4. Trabajos realizados -->
-        <section class="bloque">
+        <section v-if="legajo" class="bloque">
           <h3>Trabajos realizados</h3>
           <p v-if="!legajo.explicacion && legajo.aportes.length === 0" class="vacio">Los mecánicos todavía no cargaron la explicación de los trabajos.</p>
           <p v-if="legajo.explicacion" class="texto">{{ legajo.explicacion }}</p>
@@ -124,7 +83,8 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { parseUtc } from '../../utils/fechas'
 
-const props = defineProps({ ot: { type: String, required: true } })
+// Se abre por OT (legajo completo) o por turno todavía sin OT (solo presupuestos y documentos).
+const props = defineProps({ ot: { type: String, default: '' }, turnoId: { type: Number, default: null } })
 defineEmits(['close'])
 const { fetchJSON, API_BASE, getToken } = useApi()
 const toast = useToast()
@@ -136,6 +96,7 @@ const puedeBorrar = computed(() => permisos.value.includes('ot_documento_borrar'
 
 const cargando = ref(true)
 const legajo = ref(null)
+const turno = ref(null)
 const documentos = ref([])
 const subiendo = ref(false)
 const inputArchivo = ref(null)
@@ -160,15 +121,16 @@ const nombreEvento = (t) => ({
 const cargar = async () => {
   cargando.value = true
   try {
-    legajo.value = await fetchJSON(`/turnos/legajo/${encodeURIComponent(props.ot)}`)
-    documentos.value = await fetchJSON(`/ot-documentos/${encodeURIComponent(props.ot)}`)
+    if (props.turnoId) turno.value = await fetchJSON(`/turnos/${props.turnoId}`)
+    else legajo.value = await fetchJSON(`/turnos/legajo/${encodeURIComponent(props.ot)}`)
+    await recargarDocumentos()
   } catch (err) { toast.error(errMsg(err)) }
   finally { cargando.value = false }
 }
 
-const recargarDocumentos = async () => {
-  documentos.value = await fetchJSON(`/ot-documentos/${encodeURIComponent(props.ot)}`)
-}
+// Documentos de la OT, o del turno si todavía no tiene OT.
+const rutaDocs = () => props.turnoId ? `/ot-documentos/turno/${props.turnoId}` : `/ot-documentos/${encodeURIComponent(props.ot)}`
+const recargarDocumentos = async () => { documentos.value = await fetchJSON(rutaDocs()) }
 
 const subir = async () => {
   const archivo = inputArchivo.value?.files?.[0]
@@ -184,7 +146,7 @@ const subir = async () => {
     }
     fd.append('archivo', archivo)
     // fetchJSON fuerza Content-Type JSON; para multipart el navegador debe poner el suyo (con el boundary).
-    const res = await fetch(`${API_BASE}/ot-documentos/${encodeURIComponent(props.ot)}`, {
+    const res = await fetch(`${API_BASE}${rutaDocs()}`, {
       method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd
     })
     const data = await res.json().catch(() => ({}))

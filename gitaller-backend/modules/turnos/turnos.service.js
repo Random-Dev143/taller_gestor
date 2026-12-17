@@ -99,12 +99,40 @@ function leerDatos(body, parcial = false) {
     return d;
 }
 
+// Un turno para una unidad que todavía no está en la base da de alta el cliente y la unidad en el acto,
+// así los datos se cargan una sola vez (la OT después los encuentra). Si la unidad ya existe NO se pisa:
+// solo se completan los datos de contacto que le falten.
+async function asegurarClienteYUnidad(d) {
+    let cli = await get(`SELECT id FROM clientes WHERE nombre = ?`, [d.cliente]);
+    if (!cli) {
+        const r = await run(`INSERT INTO clientes (nombre, telefono, correo) VALUES (?, ?, ?)`, [d.cliente, d.telefono || '', d.correo || '']);
+        cli = { id: r.lastID };
+    } else {
+        await run(`UPDATE clientes SET telefono = CASE WHEN COALESCE(telefono, '') = '' THEN ? ELSE telefono END,
+                                       correo = CASE WHEN COALESCE(correo, '') = '' THEN ? ELSE correo END WHERE id = ?`,
+            [d.telefono || '', d.correo || '', cli.id]);
+    }
+    const u = await get(`SELECT id FROM unidades WHERE patente = ?`, [d.patente]);
+    if (!u) {
+        await run(`INSERT INTO unidades (patente, cliente_id, unidad, telefono, correo, contacto_nombre, chasis) VALUES (?, ?, ?, ?, ?, ?, ?)`,
+            [d.patente, cli.id, d.unidad, d.telefono || '', d.correo || '', d.contacto_nombre || '', d.chasis || '']);
+    } else {
+        await run(`UPDATE unidades SET
+                telefono = CASE WHEN COALESCE(telefono, '') = '' THEN ? ELSE telefono END,
+                correo = CASE WHEN COALESCE(correo, '') = '' THEN ? ELSE correo END,
+                contacto_nombre = CASE WHEN COALESCE(contacto_nombre, '') = '' THEN ? ELSE contacto_nombre END,
+                chasis = CASE WHEN COALESCE(chasis, '') = '' THEN ? ELSE chasis END
+            WHERE id = ?`, [d.telefono || '', d.correo || '', d.contacto_nombre || '', d.chasis || '', u.id]);
+    }
+}
+
 async function crear(body, usuario) {
     const d = leerDatos(body);
     d.mecanico_legajo = await validarMecanico(d.mecanico_legajo);
     const dias = await diasDeAntelacion(d.fecha_hora);
     const nace_confirmado = dias <= DIAS_SIN_CONFIRMACION;
     const asesor = txt(body.asesor_legajo) || (usuario && usuario.legajo) || null;
+    await asegurarClienteYUnidad(d);
 
     const r = await run(
         `INSERT INTO turnos (fecha_hora, tipo, estado, cliente, patente, unidad, chasis, contacto_nombre, telefono, correo,
@@ -260,6 +288,8 @@ async function generarOt(id, body, usuario) {
 
     // crear() ya hizo su propia transacción; el vínculo con el turno y los datos de contacto van aparte.
     await run(`UPDATE turnos SET ot = ?, estado = 'ot_creada', actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`, [ot, id]);
+    // Los presupuestos/PDFs cargados en el turno pasan a la OT (legajo digital).
+    await run(`UPDATE ot_documentos SET ot = ? WHERE turno_id = ? AND ot IS NULL`, [ot, id]);
     await evento(id, 'ot_creada', `OT ${ot} · ${parseInt(km, 10)} km`, nombreUsuario(usuario));
 
     // Los datos de contacto cargados en el turno completan la ficha de la unidad (sin pisar lo que ya tenga).

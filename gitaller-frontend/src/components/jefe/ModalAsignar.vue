@@ -11,13 +11,18 @@
             <option v-for="m in mecanicos" :key="m.legajo" :value="m.legajo">{{ m.nombre }}</option>
           </select>
         </div>
+        <div v-if="!isEdit && puedeVerSrt" class="form-group">
+          <label>Operación SRT (opcional)</label>
+          <BuscadorSrt @elegir="aplicarSrt" />
+          <small v-if="srtElegida" class="text-muted">Se completaron la descripción y el tiempo ({{ srtElegida.ut }} UT = {{ srtElegida.horas }} h). Podés ajustarlos.</small>
+        </div>
         <div class="form-group">
           <label>Descripción de la tarea</label>
           <textarea v-model="form.descripcion" required rows="3"></textarea>
         </div>
         <div class="form-group">
           <label>Tiempo estimado (horas)</label>
-          <input type="number" v-model="form.tiempo_estimado" step="0.5" min="0.5" required />
+          <input type="number" v-model="form.tiempo_estimado" step="0.1" min="0.1" required />
         </div>
         <div class="form-group" v-if="ot === '0000' && !isEdit">
           <label>Tipo de tarea interna</label>
@@ -56,6 +61,9 @@
 import { utcAInputLocal, fechaParaGuardar } from '../../utils/fechas'
 import { redondear1 } from '../../utils/horas'
 import { ref, onMounted, computed } from 'vue'
+import BuscadorSrt from '../common/BuscadorSrt.vue'
+import { useAuthStore } from '../../stores/useAuthStore'
+import { textoOperacionSrt } from '../../utils/repuestos'
 
 const props = defineProps({ 
   ot: { type: String, required: true }, 
@@ -65,6 +73,16 @@ const props = defineProps({
 const emit = defineEmits(['close', 'confirm'])
 
 const isEdit = computed(() => !!props.actividadEdit)
+
+// Operación SRT: completa la descripción ("código – descripción") y el tiempo estimado (UT × 6 min, en horas).
+const authStore = useAuthStore()
+const puedeVerSrt = computed(() => (authStore.usuario?.permisos || []).some(p => ['srt_ver', 'srt_cargar', 'srt_gestionar'].includes(p)))
+const srtElegida = ref(null)
+const aplicarSrt = (op) => {
+  srtElegida.value = op
+  form.value.descripcion = textoOperacionSrt(op)
+  form.value.tiempo_estimado = Math.max(op.horas, 0.1)
+}
 const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false })
 
 const fechasOriginales = { inicio: null, fin: null }
