@@ -27,6 +27,17 @@
             <small v-if="turno.km_estimado" class="sub">Estimado al dar el turno: {{ turno.km_estimado }} km</small>
           </div>
           <div class="form-group">
+            <label>Tipo de servicio</label>
+            <select v-model="form.tipo_servicio">
+              <option value="">Sin especificar</option>
+              <option v-for="t in tiposServicio" :key="t.valor" :value="t.valor">{{ t.texto }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Horas de motor</label>
+            <input type="text" inputmode="numeric" v-model="form.horas_motor" placeholder="Opcional" />
+          </div>
+          <div class="form-group">
             <label>Asesor (legajo) *</label>
             <input type="text" v-model="form.asesor_legajo" required />
           </div>
@@ -62,6 +73,7 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useModulos } from '../../composables/useModulos'
+import { opcionesTipoServicio } from '../../utils/tiposServicio.js'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
@@ -69,6 +81,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 const props = defineProps({ turno: { type: Object, required: true } })
 const emit = defineEmits(['close', 'creada'])
 const { marcaNombre } = useModulos()
+const tiposServicio = computed(() => opcionesTipoServicio(marcaNombre.value))
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()
@@ -78,6 +91,8 @@ const form = ref({
   kilometraje: props.turno.km_estimado ? String(props.turno.km_estimado) : '',
   asesor_legajo: props.turno.asesor_legajo || authStore.usuario?.legajo || '',
   es_no_iveco: 0,
+  tipo_servicio: '',
+  horas_motor: '',
   ot_retrabajo_origen: '',
   crear_tarea: true
 })

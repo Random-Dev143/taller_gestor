@@ -12,6 +12,7 @@
         <select v-model.number="semanas" class="tg__sel" aria-label="Semanas a mostrar" @change="cargar">
           <option :value="1">1 semana</option><option :value="2">2 semanas</option>
         </select>
+        <BotonExportar v-if="lt && lt.filas.length" titulo="Vista general del taller" :subtitulo="`${lt.dias[0].fecha} al ${lt.dias[lt.dias.length - 1].fecha}`" :hojas="hojasExport" />
       </div>
     </header>
 
@@ -98,6 +99,7 @@ import { useApi } from '../composables/useApi'
 import { useToast, errMsg } from '../composables/useToast'
 import AppIcon from '../components/common/AppIcon.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import BotonExportar from '../components/common/BotonExportar.vue'
 import { armarLineaTiempo, lunesDe, sumarDias, etiquetaDia as etiqueta, colorOt } from '../utils/lineaTiempo.js'
 import { hoyIso, fechaCorta as corta } from '../utils/esperas.js'
 
@@ -107,6 +109,18 @@ const hoy = hoyIso()
 const desde = ref(lunesDe(hoy))
 const semanas = ref(1)
 const lt = ref(null)
+// Plan de la semana: una fila por tramo de trabajo (operario, OT, desde, hasta, horas) y las OT en espera.
+const hojasExport = computed(() => {
+  if (!lt.value) return []
+  const dias = lt.value.dias
+  const tramos = lt.value.filas.flatMap(f => [
+    ...f.carriles.flat().map(s => ({ persona: f.nombre || f.legajo, concepto: `OT ${s.ot}`, desde: dias[s.ini]?.fecha, hasta: dias[s.fin]?.fecha, horas: s.horas })),
+    ...(f.turnos || []).map(s => ({ persona: f.nombre || f.legajo, concepto: 'Turnos programados', desde: dias[s.ini]?.fecha, hasta: dias[s.fin]?.fecha, horas: s.horas }))
+  ])
+  const cols = [{ t: 'Persona', v: 'persona' }, { t: 'Concepto', v: 'concepto' }, { t: 'Desde', v: 'desde', tipo: 'fecha' }, { t: 'Hasta', v: 'hasta', tipo: 'fecha' }, { t: 'Horas', v: 'horas', tipo: 'numero' }]
+  const esperas = [{ t: 'OT', v: 'ot' }, { t: 'Patente', v: 'patente' }, { t: 'Espera', v: (e) => tipoTxt(e.tipo) }, { t: 'Fecha estimada', v: 'fecha_estimada', tipo: 'fecha' }, { t: 'Vencida', v: (e) => (e.vencida ? 'Sí' : 'No') }, { t: 'Horas pendientes', v: 'horas_pendientes', tipo: 'numero' }]
+  return [{ nombre: 'Plan', columnas: cols, filas: tramos }, { nombre: 'En espera', columnas: esperas, filas: lt.value.esperas || [] }]
+})
 const cargando = ref(false)
 const error = ref('')
 const otAbierta = ref(null)

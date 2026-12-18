@@ -26,7 +26,7 @@ async function resolverClase(clase_servicio, srt_id) {
     return { clase: clase || (op && op.clase_servicio) || clases.DEFECTO, srtId: op ? op.id : null };
 }
 
-async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanicos, jefe_legajo, es_rutina, clase_servicio, srt_id }) {
+async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanicos, jefe_legajo, es_rutina, clase_servicio, srt_id, es_servicio }) {
     if (!Array.isArray(legajos_mecanicos) || legajos_mecanicos.length === 0) {
         const error = new Error('Debes seleccionar al menos un mecánico');
         error.status = 400;
@@ -37,6 +37,8 @@ async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanic
         if (jefe_legajo) await run(`UPDATE ordenes SET jefe_legajo = ? WHERE ot = ?`, [jefe_legajo, ot]);
 
         const { clase, srtId } = await resolverClase(clase_servicio, srt_id);
+        // Se aprende qué operaciones SRT son un servicio (alimenta el próximo servicio de cada unidad en el CRM).
+        if (srtId && es_servicio !== undefined) await run(`UPDATE srt_operaciones SET es_servicio = ? WHERE id = ?`, [es_servicio ? 1 : 0, srtId]);
         const result = await run(`INSERT INTO actividades (ot, descripcion, tiempo_estimado, legajo_mecanico, estado, es_rutina, clase_servicio, srt_id) VALUES (?, ?, ?, ?, 'Asignada', ?, ?, ?)`, [ot, descripcion, tiempo_estimado, legajos_mecanicos[0], es_rutina ? 1 : 0, clase, srtId]);
 
         for (const legajo of legajos_mecanicos) {

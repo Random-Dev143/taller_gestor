@@ -3,6 +3,7 @@
     <div class="header-row">
       <span class="toolbar-spacer"></span>
       <div style="display: flex; gap: 10px;">
+        <BotonExportar titulo="Usuarios" :subtitulo="filtroEstado ? `Estado: ${filtroEstado}` : ''" :columnas="colsExport" :filas="usuarios" />
         <select v-model="filtroEstado" class="form-control" style="width: auto;" @change="cargarDatos(filtroEstado)">
           <option value="">Todos los estados</option>
           <option value="pendiente">Pendientes</option>
@@ -79,6 +80,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import BotonExportar from '../common/BotonExportar.vue'
 import { useUsuarios } from '../../composables/useUsuarios'
 
 const { usuarios, legajos, rolesLista, loading, cargarDatos, guardarCambios, suspenderUsuario, reactivarUsuario } = useUsuarios()
@@ -129,6 +131,10 @@ const confirmarReactivacion = async (id) => {
 }
 
 onMounted(() => cargarDatos(filtroEstado.value))
+const colsExport = [
+  { t: 'Nombre', v: 'nombre_completo' }, { t: 'Correo', v: 'email' }, { t: 'Estado', v: 'estado' }, { t: 'Perfil', v: 'rol_nombre' },
+  { t: 'Legajo', v: 'legajo' }, { t: 'Nombre del legajo', v: 'nombre_legajo' }
+]
 </script>
 
 <style scoped>

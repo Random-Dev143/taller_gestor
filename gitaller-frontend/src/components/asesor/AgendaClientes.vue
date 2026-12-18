@@ -6,6 +6,7 @@
         <AppIcon name="search" />
         <input type="text" v-model="busqueda" placeholder="Buscar por patente, cliente o unidad" class="form-control" aria-label="Buscar en la agenda" />
       </div>
+      <BotonExportar titulo="Clientes y unidades" :subtitulo="busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : ''" :columnas="colsExport" :filas="filasExport" />
       <button class="btn btn-secondary btn-sm" @click="cargarAgenda"><AppIcon name="refresh" /> Actualizar</button>
       <button class="btn btn-outline btn-sm" v-can="'agenda_importar'" @click="mostrarImportar = true"><AppIcon name="download" /> Importar planillas</button>
     </div>
@@ -117,6 +118,7 @@
 import { ref, computed, onMounted, watch } from 'vue'
 import { useAgenda } from '../../composables/useAgenda'
 import ImportarPlanillasModal from './ImportarPlanillasModal.vue'
+import BotonExportar from '../common/BotonExportar.vue'
 
 const { unidadesRaw, loading, cargarAgenda, crearCliente, guardarEdicion } = useAgenda()
 
@@ -171,6 +173,13 @@ const clientesFiltrados = computed(() => {
     return matchCliente || matchUnidad
   })
 })
+
+// Una fila por unidad, con los datos del cliente al lado (lo que se ve en la agenda, aplanado).
+const filasExport = computed(() => clientesFiltrados.value.flatMap(g => g.unidades.map(u => ({ ...u, _cliente: g.nombre }))))
+const colsExport = [
+  { t: 'Cliente', v: '_cliente' }, { t: 'CUIT', v: 'cliente_cuit' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' },
+  { t: 'Contacto', v: (u) => [u.contacto_nombre, u.contacto_apellido].filter(Boolean).join(' ') }, { t: 'Teléfono', v: 'telefono' }, { t: 'Correo', v: 'correo' }
+]
 
 watch(busqueda, (val) => {
   if (val.trim().length > 0) {

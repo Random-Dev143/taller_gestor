@@ -199,6 +199,8 @@ import ModalPausarTarea from '../components/mecanico/ModalPausarTarea.vue'
 import ModalFinalizarTarea from '../components/mecanico/ModalFinalizarTarea.vue'
 
 
+import { useAuthStore } from '../stores/useAuthStore'
+const authStoreMec = useAuthStore()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const router = useRouter()
@@ -405,6 +407,12 @@ const ejecutarFinalizacion = async (datos) => {
 }
 
 const cambiarLegajo = () => {
+  // Con un usuario vinculado a un legajo no se puede cambiar de legajo: la identidad sale de la sesión.
+  if (authStoreMec.usuario?.legajo && !(authStoreMec.usuario.permisos || []).includes('tarea_gestionar_todas')) {
+    localStorage.removeItem('legajoMecanico')
+    authStoreMec.logout().finally(() => { window.location.href = '/login' })
+    return
+  }
   localStorage.removeItem('legajoMecanico')
   router.push({ name: 'mecanico-login' }) 
 }

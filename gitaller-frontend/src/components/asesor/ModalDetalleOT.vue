@@ -8,6 +8,7 @@
         <div class="header-section">
           <h2>{{ data.ot === '0000' ? 'Gestión de Rutinas y Tareas Internas' : `OT ${data.ot}` }}</h2>
           <span v-if="data.ot !== '0000'" class="badge">{{ data.estado_actual }}</span>
+          <router-link v-if="data.ot !== '0000'" v-can="'auditoria_ver'" class="btn btn-secondary btn-sm" :to="{ path: '/auditoria', query: { ot: data.ot } }">Historial de cambios</router-link>
         </div>
         
         <div v-if="espera" class="aviso-espera" :class="{ 'aviso-espera--vencida': espera.vencida }" role="status">

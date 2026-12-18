@@ -38,6 +38,10 @@ const routes = [
         meta: { title: 'Catálogo SRT', anyPermission: ['srt_ver', 'srt_cargar', 'srt_gestionar'] } },
       { path: 'taller', name: 'taller-general', component: () => import('../views/TallerGeneralView.vue'),
         meta: { title: 'Vista general del taller', anyPermission: ['turno_ver', 'turno_gestionar'] } },
+      { path: 'posventa', name: 'posventa', component: () => import('../views/CrmView.vue'),
+        meta: { title: 'Posventa', anyPermission: ['crm_ver', 'crm_gestionar'] } },
+      { path: 'tableros', name: 'tableros', component: () => import('../views/TablerosView.vue'),
+        meta: { title: 'Tableros', anyPermission: ['informe_financiero', 'repuesto_ver', 'repuesto_gestionar'] } },
       { path: 'turnos', name: 'turnos', component: () => import('../views/TurnosView.vue'),
         meta: { title: 'Turnos', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'clientes', name: 'clientes', component: () => import('../components/asesor/AgendaClientes.vue'),
@@ -54,6 +58,8 @@ const routes = [
         meta: { title: 'Usuarios y accesos', anyPermission: ['usuario_gestionar'] } },
       { path: 'admin/perfiles', name: 'admin-perfiles', component: () => import('../components/asesor/AdminRoles.vue'),
         meta: { title: 'Perfiles y permisos', anyPermission: ['usuario_gestionar'] } },
+      { path: 'auditoria', name: 'auditoria', component: () => import('../views/AuditoriaView.vue'),
+        meta: { title: 'Auditoría y cumplimiento', anyPermission: ['auditoria_ver', 'auditoria_verificar', 'os_sellar', 'os_habilitar_a', 'os_habilitar_b'] } },
       { path: 'admin/configuracion', name: 'admin-configuracion', component: () => import('../components/asesor/AdminConfiguracion.vue'),
         meta: { title: 'Configuración', anyPermission: ['usuario_gestionar'] } }
     ]
@@ -124,6 +130,15 @@ router.beforeEach(async (to, from, next) => {
           if (soloMecanico) return next({ path: '/mecanico' });
           if (to.name === 'home') { await authStore.logout(); return next({ name: 'login' }); }
           return next({ name: 'home' });
+      }
+  }
+
+  // Identidad desde la sesión (Fase 1): un usuario vinculado a un legajo entra siempre como ese legajo.
+  if (to.path.startsWith('/mecanico') && authStore.isAuthenticated) {
+      const u = authStore.usuario;
+      if (u?.legajo && !(u.permisos || []).includes('tarea_gestionar_todas')) {
+          if (localStorage.getItem('legajoMecanico') !== String(u.legajo)) localStorage.setItem('legajoMecanico', String(u.legajo));
+          if (to.name === 'mecanico-login') return next({ name: 'mecanico-tareas' });
       }
   }
 

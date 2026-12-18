@@ -21,6 +21,7 @@
       <p v-if="cargandoPedidos" class="sub">Cargando…</p>
       <p v-else-if="!pendientes.length" class="empty-state">No hay pedidos pendientes. 🎉</p>
       <div v-else class="table-wrapper">
+        <div class="rv__export"><BotonExportar titulo="Pedidos de repuestos pendientes" :columnas="colsPedidos" :filas="pendientes" /></div>
         <table>
           <thead><tr><th>OT</th><th>Unidad</th><th>Pieza</th><th class="num">Falta</th><th v-if="controlStock" class="num">Stock</th><th>Pidió</th><th></th></tr></thead>
           <tbody>
@@ -55,6 +56,7 @@
         </div>
         <label v-if="controlStock" class="rv__check"><input type="checkbox" v-model="soloStock" @change="buscarCatalogo" /> Solo con stock</label>
         <button v-if="controlStock && bajos.length" class="btn btn-outline btn-sm" @click="verBajos">⚠ {{ bajos.length }} con stock bajo</button>
+        <BotonExportar :titulo="modoBajos ? 'Repuestos con stock bajo' : 'Catálogo de repuestos'" :subtitulo="q.trim() ? `Búsqueda: ${q.trim()}` : 'Catálogo completo'" :columnas="colsPiezas" :obtener="obtenerCatalogo" />
         <button v-if="puedeCargarPieza" class="btn btn-primary btn-sm" @click="abrirPieza(null)"><AppIcon name="plus" /> Nueva pieza</button>
       </div>
       <p v-if="!q.trim() && !piezas.length && !modoBajos" class="sub rv__hint">Escribí un código o una palabra para buscar. Con o sin guiones: «5801-123.456» y «5801123456» dan lo mismo.</p>
@@ -150,6 +152,7 @@
         <button class="close-btn" @click="kardex = null">&times;</button>
         <h2>Kardex · {{ kardex.pieza.np }}</h2>
         <p class="sub">{{ kardex.pieza.descripcion }} · stock actual {{ kardex.pieza.stock_actual }}. Los movimientos no se editan ni se borran: un error se corrige con un movimiento contrario.</p>
+        <div class="rv__export"><BotonExportar :titulo="`Kardex ${kardex.pieza.np}`" :subtitulo="kardex.pieza.descripcion" :columnas="colsKardex" :filas="kardex.filas" /></div>
         <div class="table-wrapper">
           <table>
             <thead><tr><th>Fecha</th><th>Movimiento</th><th class="num">Cant.</th><th class="num">Saldo</th><th class="num">Costo</th><th>Quién</th><th>Referencia</th></tr></thead>
@@ -179,6 +182,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import { useResumen } from '../composables/useResumen'
 import { moneda } from '../utils/formato'
+import BotonExportar from '../components/common/BotonExportar.vue'
 import { faltante, hayStockPara } from '../utils/repuestos'
 import { useModulos } from '../composables/useModulos'
 
@@ -272,7 +276,24 @@ const guardarPieza = async () => {
 }
 
 // ── Kardex ──
+const obtenerCatalogo = () => (modoBajos.value
+  ? Promise.resolve(piezas.value)
+  : fetchJSON(`/repuestos/buscar?todo=1&q=${encodeURIComponent(q.value.trim())}${soloStock.value ? '&con_stock=1' : ''}`))
 const kardex = ref(null)
+const colsPedidos = [
+  { t: 'OT', v: 'ot' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'NP', v: 'np_referencia' }, { t: 'Pieza', v: 'descripcion_cargo' },
+  { t: 'Estado', v: 'estado' }, { t: 'Falta', v: (c) => faltante(c), tipo: 'numero' }, { t: 'Garantía', v: (c) => (c.es_garantia ? 'Sí' : 'No') }, { t: 'Pedido', v: 'fecha_cargo', tipo: 'fecha' }, { t: 'Nota', v: 'nota' }
+]
+const colsPiezas = [
+  { t: 'NP', v: 'np' }, { t: 'NP alternativo', v: 'np_alternativo' }, { t: 'Descripción', v: 'descripcion' }, { t: 'Marca', v: 'marca' }, { t: 'Categoría', v: 'categoria' },
+  { t: 'Stock', v: 'stock_actual', tipo: 'numero' }, { t: 'Stock mínimo', v: 'stock_minimo', tipo: 'numero' }, { t: 'Ubicación', v: 'ubicacion_fisica' },
+  { t: 'Costo', v: 'costo_actual', tipo: 'moneda' }, { t: 'Precio de venta', v: 'precio_venta_actual', tipo: 'moneda' }, { t: 'Estado', v: 'estado' }
+]
+const colsKardex = [
+  { t: 'Fecha', v: 'fecha_movimiento', tipo: 'fecha' }, { t: 'Movimiento', v: (m) => nombreMov(m.tipo_movimiento) }, { t: 'Cantidad', v: 'cantidad', tipo: 'numero' },
+  { t: 'Saldo', v: 'saldo_stock', tipo: 'numero' }, { t: 'Costo', v: 'costo_unitario', tipo: 'moneda' }, { t: 'Quién', v: (m) => m.usuario_nombre || m.legajo_usuario },
+  { t: 'Referencia', v: (m) => [m.referencia, m.motivo].filter(Boolean).join(' · ') }
+]
 const ENTRADAS = ['Ingreso_Excel', 'Ingreso_Manual', 'Ingreso_Compra', 'Ajuste_Positivo', 'Reverso_Salida_OT']
 const esEntrada = (t) => ENTRADAS.includes(t)
 const nombreMov = (t) => ({ Ingreso_Excel: 'Ingreso (planilla)', Ingreso_Manual: 'Ingreso manual', Ingreso_Compra: 'Compra a proveedor', Ajuste_Positivo: 'Ajuste (+)', Ajuste_Negativo: 'Baja de stock', Salida_OT: 'Salida a OT', Reverso_Salida_OT: 'Reverso de salida' }[t] || t)
@@ -286,6 +307,7 @@ onBeforeUnmount(() => { clearInterval(refresco); clearTimeout(timer) })
 </script>
 
 <style scoped>
+.rv__export { display: flex; justify-content: flex-end; margin-bottom: 8px; }
 .rv { display: grid; gap: 16px; }
 .rv__cab { display: flex; justify-content: space-between; align-items: flex-end; gap: 16px; flex-wrap: wrap; }
 .rv__cab h1 { margin: 0; font-size: 1.4rem; }

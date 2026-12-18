@@ -89,7 +89,10 @@ const limiterSala = rateLimit({
 });
 
 // ─── MIDDLEWARES BASE ─────────────────────────────────────────────
-app.use(express.json());
+app.use(require('./middlewares/seguridad').cabecerasSeguridad);
+// Las exportaciones a Excel mandan tablas completas: ese único endpoint admite un cuerpo más grande.
+const jsonNormal = express.json(), jsonGrande = express.json({ limit: '8mb' });
+app.use((req, res, next) => (req.path === '/api/exportar/xlsx' ? jsonGrande : jsonNormal)(req, res, next));
 app.use(cookieParser());
 app.use(limiterGeneral); // Aplicamos el límite general a todo el servidor
 
@@ -126,6 +129,12 @@ app.get('/status', (req, res) => {
     res.json({ status: 'API IVEMAR activa', version: '3.0 - Segura' });
 });
 
+// Fase 1 · Identidad y auditoría: guardia de OT controladas/selladas + bitácora de todo cambio.
+{
+    const { guardia, auditar } = require('./modules/auditoria/auditoria.middleware');
+    app.use('/api', guardia, auditar);
+    app.use('/api/cumplimiento', require('./modules/auditoria/cumplimiento.routes'));
+}
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/sala', limiterSala, require('./routes/sala')); // Sala blindada con su propio limitador
 app.use('/api/configuracion', require('./routes/configuracion'));
@@ -151,6 +160,7 @@ app.use('/api/ot-documentos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_v
 
 // Repuestos (catálogo, stock, pedidos a las OT) y catálogo SRT. Cada endpoint exige su permiso específico en el router.
 app.use('/api/repuestos', requireAuth(['repuesto_ver', 'repuesto_gestionar', 'repuesto_solicitar', 'repuesto_confirmar']), require('./modules/repuestos/repuestos.routes'));
+app.use('/api/crm', requireAuth(['crm_ver', 'crm_gestionar']), require('./modules/crm/crm.routes'));
 app.use('/api/srt', requireAuth(['srt_ver', 'srt_cargar', 'srt_gestionar', 'ot_editar', 'tarea_gestionar_todas']), require('./modules/srt/srt.routes'));
 
 // Tareas Operativas
@@ -176,6 +186,8 @@ app.use('/api/roles', requireAuth(['rol_gestionar']), require('./routes/roles'))
 // cerrar). La propia ruta exige estar logueado (requireAuth([]) por
 // endpoint), así que no se envuelve acá con un requireAuth adicional.
 app.use('/api/sistema', require('./routes/sistema'));
+app.use('/api/seguridad', require('./routes/seguridad'));
+app.use('/api/exportar', require('./routes/exportar'));
 
 // --- SERVIR EL FRONTEND A LA RED LOCAL (TV, Celulares) ---
 // IMPORTANTE: este bloque va DESPUÉS de todas las rutas /api. Si se
@@ -276,6 +288,13 @@ app.use(errorHandler);
 
 // ─── INICIAR TAREAS PROGRAMADAS ────────────────────────────────────
 iniciarCron();
+// Anclas de la bitácora: al arrancar y cada hora (cierran los días ya terminados).
+{
+    const { anclarPendientes } = require('./modules/auditoria/bitacora.service');
+    const anclar = () => anclarPendientes().catch((e) => console.error('⚠️ Anclas de bitácora:', e.message));
+    setTimeout(anclar, 5000).unref();
+    setInterval(anclar, 3600 * 1000).unref();
+}
 
 // ─── CHECKPOINT PERIÓDICO DEL WAL (independiente del cron por hora) ──
 // Motivo: cerrar la ventana de la app mata el sidecar de Node a la fuerza

@@ -11,6 +11,7 @@
         <button class="btn btn-secondary btn-sm" @click="preset('mesAnt')">Mes anterior</button>
         <button class="btn btn-secondary btn-sm" @click="preset('90')">90 días</button>
       </div>
+      <BotonExportar v-if="d" titulo="Turnos y presupuestos" :subtitulo="`Del ${desde} al ${hasta}`" :hojas="hojasExport" />
     </div>
 
     <div v-if="cargando && !d" class="loading-state"><div class="spinner"></div>Calculando...</div>
@@ -146,6 +147,7 @@
 </template>
 
 <script setup>
+import BotonExportar from '../common/BotonExportar.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
@@ -201,6 +203,23 @@ const claseEstado = (e) => CLASE_ESTADO[e] || ''
 const formatoHoras = (h) => h < 48 ? `${numero(h, 1)} h` : `${numero(h / 24, 1)} días`
 
 onMounted(cargar)
+
+const hojasExport = computed(() => {
+  const x = d.value; if (!x) return []
+  const n = (v) => (v === null || v === undefined ? null : v)
+  return [
+    { nombre: 'Indicadores', columnas: [{ t: 'Indicador', v: 0 }, { t: 'Valor', v: 1 }, { t: 'Detalle', v: 2 }], filas: [
+      ['Asistencia a turnos (%)', n(x.asistencia.pct_asistencia), `${x.asistencia.llegaron} de ${x.asistencia.vencidos} turnos vencidos`], ['No-show (%)', n(x.asistencia.pct_no_show), ''],
+      ['Cancelados (%)', n(x.asistencia.pct_cancelados), ''], ['Aprobación de presupuestos (%)', n(x.presupuestos.pct_aprobacion), `${x.presupuestos.respondidos} respondidos de ${x.presupuestos.cantidad}`],
+      ['Presupuestado', n(x.presupuestos.monto_total), ''], ['Llegan a horario (%)', n(x.puntualidad.pct_a_horario), `Demora promedio ${n(x.puntualidad.minutos_promedio) ?? '—'} min`],
+      ['Desvío estimado vs real (%)', n(x.estimado_vs_real.desvio_pct), `${x.estimado_vs_real.horas_reales} h reales vs ${x.estimado_vs_real.horas_estimadas} h estimadas`],
+      ['OT con turno (%)', n(x.origen_ots.pct_con_turno), `${x.origen_ots.mostrador} por mostrador`], ['Retrabajos (%)', n(x.origen_ots.pct_retrabajo), `${x.origen_ots.retrabajos} de ${x.origen_ots.total}`]] },
+    { nombre: 'Embudo', columnas: [{ t: 'Etapa', v: 'etiqueta' }, { t: 'Turnos', v: 'n', tipo: 'entero' }, { t: '% sobre la etapa base', v: 'pct_base', tipo: 'numero' }, { t: '% del total', v: 'pct_total', tipo: 'numero' }], filas: x.embudo },
+    { nombre: 'Por día', columnas: [{ t: 'Día', v: 'dia' }, { t: 'Total', v: 'total', tipo: 'entero' }, { t: 'Llegaron', v: 'llegaron', tipo: 'entero' }, { t: 'No asistieron', v: 'no_asistio', tipo: 'entero' }], filas: x.por_dia },
+    { nombre: 'Presupuestos por estado', columnas: [{ t: 'Estado', v: 'estado' }, { t: 'Cantidad', v: 'cantidad', tipo: 'entero' }, { t: 'Monto', v: 'monto', tipo: 'moneda' }], filas: x.presupuestos.por_estado },
+    { nombre: 'Sin respuesta', columnas: [{ t: 'OT', v: 'ot' }, { t: 'Patente', v: 'patente' }, { t: 'Cliente', v: 'cliente' }, { t: 'Días', v: 'dias', tipo: 'entero' }, { t: 'Monto', v: 'monto', tipo: 'moneda' }], filas: x.presupuestos.sin_respuesta_antiguos }
+  ]
+})
 </script>
 
 <style scoped>

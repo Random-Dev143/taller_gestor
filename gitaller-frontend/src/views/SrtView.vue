@@ -6,6 +6,7 @@
         <p class="sub">Operaciones con su código y tiempo en UT (1 UT = {{ minutosPorUt }} minutos). El catálogo se va completando a medida que se usan las operaciones.</p>
       </div>
       <div class="sv__acc">
+        <BotonExportar titulo="Tiempos SRT" :subtitulo="q.trim() ? `Búsqueda: ${q.trim()}` : 'Catálogo completo'" :columnas="colsSrt" :obtener="obtenerTodo" />
         <button v-if="puedeGestionar" class="btn btn-outline btn-sm" @click="abrirImportar"><AppIcon name="download" /> Importar</button>
         <button v-if="puedeCargar" class="btn btn-primary btn-sm" @click="abrir(null)"><AppIcon name="plus" /> Nueva operación</button>
       </div>
@@ -87,8 +88,15 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import { utAHoras, utAMinutos, parsearOperacionesSrt } from '../utils/repuestos'
 import { useModulos } from '../composables/useModulos'
+import BotonExportar from '../components/common/BotonExportar.vue'
 
 const { fetchJSON } = useApi()
+const colsSrt = [
+  { t: 'Código', v: 'codigo' }, { t: 'Descripción', v: 'descripcion' }, { t: 'Grupo', v: 'grupo' }, { t: 'Clase', v: (o) => textoClase(o.clase_servicio) },
+  { t: 'UT', v: 'ut', tipo: 'numero' }, { t: 'Minutos', v: 'minutos', tipo: 'numero' }, { t: 'Horas', v: 'horas', tipo: 'numero' }, { t: 'Usos', v: 'usos', tipo: 'entero' },
+  { t: 'Es servicio', v: (o) => (o.es_servicio ? 'Sí' : 'No') }, { t: 'Estado', v: 'estado' }
+]
+const obtenerTodo = () => fetchJSON(`/srt/buscar?todo=1&q=${encodeURIComponent(q.value.trim())}${puedeGestionar.value ? '&incluir_inactivas=true' : ''}`)
 const authStore = useAuthStore()
 const toast = useToast()
 const { minutosPorUt } = useModulos()

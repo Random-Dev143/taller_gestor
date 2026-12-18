@@ -6,6 +6,7 @@
         <input type="text" v-model="busqueda" class="form-control" aria-label="Buscar garantías"
                placeholder="Buscar por N° de OT, patente o proforma" @input="onBuscar" />
       </div>
+      <BotonExportar titulo="Reclamos de garantía" :subtitulo="busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : ''" :columnas="colsExport" :filas="filas" />
       <button class="btn btn-secondary btn-sm" @click="cargar"><AppIcon name="refresh" /> Actualizar</button>
     </div>
 
@@ -73,6 +74,7 @@
 </template>
 
 <script setup>
+import BotonExportar from '../common/BotonExportar.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
@@ -81,6 +83,11 @@ const { fetchJSON } = useApi()
 const toast = useToast()
 
 const filas = ref([])
+const colsExport = [
+  { t: 'OT (garantía)', v: 'ot' }, { t: 'Cliente', v: 'cliente' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cierre', v: 'fecha_cierre', tipo: 'fecha' },
+  { t: 'Proforma', v: 'numero_proforma' }, { t: 'Fecha del reclamo', v: 'fecha_reclamo', tipo: 'fecha' }, { t: 'Monto de la OT', v: 'monto_ot_garantia', tipo: 'moneda' },
+  { t: 'Monto solicitado', v: 'monto_solicitado', tipo: 'moneda' }, { t: 'Monto pagado', v: 'monto_pagado', tipo: 'moneda' }
+]
 const total = ref(0)
 const limite = ref(30)
 const loading = ref(true)

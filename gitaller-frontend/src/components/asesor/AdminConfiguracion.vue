@@ -203,10 +203,64 @@
             <small class="hint">La clase se elige por tarea al crearla y se guarda en el SRT. Por defecto solo cuentan los Ligeros.</small>
           </div>
         </div>
+        <h4 class="subtitulo">Posventa (llamadas y encuestas)</h4>
+        <div class="form-grid">
+          <div class="form-group">
+            <label>Llamar con anticipación (días)</label>
+            <input type="number" min="1" max="60" step="1" v-model="modulos.crm_anticipo_dias" required />
+            <small class="hint">Cuántos días antes del vencimiento del servicio se agenda la llamada. Por defecto 7.</small>
+          </div>
+          <div class="form-group">
+            <label>Intervalo de servicio por defecto (meses)</label>
+            <input type="number" min="1" max="60" step="1" v-model="modulos.crm_intervalo_meses" required />
+            <small class="hint">Se usa cuando la unidad no tiene su propio intervalo en la ficha. Por defecto 12.</small>
+          </div>
+          <div class="form-group">
+            <label>Seguimiento de presupuestos (horas)</label>
+            <input type="number" min="1" max="720" step="1" v-model="modulos.crm_presupuesto_horas" required />
+            <small class="hint">Tiempo hasta llamar por un presupuesto sin turno ni respuesta. Por defecto 48.</small>
+          </div>
+          <div class="form-group">
+            <label>Objetivo de NPS (%)</label>
+            <input type="number" min="1" max="100" step="1" v-model="modulos.nps_objetivo" required />
+            <small class="hint">NPS clásico: % de promotores (9–10) menos % de detractores (1–6). Por defecto 85.</small>
+          </div>
+          <div class="form-group">
+            <label>Cliente inactivo: meses sin venir</label>
+            <input type="number" min="1" max="120" step="1" v-model="modulos.crm_inactivo_meses" required />
+            <small class="hint">Pasado este tiempo sin visitas, el cliente pasa a la lista de "Clientes inactivos". Por defecto 12.</small>
+          </div>
+          <div class="form-group">
+            <label>Cliente inactivo: visitas previas</label>
+            <input type="number" min="1" max="100" step="1" v-model="modulos.crm_inactivo_visitas" required />
+            <small class="hint">Cuántas veces tenía que haber venido en el año anterior a su última visita. Por defecto 3.</small>
+          </div>
+        </div>
         <div class="config-block__actions">
           <button type="submit" class="btn" :disabled="guardandoModulos">{{ guardandoModulos ? 'Guardando...' : 'Guardar módulos y tiempos' }}</button>
         </div>
       </form>
+    </section>
+
+    <!-- Seguridad -->
+    <section class="card config-block">
+      <header class="config-block__head">
+        <h3>Seguridad</h3>
+        <p>Protección de las copias de seguridad y de los accesos. Más detalle en docs/seguridad.md.</p>
+      </header>
+      <div v-if="seguridad">
+        <p v-if="seguridad.admin_con_clave_por_defecto" class="aviso-seg">⚠ El usuario administrador todavía tiene la contraseña de fábrica. Cambiala en "Usuarios y accesos".</p>
+        <div class="form-group span-full">
+          <label class="check-line"><input type="checkbox" v-model="seguridad.backup_cifrado" @change="guardarSeguridad" :disabled="guardandoSeguridad" /> Cifrar las copias de seguridad automáticas</label>
+          <small class="hint">Las copias se guardan cifradas (AES-256). <strong>Sin la clave no se pueden abrir</strong>: guardá una copia de la clave fuera de esta computadora (pendrive o gestor de contraseñas), o las copias no sirven si se rompe el disco.</small>
+        </div>
+        <div v-if="seguridad.backup_cifrado" class="form-group span-full">
+          <button type="button" class="btn btn-sm btn-secondary" @click="verClave">{{ clave ? 'Ocultar la clave' : 'Mostrar la clave de las copias' }}</button>
+          <code v-if="clave" class="clave-seg">{{ clave }}</code>
+          <small class="hint">Sólo se muestra desde la computadora donde corre GITaller.</small>
+        </div>
+        <p class="hint">Después de {{ seguridad.bloqueo.max_fallos }} intentos fallidos, la cuenta se bloquea {{ seguridad.bloqueo.minutos }} minutos. Las contraseñas nuevas piden al menos {{ seguridad.password_minimo }} caracteres.</p>
+      </div>
     </section>
 
     <!-- 5. Logotipo -->
@@ -277,6 +331,7 @@ onMounted(async () => {
   cargarInformes()
   cargarDocumentos()
   cargarModulos()
+  cargarSeguridad()
 })
 
 // ─── Informe NPS ───
@@ -299,7 +354,7 @@ const elegirCarpeta = async () => {
 
 // ─── Módulos y tiempos (UT, repuestos) ───
 const guardandoModulos = ref(false)
-const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false, marca_nombre: '', eficiencia_nombre: '', eficiencia_horas: 24, eficiencia_meta_pct: 100, eficiencia_clases: ['ligero'] })
+const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false, marca_nombre: '', eficiencia_nombre: '', eficiencia_horas: 24, eficiencia_meta_pct: 100, eficiencia_clases: ['ligero'], crm_anticipo_dias: 7, crm_intervalo_meses: 12, crm_presupuesto_horas: 48, nps_objetivo: 85, crm_inactivo_meses: 12, crm_inactivo_visitas: 3 })
 const cargarModulos = async () => {
   try { modulos.value = await fetchJSON('/configuracion/modulos') } catch (err) { toast.error(errMsg(err)) }
 }
@@ -308,11 +363,32 @@ const guardarModulos = async () => {
   try {
     const m = modulos.value
     await fetchJSON('/configuracion/modulos', { method: 'PUT', body: JSON.stringify({ minutos_por_ut: Number(m.minutos_por_ut), repuestos_modo: m.repuestos_modo, repuestos_control_stock: !!m.repuestos_control_stock,
-      marca_nombre: m.marca_nombre || '', eficiencia_nombre: m.eficiencia_nombre || '', eficiencia_horas: Number(m.eficiencia_horas), eficiencia_meta_pct: Number(m.eficiencia_meta_pct), eficiencia_clases: m.eficiencia_clases }) })
+      marca_nombre: m.marca_nombre || '', eficiencia_nombre: m.eficiencia_nombre || '', eficiencia_horas: Number(m.eficiencia_horas), eficiencia_meta_pct: Number(m.eficiencia_meta_pct), eficiencia_clases: m.eficiencia_clases,
+      crm_anticipo_dias: Number(m.crm_anticipo_dias), crm_intervalo_meses: Number(m.crm_intervalo_meses), crm_presupuesto_horas: Number(m.crm_presupuesto_horas), nps_objetivo: Number(m.nps_objetivo), crm_inactivo_meses: Number(m.crm_inactivo_meses), crm_inactivo_visitas: Number(m.crm_inactivo_visitas) }) })
     await configStore.cargarConfig()
     toast.success('Módulos y tiempos guardados')
   } catch (err) { toast.error(errMsg(err)) }
   finally { guardandoModulos.value = false }
+}
+
+// ─── Seguridad ───
+const seguridad = ref(null), guardandoSeguridad = ref(false), clave = ref('')
+const cargarSeguridad = async () => {
+  try { seguridad.value = await fetchJSON('/seguridad') } catch (err) { toast.error(errMsg(err)) }
+}
+const guardarSeguridad = async () => {
+  guardandoSeguridad.value = true
+  try {
+    await fetchJSON('/seguridad', { method: 'PUT', body: JSON.stringify({ backup_cifrado: !!seguridad.value.backup_cifrado }) })
+    toast.success(seguridad.value.backup_cifrado ? 'Las próximas copias se guardan cifradas' : 'Las próximas copias se guardan sin cifrar')
+    clave.value = ''
+    await cargarSeguridad()
+  } catch (err) { toast.error(errMsg(err)); await cargarSeguridad() }
+  finally { guardandoSeguridad.value = false }
+}
+const verClave = async () => {
+  if (clave.value) { clave.value = ''; return }
+  try { clave.value = (await fetchJSON('/seguridad/clave-backup')).clave } catch (err) { toast.error(errMsg(err)) }
 }
 
 // ─── Carpeta de documentos del legajo digital ───
@@ -447,4 +523,6 @@ const subirLogo = () => {
   color: var(--muted); font-size: 0.82rem;
 }
 .logo-preview img { max-width: 100%; max-height: 100%; }
+.aviso-seg { background: #fef3c7; color: #78350f; padding: 8px 12px; border-left: 3px solid #b45309; font-size: .88rem; }
+.clave-seg { display: block; margin: 8px 0; padding: 8px; background: var(--surface-2, #f1f5f9); word-break: break-all; user-select: all; }
 </style>

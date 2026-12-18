@@ -10,6 +10,7 @@ import { normalizarModulos } from '../utils/modulos'
 // Los refresca el layout cada minuto y las pantallas cuando algo cambia.
 const confirmadosSinOt = ref(0)
 const repuestosPendientes = ref(0)
+const posventaHoy = ref(0)
 
 export function useResumen() {
   const { fetchJSON } = useApi()
@@ -17,10 +18,15 @@ export function useResumen() {
   const refrescarResumen = async () => {
     try { confirmadosSinOt.value = (await fetchJSON('/turnos/resumen')).confirmados_sin_ot || 0 }
     catch (e) { confirmadosSinOt.value = 0 } // sin permiso de turnos o sin conexión: no se muestra
+    // Llamadas de posventa atrasadas o para hoy (solo quien tiene el CRM).
+    const permisos = authStore.usuario?.permisos || []
+    if (permisos.includes('crm_ver') || permisos.includes('crm_gestionar')) {
+      try { const r = await fetchJSON('/crm/resumen'); posventaHoy.value = (r.vencidos || 0) + (r.hoy || 0) } catch (e) { posventaHoy.value = 0 }
+    } else posventaHoy.value = 0
     // Solo para quien entrega repuestos (es el único que ve el contador): al resto no se le pide.
     if (!normalizarModulos(useConfigStore().config).conConfirmacion || !(authStore.usuario?.permisos || []).includes('repuesto_confirmar')) { repuestosPendientes.value = 0; return }
     try { repuestosPendientes.value = (await fetchJSON('/repuestos/pendientes/resumen')).total || 0 }
     catch (e) { repuestosPendientes.value = 0 }
   }
-  return { confirmadosSinOt, repuestosPendientes, refrescarResumen }
+  return { confirmadosSinOt, repuestosPendientes, posventaHoy, refrescarResumen }
 }

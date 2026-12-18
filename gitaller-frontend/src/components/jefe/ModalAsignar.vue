@@ -23,6 +23,10 @@
           </select>
           <small class="text-muted">Se guarda en la operación del SRT: la próxima vez que se use, la clase viene sola.</small>
         </div>
+        <div v-if="form.srt_id" class="form-group">
+          <label class="check-line"><input type="checkbox" v-model="form.es_servicio" /> Esta operación es un servicio (M0, M1, mantenimiento, pre-entrega…)</label>
+          <small class="text-muted">Sirve para calcular cuándo le toca el próximo servicio a la unidad. Se recuerda en el SRT.</small>
+        </div>
         <div class="form-group">
           <label>Descripción de la tarea</label>
           <textarea v-model="form.descripcion" required rows="3"></textarea>
@@ -92,8 +96,9 @@ const aplicarSrt = (op) => {
   form.value.tiempo_estimado = Math.max(op.horas, 0.1)
   form.value.srt_id = op.id
   if (op.clase_servicio) form.value.clase_servicio = op.clase_servicio   // clase aprendida de la vez anterior
+  form.value.es_servicio = !!op.es_servicio
 }
-const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false, clase_servicio: 'ligero', srt_id: null })
+const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false, clase_servicio: 'ligero', srt_id: null, es_servicio: undefined })
 
 const fechasOriginales = { inicio: null, fin: null }
 let tiempoRealMostrado = 0

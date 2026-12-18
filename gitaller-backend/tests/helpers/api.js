@@ -12,8 +12,9 @@ function baseURL() {
     return baseURL;
 }
 
-async function req(method, path, { token, body } = {}) {
-    const headers = { 'Content-Type': 'application/json' };
+async function req(method, path, { token, body, headers: extra } = {}) {
+    // X-Causa: las OT ya controladas piden causa para modificarse (Fase 1); los tests la mandan siempre.
+    const headers = { 'Content-Type': 'application/json', 'X-Causa': 'Prueba automática', ...(extra || {}) };
     if (token) headers['Authorization'] = `Bearer ${token}`;
 
     const res = await fetch(`${baseURL()}${path}`, {

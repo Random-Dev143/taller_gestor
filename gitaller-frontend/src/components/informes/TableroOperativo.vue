@@ -5,6 +5,7 @@
       <span class="im-eyebrow">Evaluación de Rendimiento Individual</span>
 
       <div class="header-controls">
+        <BotonExportar titulo="Rendimiento del personal" nombre="rendimiento-personal" :columnas="colsExport" :filas="tiempos" />
         <select v-model="mecanicoSeleccionado" class="form-control select-sm">
           <option value="todos">Ver Taller Completo (Consolidado)</option>
           <option v-for="m in tiempos" :key="m.legajo" :value="m.legajo">{{ m.nombre }} ({{ m.legajo }})</option>
@@ -160,6 +161,7 @@
 import { computed, ref } from 'vue'
 import { useInformesStore } from '../../stores/useInformesStore'
 import ModalAusencias from '../jefe/ModalAusencias.vue'
+import BotonExportar from '../common/BotonExportar.vue'
 import { Doughnut, Bar } from 'vue-chartjs'
 import { Chart as ChartJS, Title, Tooltip, Legend, ArcElement, BarElement, CategoryScale, LinearScale } from 'chart.js'
 
@@ -172,6 +174,12 @@ const mecanicoSeleccionado = ref('todos')
 const mecanicoFiltrado = computed(() => tiempos.value.find(m => m.legajo === mecanicoSeleccionado.value) || null)
 
 const eficaciaDe = (m) => m.productividad_porcentaje ?? 0
+const colsExport = [
+  { t: 'Legajo', v: 'legajo' }, { t: 'Nombre', v: 'nombre' }, { t: 'OT trabajadas', v: 'ot_trabajadas', tipo: 'entero' }, { t: 'Hs exigidas', v: 'hs_exigidas', tipo: 'numero' },
+  { t: 'Hs productivas', v: 'hs_productivas', tipo: 'numero' }, { t: 'Hs internas', v: 'hs_internas', tipo: 'numero' }, { t: 'Hs estimadas', v: 'hs_estimadas', tipo: 'numero' },
+  { t: 'Tiempo muerto (hs)', v: 'tiempo_muerto', tipo: 'numero' }, { t: 'Días asistidos', v: 'dias_asistidos', tipo: 'entero' }, { t: 'Días sin login', v: 'dias_ausentes_count', tipo: 'entero' },
+  { t: 'Eficacia (%)', v: (m) => eficaciaDe(m), tipo: 'numero' }, { t: 'Eficiencia (%)', v: 'eficiencia_porcentaje', tipo: 'numero' }, { t: 'Facturación generada', v: 'facturacion_generada', tipo: 'moneda' }
+]
 
 const mecanicoModalLegajo = ref(null)
 const mecanicoModal = computed(() => tiempos.value.find(m => m.legajo === mecanicoModalLegajo.value) || null)

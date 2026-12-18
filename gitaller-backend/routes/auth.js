@@ -4,7 +4,10 @@ const { run, get, all } = require('../config/database');
 const bcrypt = require('bcryptjs');
 const jwt = require('jsonwebtoken');
 const crypto = require('crypto');
+const seg = require('../services/seguridad.service');
 const { JWT_SECRET, extraerToken, obtenerUsuarioConPermisos, requireAuth } = require('../middlewares/auth');
+
+const HASH_FALSO = bcrypt.hashSync('no-es-una-clave-real', 10);
 
 //CREAR ADMIN POR DEFECTO
 async function asegurarAdmin() {
@@ -39,6 +42,9 @@ router.post('/register', async (req, res) => {
         return res.status(400).json({ error: 'Faltan datos obligatorios' });
     }
 
+    const errPass = seg.validarPassword(password);
+    if (errPass) return res.status(400).json({ error: errPass });
+
     const existente = await get(`SELECT id FROM usuarios WHERE email = ?`, [email]);
     if (existente) return res.status(400).json({ error: 'El email ya está registrado' });
 
@@ -57,6 +63,14 @@ router.post('/register', async (req, res) => {
 // --- LOGIN ---
 router.post('/login', async (req, res) => {
     const { email, password } = req.body;
+    if (typeof email !== 'string' || typeof password !== 'string') return res.status(400).json({ error: 'Faltan datos obligatorios' });
+    const ip = req.ip;
+
+    const minutos = await seg.estaBloqueado(email);
+    if (minutos) {
+        await seg.registrarEvento('login_bloqueado', { usuario: email, ip });
+        return res.status(429).json({ error: `Demasiados intentos fallidos. Probá de nuevo en ${minutos} min.` });
+    }
 
     // Obtenemos el usuario y el nombre de su rol relacional
     const usuario = await get(`
@@ -66,14 +80,21 @@ router.post('/login', async (req, res) => {
         WHERE u.email = ?
     `, [email]);
 
-    if (!usuario) return res.status(401).json({ error: 'Credenciales inválidas' });
-
-    const passwordValido = bcrypt.compareSync(password, usuario.password_hash);
-    if (!passwordValido) return res.status(401).json({ error: 'Credenciales inválidas' });
+    // Se compara siempre contra un hash (aunque el usuario no exista) para que el tiempo de respuesta
+    // no delate qué emails están registrados.
+    const passwordValido = bcrypt.compareSync(password, usuario ? usuario.password_hash : HASH_FALSO);
+    if (!usuario || !passwordValido) {
+        const r = await seg.registrarFallo(email);
+        await seg.registrarEvento(r.bloqueado ? 'login_bloqueo_activado' : 'login_fallido', { usuario: email, ip });
+        return res.status(401).json({ error: 'Credenciales inválidas' });
+    }
+    await seg.limpiarFallos(email);
 
     if (usuario.estado !== 'aprobado') {
         return res.status(403).json({ error: 'Su cuenta está pendiente de aprobación o suspendida.' });
     }
+
+    await seg.registrarEvento('login_ok', { usuario: usuario.email, ip });
 
     // Buscamos el array de permisos exactos que tiene este rol
     let permisosArreglo = [];
@@ -130,9 +151,11 @@ router.get('/me', async (req, res) => {
             return res.json({ loggedIn: false });
         }
 
+        const bloqueo = parseInt(await require('../modules/auditoria/bitacora.service').config('bloqueo_inactividad_min', '0')) || 0;
         res.json({
             loggedIn: true,
             usuario: {
+                bloqueo_inactividad_min: bloqueo,
                 id: usuario.id,
                 email: usuario.email,
                 nombre: usuario.nombre_completo,

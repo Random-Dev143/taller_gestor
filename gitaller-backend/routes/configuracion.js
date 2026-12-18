@@ -97,6 +97,18 @@ router.put('/modulos', requireAuth(['usuario_gestionar']), async (req, res) => {
         if (!Number.isFinite(n) || n <= 0 || n > 720) return res.status(400).json({ error: 'Las horas para terminar un servicio ligero tienen que ser un número mayor a 0 (hasta 720).' });
         sets.push('eficiencia_horas = ?'); params.push(n);
     }
+    const enteros = { crm_anticipo_dias: ['Los días de anticipación de las llamadas', 60], crm_intervalo_meses: ['El intervalo de servicio por defecto (meses)', 60], crm_presupuesto_horas: ['Las horas de seguimiento de presupuestos', 720], crm_inactivo_meses: ['Los meses sin venir para considerar inactivo a un cliente', 120], crm_inactivo_visitas: ['Las visitas previas para considerar que un cliente venía seguido', 100] };
+    for (const [campo, [nombre, max]] of Object.entries(enteros)) {
+        if (b[campo] === undefined) continue;
+        const n = Number(b[campo]);
+        if (!Number.isInteger(n) || n < 1 || n > max) return res.status(400).json({ error: `${nombre} tiene que ser un número entero entre 1 y ${max}.` });
+        sets.push(`${campo} = ?`); params.push(n);
+    }
+    if (b.nps_objetivo !== undefined) {
+        const n = Number(String(b.nps_objetivo).replace(',', '.'));
+        if (!Number.isFinite(n) || n <= 0 || n > 100) return res.status(400).json({ error: 'El objetivo de NPS tiene que ser un número entre 1 y 100.' });
+        sets.push('nps_objetivo = ?'); params.push(n);
+    }
     if (sets.length) await run(`UPDATE configuracion SET ${sets.join(', ')} WHERE id = 1`, params);
     res.json({ status: 'Ajustes de módulos actualizados', ...(await configModulos.leer()) });
 });

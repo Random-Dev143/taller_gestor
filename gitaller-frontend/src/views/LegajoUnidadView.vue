@@ -19,6 +19,7 @@
           <div v-if="contacto"><dt>Contacto</dt><dd>{{ contacto }}</dd></div>
           <div v-if="data.unidad.telefono || data.unidad.cliente_telefono"><dt>Teléfono</dt><dd>{{ data.unidad.telefono || data.unidad.cliente_telefono }}</dd></div>
         </dl>
+        <BotonExportar :titulo="`Legajo de la unidad ${data.unidad.patente}`" :subtitulo="`${data.unidad.cliente} · ${$modelo(data.unidad.unidad)}`" :nombre="`legajo-${data.unidad.patente}`" :hojas="hojasExport" />
       </header>
 
       <div class="lu__kpis">
@@ -32,6 +33,8 @@
       <p v-if="data.turnos_pendientes.length" class="lu__aviso">
         <AppIcon name="calendar" /> Tiene un turno próximo: {{ fechaHora(data.turnos_pendientes[0].fecha_hora) }}<template v-if="data.turnos_pendientes[0].motivo"> · {{ data.turnos_pendientes[0].motivo }}</template>
       </p>
+
+      <FichaServicio :key="data.unidad.patente" :patente="data.unidad.patente" />
 
       <nav class="lu__tabs" role="tablist">
         <button v-for="t in pestanias" :key="t.clave" role="tab" :aria-selected="tab === t.clave" :class="{ on: tab === t.clave }" @click="tab = t.clave">
@@ -127,9 +130,12 @@
 import { ref, computed, onMounted, nextTick, h, defineComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
+import FichaServicio from '../components/crm/FichaServicio.vue'
 import { useToast, errMsg } from '../composables/useToast'
 import { useAuthStore } from '../stores/useAuthStore'
 import { parseUtc } from '../utils/fechas'
+import BotonExportar from '../components/common/BotonExportar.vue'
+import { hojaAutomatica, hojaDeResumen } from '../utils/exportar.js'
 import { moneda, numero } from '../utils/formato'
 import { TIPOS_EVENTO, filtrarEventos, agruparPorMes, contarPorTipo } from '../utils/legajoUnidad'
 
@@ -149,6 +155,19 @@ const fecha = (v) => (parseUtc(v) ? parseUtc(v).toLocaleDateString('es-AR') : '�
 const fechaHora = (v) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
 const iconoDe = (tipo) => (TIPOS_EVENTO.find(t => t.clave === tipo) || {}).icono || 'info'
 
+// Legajo completo para exportar: datos, resumen, OT con sus tareas, repuestos y cronología.
+const hojasExport = computed(() => {
+  const x = data.value; if (!x) return []
+  const tareas = x.ordenes.flatMap(o => (o.actividades || []).map(a => ({ ot: o.ot, tarea: a.descripcion, mecanico: a.mecanico, tiempo_estimado: a.tiempo_estimado, tiempo_real: a.tiempo_real, estado: a.estado })))
+  const piezas = x.ordenes.flatMap(o => (o.repuestos || []).map(c => ({ ot: o.ot, np: c.np, descripcion: c.descripcion, cantidad: c.cantidad, importe: c.venta_total, estado: c.estado })))
+  return [
+    hojaDeResumen('Unidad', { patente: x.unidad.patente, modelo: x.unidad.unidad, cliente: x.unidad.cliente, chasis: x.unidad.chasis, telefono: x.unidad.telefono || x.unidad.cliente_telefono }),
+    hojaDeResumen('Resumen', x.resumen),
+    hojaAutomatica('Órdenes', x.ordenes),
+    hojaAutomatica('Tareas', tareas), hojaAutomatica('Repuestos por OT', piezas),
+    hojaAutomatica('Repuestos usados', x.repuestos), hojaAutomatica('Cronología', x.cronologia)
+  ].filter(h => h.filas.length)
+})
 const contacto = computed(() => [data.value?.unidad.contacto_nombre, data.value?.unidad.contacto_apellido].filter(Boolean).join(' '))
 const conteo = computed(() => contarPorTipo(data.value?.cronologia || []))
 const tiposConDatos = computed(() => TIPOS_EVENTO.filter(t => conteo.value[t.clave]))

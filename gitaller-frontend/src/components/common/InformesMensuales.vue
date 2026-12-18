@@ -7,6 +7,7 @@
           {{ exportando ? 'Generando PDF...' : 'Previsualizar PDF' }}
         </button>
         <button class="btn btn-sm" @click="descargarPDF" :disabled="exportando || !ultimoPdf"><AppIcon name="download" /> Descargar</button>
+        <BotonExportar titulo="Informe mensual (datos)" :subtitulo="`Del ${store.desde} al ${store.hasta}`" nombre="informe-mensual" :hojas="hojasDatos" />
       </div>
     </div>
 
@@ -384,6 +385,8 @@ import DeltaBadge from './DeltaBadge.vue'
 import { useModulos } from '../../composables/useModulos'
 import { textoClase } from '../../utils/clasesServicio.js'
 import TableroOperativo from '../informes/TableroOperativo.vue'
+import BotonExportar from './BotonExportar.vue'
+import { hojaAutomatica, hojaDeResumen } from '../../utils/exportar.js'
 import PlanillaNpsPanel from '../informes/PlanillaNpsPanel.vue'
 
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, LineElement, PointElement, ArcElement)
@@ -393,6 +396,19 @@ const { formatCurrency, formatHoras, formatNumero, pctEnIndice, pctDeSerie, opci
 const { exportarDashboardPDF } = useDashboardExporter()
 
 // Lógica PDF
+// Todos los datos del informe en tablas (los gráficos y KPIs de la pantalla salen de acá): una hoja por cada bloque.
+const NOMBRES_HOJA = { resumen: 'Resumen', resumen_anterior: 'Resumen anterior', servicios_en_plazo: 'Servicios en plazo', facturacion_diaria: 'Facturación diaria', facturacion_por_marca: 'Por marca',
+  rentabilidad_unidad: 'Rentabilidad por unidad', top_clientes: 'Top clientes', permanencia_estado: 'Permanencia por estado', aperturas_por_dia: 'Aperturas por día', cierres_por_dia: 'Cierres por día', ciclo_promedio: 'Ciclo promedio' }
+const hojasDe = (obj) => Object.entries(obj || {}).flatMap(([k, v]) => {
+  const nombre = NOMBRES_HOJA[k] || k.replace(/_/g, ' ')
+  if (Array.isArray(v)) return v.length ? [hojaAutomatica(nombre, v)] : []
+  if (v && typeof v === 'object') return [hojaDeResumen(nombre, v)]
+  return []
+})
+const hojasDatos = computed(() => [
+  ...hojasDe(store.financiero), ...hojasDe(store.taller),
+  ...((store.operativo?.tiempos_mecanicos || []).length ? [hojaAutomatica('Rendimiento por mecánico', store.operativo.tiempos_mecanicos)] : [])
+].filter(h => h.columnas.length))
 const exportando = ref(false)
 const ultimoPdf = ref(null)
 

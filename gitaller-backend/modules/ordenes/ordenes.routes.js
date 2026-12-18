@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const ordenesService = require('./ordenes.service');
+const { exigirIdentidad } = require('../auditoria/identidad');
 
 router.get('/', async (req, res) => {
     res.json(await ordenesService.listar(req.query));
@@ -118,11 +119,11 @@ router.put('/:ot/explicacion', async (req, res) => {
     res.json(await ordenesService.actualizarExplicacion(req.params.ot, req.body.causa));
 });
 
-router.post('/:ot/controlar', async (req, res) => {
+router.post('/:ot/controlar', exigirIdentidad('jefe_legajo'), async (req, res) => {
     res.json(await ordenesService.controlar(req.params.ot, req.body.jefe_legajo));
 });
 
-router.post('/:ot/aportes', async (req, res) => {
+router.post('/:ot/aportes', exigirIdentidad('legajo'), async (req, res) => {
     res.json(await ordenesService.registrarAporte(req.params.ot, req.body));
 });
 
@@ -151,7 +152,7 @@ router.put('/aportes/:id/habilitar', async (req, res) => {
 });
 
 // El mecánico corrige su propio aporte (una sola vez por habilitación).
-router.put('/aportes/:id/corregir', async (req, res) => {
+router.put('/aportes/:id/corregir', exigirIdentidad('legajo'), async (req, res) => {
     res.json(await ordenesService.corregirAporte(req.params.id, req.body));
 });
 

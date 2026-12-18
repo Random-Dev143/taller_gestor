@@ -36,6 +36,9 @@ router.post('/', async (req, res) => {
     const existente = await get(`SELECT id FROM usuarios WHERE email = ?`, [email]);
     if (existente) return res.status(400).json({ error: 'El email ya está registrado' });
 
+    const errPass = require('../services/seguridad.service').validarPassword(password);
+    if (errPass) return res.status(400).json({ error: errPass });
+
     const hash = bcrypt.hashSync(password, 10);
     const nuevoId = crypto.randomUUID();
 
@@ -61,8 +64,9 @@ router.put('/:id', async (req, res) => {
 // PUT /:id/password - Resetear contraseña (solo admin)
 router.put('/:id/password', async (req, res) => {
     const { nueva_password } = req.body;
-    if (!nueva_password || nueva_password.length < 6) {
-        return res.status(400).json({ error: 'La contraseña debe tener al menos 6 caracteres' });
+    const errPass = require('../services/seguridad.service').validarPassword(nueva_password);
+    if (errPass) {
+        return res.status(400).json({ error: errPass });
     }
 
     const hash = bcrypt.hashSync(nueva_password, 10);

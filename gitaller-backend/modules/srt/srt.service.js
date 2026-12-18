@@ -20,8 +20,9 @@ function validarUt(v) {
     return n;
 }
 
-async function buscar({ q = '', limite = 30, incluir_inactivas = false } = {}) {
-    const lim = Math.min(Math.max(parseInt(limite, 10) || 30, 1), 100);
+async function buscar({ q = '', limite = 30, incluir_inactivas = false, todo = false } = {}) {
+    // `todo` (exportaciones): trae el catálogo completo con los mismos filtros, hasta 50.000 filas.
+    const lim = (todo === true || todo === 'true' || todo === '1') ? 50000 : Math.min(Math.max(parseInt(limite, 10) || 30, 1), 100);
     const codigo = normalizarCodigo(q);
     const { cond, params } = condicionPalabras(q);
     if (!incluir_inactivas) cond.push(`estado = 'Activo'`);
@@ -29,7 +30,7 @@ async function buscar({ q = '', limite = 30, incluir_inactivas = false } = {}) {
         ? `CASE WHEN codigo_norm = ? THEN 0 WHEN codigo_norm LIKE ? ESCAPE '\\' THEN 1 ELSE 2 END, usos DESC, codigo`
         : `usos DESC, codigo`;
     const ordenParams = codigo ? [codigo, `${escaparLike(codigo)}%`] : [];
-    const filas = await all(`SELECT id, codigo, descripcion, ut, grupo, estado, usos, clase_servicio FROM srt_operaciones ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY ${orden} LIMIT ${lim}`, [...params, ...ordenParams]);
+    const filas = await all(`SELECT id, codigo, descripcion, ut, grupo, estado, usos, clase_servicio, es_servicio FROM srt_operaciones ${cond.length ? 'WHERE ' + cond.join(' AND ') : ''} ORDER BY ${orden} LIMIT ${lim}`, [...params, ...ordenParams]);
     const { minutos_por_ut } = await configModulos.leer();
     return filas.map(f => conTiempos(f, minutos_por_ut));
 }
@@ -60,7 +61,7 @@ async function crear(d = {}, usuario) {
     const ut = validarUt(d.ut);
     if (await get(`SELECT id FROM srt_operaciones WHERE codigo_norm = ?`, [norm])) throw err(409, `Ya existe la operación ${codigo}.`);
     const o = { codigo, descripcion, grupo: d.grupo?.trim() || null };
-    const res = await run(`INSERT INTO srt_operaciones (codigo, codigo_norm, descripcion, ut, grupo, busqueda, creado_por, clase_servicio) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`, [codigo, norm, descripcion, ut, o.grupo, textoBusqueda(o), quien(usuario), claseValida(d.clase_servicio, true)]);
+    const res = await run(`INSERT INTO srt_operaciones (codigo, codigo_norm, descripcion, ut, grupo, busqueda, creado_por, clase_servicio, es_servicio) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`, [codigo, norm, descripcion, ut, o.grupo, textoBusqueda(o), quien(usuario), claseValida(d.clase_servicio, true), d.es_servicio ? 1 : 0]);
     return obtener(res.lastID);
 }
 
@@ -77,8 +78,8 @@ async function actualizar(id, d = {}, usuario) {
     if (!['Activo', 'Inactivo'].includes(estado)) throw err(400, 'Estado inválido.');
     const grupo = d.grupo !== undefined ? (String(d.grupo).trim() || null) : actual.grupo;
     const clase = d.clase_servicio !== undefined ? claseValida(d.clase_servicio, true) : actual.clase_servicio;
-    await run(`UPDATE srt_operaciones SET codigo = ?, codigo_norm = ?, descripcion = ?, ut = ?, grupo = ?, estado = ?, busqueda = ?, clase_servicio = ?, actualizado_por = ?, actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`,
-        [codigo, norm, descripcion, ut, grupo, estado, textoBusqueda({ codigo, descripcion, grupo }), clase, quien(usuario), id]);
+    await run(`UPDATE srt_operaciones SET codigo = ?, codigo_norm = ?, descripcion = ?, ut = ?, grupo = ?, estado = ?, busqueda = ?, clase_servicio = ?, es_servicio = ?, actualizado_por = ?, actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`,
+        [codigo, norm, descripcion, ut, grupo, estado, textoBusqueda({ codigo, descripcion, grupo }), clase, d.es_servicio !== undefined ? (d.es_servicio ? 1 : 0) : actual.es_servicio, quien(usuario), id]);
     return obtener(id);
 }
 

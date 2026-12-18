@@ -22,6 +22,17 @@
             <label>Kilometraje</label>
             <input type="text" v-model="form.kilometraje" placeholder="Ej: 45000" />
           </div>
+          <div class="form-group">
+            <label>Tipo de servicio</label>
+            <select v-model="form.tipo_servicio">
+              <option value="">Sin especificar</option>
+              <option v-for="t in tiposServicio" :key="t.valor" :value="t.valor">{{ t.texto }}</option>
+            </select>
+          </div>
+          <div class="form-group">
+            <label>Horas de motor</label>
+            <input type="text" inputmode="numeric" v-model="form.horas_motor" placeholder="Opcional" />
+          </div>
         </div>
       </section>
 
@@ -156,18 +167,20 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useModulos } from '../../composables/useModulos'
+import { opcionesTipoServicio } from '../../utils/tiposServicio.js'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 
 const emit = defineEmits(['ot-creada'])
 const { marcaNombre } = useModulos()
+const tiposServicio = computed(() => opcionesTipoServicio(marcaNombre.value))
 const { fetchJSON } = useApi()
 const toast = useToast()
 
 const formatCurrency = (val) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(val || 0)
 
 const formBase = {
-  ot: '', patente: '', cliente: '', unidad: '', kilometraje: '',
+  ot: '', patente: '', cliente: '', unidad: '', kilometraje: '', tipo_servicio: '', horas_motor: '',
   asesor_legajo: '', fecha_apertura: '', tiempo_asignado_horas: 0,
   tiempo_facturado_horas: 0, es_garantia: 0, es_no_iveco: 0, es_retrabajo: 0, ot_retrabajo_origen: '',
   monto_repuestos: 0, monto_mano_obra: 0, monto_repuestos_garantia: 0, monto_mano_obra_garantia: 0

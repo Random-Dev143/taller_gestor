@@ -34,8 +34,9 @@ const TIPOS_INGRESO = ['Ingreso_Manual', 'Ingreso_Compra', 'Ingreso_Excel', 'Aju
 
 const precioDesde = (costo, margen) => r2(Number(costo || 0) * (1 + Number(margen ?? 40) / 100));
 
-async function buscar({ q = '', limite = 30, con_stock = false, incluir_inactivos = false } = {}) {
-    const lim = Math.min(Math.max(parseInt(limite, 10) || 30, 1), 100);
+async function buscar({ q = '', limite = 30, con_stock = false, incluir_inactivos = false, todo = false } = {}) {
+    // `todo` (exportaciones): trae el catálogo completo con los mismos filtros, hasta 50.000 filas.
+    const lim = (todo === true || todo === 'true' || todo === '1') ? 50000 : Math.min(Math.max(parseInt(limite, 10) || 30, 1), 100);
     const codigo = normalizarCodigo(q);
     const { cond, params } = condicionPalabras(q);
     if (!incluir_inactivos) cond.push(`estado = 'Activo'`);

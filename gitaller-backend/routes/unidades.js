@@ -18,6 +18,33 @@ const validarCuit = (v) => {
     return c;
 };
 
+
+// Datos de servicio de la ficha de la unidad (CRM): intervalos, último servicio cargado a mano y fechas de entrega/garantía.
+// Solo se tocan los campos que llegan; '' o null los borra.
+const CAMPOS_SERVICIO = {
+    intervalo_km: 'entero', intervalo_horas_motor: 'entero', intervalo_meses: 'entero',
+    ult_servicio_km: 'entero', ult_servicio_hs: 'entero',
+    ult_servicio_fecha: 'fecha', fecha_entrega: 'fecha', inicio_garantia: 'fecha'
+};
+function camposServicio(body) {
+    const sets = [], params = [];
+    for (const [campo, tipo] of Object.entries(CAMPOS_SERVICIO)) {
+        if (body[campo] === undefined) continue;
+        const v = body[campo] === null ? '' : String(body[campo]).trim();
+        if (v === '') { sets.push(`${campo} = NULL`); continue; }
+        if (tipo === 'entero') {
+            const n = Number(v);
+            if (!Number.isInteger(n) || n <= 0 || n > 5000000) { const e = new Error(`El valor de ${campo.replace(/_/g, ' ')} no es válido.`); e.status = 400; throw e; }
+            sets.push(`${campo} = ?`); params.push(n);
+        } else {
+            if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || Number.isNaN(Date.parse(v))) { const e = new Error(`La fecha de ${campo.replace(/_/g, ' ')} no es válida (AAAA-MM-DD).`); e.status = 400; throw e; }
+            sets.push(`${campo} = ?`); params.push(v);
+        }
+        if (campo === 'fecha_entrega') sets.push(`fecha_entrega_origen = 'ficha'`);
+    }
+    return { sets, params };
+}
+
 router.get('/clientes/buscar', async (req, res) => {
     const q = `%${(req.query.q || '').toUpperCase()}%`;
     const clientes = await all(`SELECT id, nombre, telefono, correo FROM clientes WHERE nombre LIKE ? LIMIT 8`, [q]);
@@ -83,6 +110,7 @@ router.put('/:id', async (req, res) => {
     const texto = (v) => (v === undefined || v === null ? '' : String(v).trim());
     const { telefono, correo, contacto_nombre, contacto_apellido, chasis, cuit } = req.body;
     const cuitNuevo = validarCuit(cuit); // undefined = no se envió; '' = borrar; inválido = 400
+    const servicio = camposServicio(req.body);
     const cliente = texto(req.body.cliente).toUpperCase();
     const unidad = texto(req.body.unidad);
 
@@ -115,6 +143,7 @@ router.put('/:id', async (req, res) => {
         if (cuitNuevo !== undefined) await run(`UPDATE clientes SET cuit = ? WHERE id = ?`, [cuitNuevo, cli.id]);
         await run(`UPDATE unidades SET patente = ?, cliente_id = ?, unidad = ?, telefono = ?, correo = ?, contacto_nombre = ?, contacto_apellido = ?, chasis = COALESCE(?, chasis) WHERE id = ?`,
             [patenteNueva, cli.id, unidad, telefono || '', correo || '', contacto_nombre || '', contacto_apellido || '', chasis === undefined ? null : normalizarChasis(chasis), req.params.id]);
+        if (servicio.sets.length) await run(`UPDATE unidades SET ${servicio.sets.join(', ')} WHERE id = ?`, [...servicio.params, req.params.id]);
     });
 
     const { n } = await get(`SELECT COUNT(*) AS n FROM ordenes WHERE patente = ?`, [patenteNueva]);

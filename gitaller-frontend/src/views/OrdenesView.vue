@@ -27,6 +27,7 @@
         <button v-if="esJefe" class="btn btn-secondary btn-sm" @click="abrirAsignacion('0000')" title="Asignar limpieza, capacitaciones, etc."><AppIcon name="plus" /> Tarea interna</button>
         <button v-if="can('tiempo_editar_manual')" class="btn btn-secondary btn-sm" @click="abrirDetalle('0000')" title="Corregir tiempos de tareas internas"><AppIcon name="clock" /> Gestionar tiempos</button>
         <button class="btn btn-secondary btn-sm" @click="cargarDatos"><AppIcon name="refresh" /> Actualizar</button>
+        <BotonExportar :titulo="modo === 'finalizadas' ? 'Órdenes finalizadas' : 'Órdenes en taller'" :subtitulo="subtituloExport" :columnas="columnasExport" :obtener="obtenerTodas" />
       </div>
 
       <div v-if="modo === 'finalizadas'" class="filters">
@@ -104,6 +105,8 @@ import { fechaLocalISO, DIAS_POR_DEFECTO } from '../composables/useRangoFechas'
 import FiltroFechasFinalizadas from '../components/common/FiltroFechasFinalizadas.vue'
 import OTTable from '../components/common/OTTable.vue'
 import PaginationBar from '../components/common/PaginationBar.vue'
+import BotonExportar from '../components/common/BotonExportar.vue'
+import { useExportar } from '../composables/useExportar'
 import PanelGarantias from '../components/asesor/PanelGarantias.vue'
 import ModalEspera from '../components/common/ModalEspera.vue'
 import { tipoDeEstado, tipoEspera } from '../utils/esperas.js'
@@ -185,21 +188,46 @@ const chipsEstado = computed(() => {
   ]
 })
 
+// Filtros vigentes (sin página), compartidos entre la lista y la exportación.
+const filtrosActuales = () => {
+  const params = new URLSearchParams({ estado: props.modo })
+  if (busqueda.value.trim()) params.set('busqueda', busqueda.value.trim())
+  if (filtroActivo.value) params.set('filtro', filtroActivo.value)
+  if (sortBy.value) { params.set('sortBy', sortBy.value); params.set('sortDir', sortDir.value) }
+  if (props.modo === 'finalizadas') {
+    if (soloFaltaFacturar.value) params.set('facturacion', 'pendientes')
+    if (filtroGarantia.value !== '') params.set('garantia', filtroGarantia.value)
+    if (!busqueda.value.trim()) {
+      if (fechaDesde.value) params.set('desde', fechaDesde.value)
+      if (fechaHasta.value) params.set('hasta', fechaHasta.value)
+    }
+  }
+  return params
+}
+
+const { todasLasPaginas } = useExportar()
+const obtenerTodas = () => todasLasPaginas(fetchJSON, '/ordenes', filtrosActuales())
+const subtituloExport = computed(() => {
+  const p = []
+  if (busqueda.value.trim()) p.push(`Búsqueda: ${busqueda.value.trim()}`)
+  if (filtroActivo.value) p.push(`Filtro: ${filtroActivo.value}`)
+  if (props.modo === 'finalizadas' && !busqueda.value.trim() && (fechaDesde.value || fechaHasta.value)) p.push(`Cierre ${fechaDesde.value || '…'} a ${fechaHasta.value || 'hoy'}`)
+  return p.join(' · ')
+})
+const columnasExport = [
+  { t: 'OT', v: 'ot' }, { t: 'Apertura', v: 'fecha_apertura', tipo: 'fecha' }, { t: 'Cierre', v: 'fecha_cierre', tipo: 'fecha' },
+  { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cliente', v: 'cliente' },
+  { t: 'Asesor', v: 'nombre_asesor' }, { t: 'Mecánico', v: 'mecanico' }, { t: 'Estado', v: (o) => (o.anulada ? 'Anulada' : o.estado_actual) },
+  { t: 'Garantía', v: (o) => (o.es_garantia ? 'Sí' : 'No') }, { t: 'Controlada', v: (o) => (o.controlada ? 'Sí' : 'No') },
+  { t: 'Km', v: 'kilometraje' }, { t: 'Horas empleadas', v: 'tiempo_empleado_horas', tipo: 'numero' },
+  { t: 'Mano de obra', v: 'monto_mano_obra', tipo: 'moneda' }, { t: 'Repuestos', v: 'monto_repuestos', tipo: 'moneda' }
+]
+
 const cargarDatos = async () => {
   loading.value = true
   try {
-    const params = new URLSearchParams({ estado: props.modo, page: page.value, limit: LIMIT })
-    if (busqueda.value.trim()) params.set('busqueda', busqueda.value.trim())
-    if (filtroActivo.value) params.set('filtro', filtroActivo.value)
-    if (sortBy.value) { params.set('sortBy', sortBy.value); params.set('sortDir', sortDir.value) }
-    if (props.modo === 'finalizadas') {
-      if (soloFaltaFacturar.value) params.set('facturacion', 'pendientes')
-      if (filtroGarantia.value !== '') params.set('garantia', filtroGarantia.value)
-      if (!busqueda.value.trim()) {
-        if (fechaDesde.value) params.set('desde', fechaDesde.value)
-        if (fechaHasta.value) params.set('hasta', fechaHasta.value)
-      }
-    }
+    const params = filtrosActuales()
+    params.set('page', page.value); params.set('limit', LIMIT)
     const pedidos = [fetchJSON(`/ordenes?${params.toString()}`)]
     if (esJefe.value) pedidos.push(fetchJSON('/legajos'))
     const [resOts, legajos] = await Promise.all(pedidos)

@@ -7,6 +7,7 @@
         <button class="btn btn-secondary btn-sm" @click="moverSemana(7)" title="Semana siguiente" aria-label="Semana siguiente"><AppIcon name="chevron-right" /></button>
         <span class="rango__texto">{{ textoRango }}</span>
       </div>
+      <BotonExportar titulo="Turnos" :subtitulo="textoRango" :columnas="colsExport" :filas="turnos" />
       <button class="btn btn-secondary btn-sm" @click="cargar" :disabled="cargando"><AppIcon name="refresh" /> Actualizar</button>
       <button class="btn btn-sm" v-can="'turno_gestionar'" @click="abrirNuevo"><AppIcon name="plus" /> Nuevo turno</button>
     </div>
@@ -172,6 +173,7 @@ import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { parseUtc } from '../../utils/fechas'
 import ModalTurno from './ModalTurno.vue'
+import BotonExportar from '../common/BotonExportar.vue'
 import ModalGenerarOT from './ModalGenerarOT.vue'
 
 const props = defineProps({ turnoInicial: { type: Number, default: null } })
@@ -195,6 +197,11 @@ const hastaDe = (d) => { const f = new Date(`${d}T12:00:00`); f.setDate(f.getDat
 const hasta = computed(() => hastaDe(desde.value))
 
 const turnos = ref([])
+const colsExport = [
+  { t: 'Fecha y hora', v: (t) => { const d = parseUtc(t.fecha_hora); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' } },
+  { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cliente', v: 'cliente' }, { t: 'Tipo', v: 'tipo' }, { t: 'Estado', v: 'estado' },
+  { t: 'Motivo', v: 'motivo' }, { t: 'Horas estimadas', v: 'horas_estimadas', tipo: 'numero' }, { t: 'Mecánico', v: 'mecanico_nombre' }, { t: 'OT', v: 'ot' }
+]
 const capacidad = ref([])
 const cargando = ref(true)
 const seleccionado = ref(null)

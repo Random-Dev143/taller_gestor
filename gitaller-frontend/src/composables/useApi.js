@@ -1,4 +1,5 @@
 import { getRuntimePort } from '../runtimePort'
+import { pedirCausa, codificarCausa } from './useCausa'
 
 export function useApi() {
     // Detectamos si estamos corriendo dentro de la ventana de Tauri
@@ -78,6 +79,15 @@ export function useApi() {
         }
 
         const body = await parseBody(res)
+
+        // 428: la OT ya fue controlada y el servidor pide la causa del cambio. Se pregunta y se repite el pedido.
+        if (res.status === 428 && body && body.requiere_causa && !(options.headers || {})['X-Causa']) {
+            const causa = await pedirCausa(body.error, body.ot)
+            if (causa) {
+                return fetchJSON(endpoint, { ...options, headers: { ...(options.headers || {}), 'X-Causa': codificarCausa(causa) } })
+            }
+            return Promise.reject({ error: 'Cambio cancelado: no se indicó la causa.' })
+        }
 
         if (!res.ok) {
             return Promise.reject(body || { error: `Error ${res.status}` })

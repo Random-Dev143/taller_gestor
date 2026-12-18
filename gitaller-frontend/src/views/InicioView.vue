@@ -71,6 +71,21 @@
         </div>
       </section>
 
+      <!-- ═══ Posventa ═══ -->
+      <section v-if="posventa" class="bloque">
+        <h3 class="bloque__titulo">Posventa</h3>
+        <div class="kpis">
+          <KpiCard label="Llamadas para hoy" icon="phone" :value="posventa.llamadas.hoy" :sub="`${posventa.llamadas.vencidos} atrasadas · ${posventa.llamadas.semana} esta semana`"
+            :tone="posventa.llamadas.vencidos > 0 ? 'danger' : posventa.llamadas.hoy > 0 ? 'warn' : 'ok'" to="/posventa" />
+          <KpiCard label="NPS (últimos 30 días)" icon="target" :value="posventa.nps.nps == null ? '—' : posventa.nps.nps"
+            :sub="`Objetivo ${posventa.nps.objetivo} · ${posventa.nps.total} respuestas · ${posventa.nps.pendientes_de_llamar} por llamar`"
+            :tone="posventa.nps.nps == null ? 'neutral' : posventa.nps.nps >= posventa.nps.objetivo ? 'ok' : 'warn'" :to="{ path: '/posventa', query: { tab: 'nps' } }" />
+          <KpiCard label="Reclamos abiertos" icon="alert" :value="posventa.reclamos.abiertos"
+            :sub="posventa.reclamos.acciones_vencidas ? `${posventa.reclamos.acciones_vencidas} acción(es) vencida(s)` : 'Sin acciones vencidas'"
+            :tone="posventa.reclamos.acciones_vencidas ? 'danger' : posventa.reclamos.abiertos ? 'warn' : 'ok'" :to="{ path: '/posventa', query: { tab: 'reclamos' } }" />
+        </div>
+      </section>
+
       <!-- ═══ Qué hacer ═══ -->
       <div class="dos">
         <section class="card panel-lista">
@@ -123,6 +138,7 @@ const authStore = useAuthStore()
 const puede = (p) => (authStore.usuario?.permisos || []).includes(p)
 
 const panel = ref(null)
+const posventa = ref(null)
 const agenda = ref([])
 const cargando = ref(true)
 
@@ -167,6 +183,14 @@ const cargar = async () => {
   cargando.value = true
   try {
     panel.value = await fetchJSON('/analitica/panel')
+    posventa.value = null
+    if (puede('crm_ver') || puede('crm_gestionar')) {
+      // Es un complemento: si falla no se rompe el resto del inicio.
+      try {
+        const [llamadas, nps, reclamos] = await Promise.all([fetchJSON('/crm/resumen'), fetchJSON('/crm/nps'), fetchJSON('/crm/reclamos/resumen')])
+        posventa.value = { llamadas, nps, reclamos }
+      } catch (_) { posventa.value = null }
+    }
     if (puede('turno_ver') || puede('turno_gestionar')) {
       const f = (d) => `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`
       const hoy = new Date(); const manana = new Date(); manana.setDate(manana.getDate() + 1)

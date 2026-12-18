@@ -20,6 +20,7 @@
             <AppIcon :name="it.icon" />
             <span class="side__text">{{ it.texto }}</span>
             <span v-if="it.badge === 'repuestos' && conConfirmacion && repuestosPendientes && puede(['repuesto_confirmar'])" class="side__badge" :title="`${repuestosPendientes} pedido(s) de repuestos esperando entrega`">{{ repuestosPendientes }}</span>
+            <span v-if="it.badge === 'posventa' && posventaHoy" class="side__badge" :title="`${posventaHoy} llamada(s) de posventa para hoy o atrasadas`">{{ posventaHoy }}</span>
             <span v-if="it.badge === 'turnos' && confirmadosSinOt" class="side__badge" :title="`${confirmadosSinOt} turno(s) confirmado(s) esperando OT`">{{ confirmadosSinOt }}</span>
           </router-link>
         </template>
@@ -75,7 +76,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const { confirmadosSinOt, repuestosPendientes, refrescarResumen } = useResumen()
+const { confirmadosSinOt, repuestosPendientes, posventaHoy, refrescarResumen } = useResumen()
 const { repuestosActivo, conConfirmacion } = useModulos()
 
 // Cada ítem se muestra solo si el usuario tiene alguno de los permisos indicados (el servidor igual los valida).
@@ -92,14 +93,19 @@ const GRUPOS = [
   ] },
   { titulo: 'Agenda', items: [
     { to: '/turnos', icon: 'calendar', texto: 'Turnos', permisos: ['turno_ver', 'turno_gestionar'], badge: 'turnos' },
+    { to: '/posventa', icon: 'phone', texto: 'Posventa', permisos: ['crm_ver', 'crm_gestionar'], badge: 'posventa' },
     { to: '/clientes', icon: 'user', texto: 'Clientes y unidades', permisos: ['ot_ver_lista'] }
   ] },
   { titulo: 'Análisis', items: [
+    { to: '/tableros', icon: 'trend', texto: 'Tableros', permisos: ['informe_financiero', 'repuesto_ver', 'repuesto_gestionar'] },
     { to: '/informes', icon: 'bar-chart', texto: 'Informes', permisos: ['informe_financiero', 'informe_operativo', 'informe_taller'] },
     { to: '/rendimiento', icon: 'target', texto: 'Rendimiento', permisos: ['tarea_gestionar_todas'] }
   ] },
   { titulo: 'Equipo', items: [
     { to: '/equipo', icon: 'users', texto: 'Legajos', permisos: ['ot_ver_lista'] }
+  ] },
+  { titulo: 'Cumplimiento', items: [
+    { to: '/auditoria', icon: 'shield', texto: 'Auditoría', permisos: ['auditoria_ver', 'auditoria_verificar', 'os_sellar', 'os_habilitar_a', 'os_habilitar_b'] }
   ] },
   { titulo: 'Administración', items: [
     { to: '/admin/usuarios', icon: 'lock', texto: 'Usuarios y accesos', permisos: ['usuario_gestionar'] },

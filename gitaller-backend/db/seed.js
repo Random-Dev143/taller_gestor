@@ -82,6 +82,16 @@ async function inicializarRolesYPermisos() {
         { clave: 'repuesto_cargar', modulo: 'Repuestos', desc: 'Dar de alta una pieza en el catálogo desde el buscador cuando todavía no está (el catálogo se arma de a poco).' },
         { clave: 'repuesto_solicitar', modulo: 'Repuestos', desc: 'Pedir repuestos para una OT (asesor de servicio / jefe de taller). No descuenta stock hasta que repuestos confirma.' },
         { clave: 'repuesto_confirmar', modulo: 'Repuestos', desc: 'Entregar o rechazar los pedidos de repuestos de las OT (descuenta el stock) y anular entregas.' },
+        // CRM de posventa
+        { clave: 'crm_ver', modulo: 'CRM', desc: 'Ver el calendario de llamadas, el NPS, los reclamos y los retrabajos.' },
+        { clave: 'crm_gestionar', modulo: 'CRM', desc: 'Registrar llamadas, cargar encuestas, reclamos y completar los retrabajos.' },
+        { clave: 'crm_ver_todos', modulo: 'CRM', desc: 'Ver la producción de otros asesores (turnos, presupuestos, llamadas) y elegir de quién.' },
+        // Cumplimiento (Fase 1: identidad y auditoría)
+        { clave: 'auditoria_ver', modulo: 'Cumplimiento', desc: 'Ver la bitácora de cambios y el historial de cada orden de trabajo.' },
+        { clave: 'auditoria_verificar', modulo: 'Cumplimiento', desc: 'Verificar que la bitácora no fue alterada y descargar las anclas diarias.' },
+        { clave: 'os_sellar', modulo: 'Cumplimiento', desc: 'Sellar una orden de trabajo (jefe de taller): después de sellada solo se modifica con una habilitación.' },
+        { clave: 'os_habilitar_a', modulo: 'Cumplimiento', desc: 'Aprobar la habilitación de modificar una OT sellada, como jefe de taller (primera persona).' },
+        { clave: 'os_habilitar_b', modulo: 'Cumplimiento', desc: 'Aprobar la habilitación de modificar una OT sellada, como asesor de servicio o gerente (segunda persona).' },
         // SRT (tiempos de reparación)
         { clave: 'srt_ver', modulo: 'SRT', desc: 'Buscar operaciones SRT por código o palabra clave.' },
         { clave: 'srt_cargar', modulo: 'SRT', desc: 'Dar de alta una operación SRT desde el buscador cuando todavía no está en el catálogo.' },

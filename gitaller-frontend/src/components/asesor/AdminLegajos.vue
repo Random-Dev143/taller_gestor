@@ -2,6 +2,7 @@
   <div class="flat">
     <div class="header-row">
       <span class="toolbar-spacer"></span>
+      <BotonExportar titulo="Legajos" :columnas="colsExport" :filas="legajos" />
       <button class="btn btn-secondary btn-sm" @click="cargarLegajos"><AppIcon name="refresh" /> Actualizar</button>
     </div>
 
@@ -67,6 +68,7 @@
 
 <script setup>
 import { ref, onMounted } from 'vue'
+import BotonExportar from '../common/BotonExportar.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 
@@ -74,6 +76,7 @@ const { fetchJSON, API_BASE, getToken } = useApi()
 const toast = useToast()
 
 const legajos = ref([])
+const colsExport = [{ t: 'Legajo', v: 'legajo' }, { t: 'Nombre', v: 'nombre' }, { t: 'Rol', v: 'rol' }, { t: 'Firma cargada', v: (l) => (l.firma_path ? 'Sí' : 'No') }]
 const loading = ref(true)
 const enviando = ref(false)
 

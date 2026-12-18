@@ -2,6 +2,7 @@ const fs = require('fs');
 const path = require('path');
 const { all, get, run, recalcularTiempoEmpleado, sincronizarEstadoOT, sincronizarEstadoActividad, DB_PATH } = require('../config/database');
 const { decidirAccionCron } = require('./cronSchedule');
+const backupCifrado = require('./backup-cifrado');
 
 // [FIX] Antes esto era path.join(__dirname, '..', 'backups'). __dirname, cuando
 // el backend corre empaquetado como .exe con `pkg`, apunta adentro del
@@ -68,7 +69,7 @@ async function hacerBackupDB() {
         // Restos de un backup interrumpido (por ejemplo, la app se cerró a la mitad): se borran los
         // .tmp de más de 1 hora. Los más recientes se respetan: pueden ser de un backup en curso.
         for (const f of fs.readdirSync(BACKUPS_DIR)) {
-            if (!f.startsWith('taller_') || !f.endsWith('.db.tmp')) continue;
+            if (!f.startsWith('taller_') || !/\.db(\.enc)?\.tmp$/.test(f)) continue;
             const ruta = path.join(BACKUPS_DIR, f);
             try { if (Date.now() - fs.statSync(ruta).mtimeMs > 60 * 60 * 1000) fs.unlinkSync(ruta); } catch (_) { /* otro proceso lo borró */ }
         }
@@ -91,8 +92,24 @@ async function hacerBackupDB() {
         }
         console.log(`[SISTEMA] Backup creado: ${destino}`);
 
+        // Backup cifrado (opcional, Configuración → Seguridad): el .db común se reemplaza por su versión .db.enc.
+        const cfg = await get(`SELECT backup_cifrado FROM configuracion WHERE id = 1`).catch(() => null);
+        if (cfg && cfg.backup_cifrado) {
+            const cifrado = `${destino}.enc`;
+            try {
+                await backupCifrado.cifrarArchivo(destino, `${cifrado}.tmp`, backupCifrado.claveBackup(path.dirname(DB_PATH)));
+                fs.renameSync(`${cifrado}.tmp`, cifrado);
+                fs.unlinkSync(destino);
+                console.log(`[SISTEMA] Backup cifrado: ${cifrado}`);
+            } catch (e) {
+                // Si falla el cifrado se conserva el backup común: es mejor tener copia sin cifrar que no tener ninguna.
+                try { if (fs.existsSync(`${cifrado}.tmp`)) fs.unlinkSync(`${cifrado}.tmp`); } catch (_) { /* nada más que hacer */ }
+                console.error('[SISTEMA] No se pudo cifrar el backup (queda sin cifrar):', e.message);
+            }
+        }
+
         const archivos = fs.readdirSync(BACKUPS_DIR)
-            .filter(f => f.startsWith('taller_') && f.endsWith('.db'))
+            .filter(f => /^taller_.*\.db(\.enc)?$/.test(f))
             .map(f => ({ nombre: f, ruta: path.join(BACKUPS_DIR, f), mtime: fs.statSync(path.join(BACKUPS_DIR, f)).mtimeMs }))
             .sort((a, b) => b.mtime - a.mtime);
 
@@ -100,6 +117,7 @@ async function hacerBackupDB() {
             fs.unlinkSync(viejo.ruta);
             console.log(`[SISTEMA] Backup antiguo eliminado por rotación: ${viejo.nombre}`);
         }
+        await require('../services/seguridad.service').purgar().catch(() => {});
     } catch (error) {
         console.error('[SISTEMA] Error generando backup automático:', error.message);
     }

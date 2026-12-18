@@ -8,6 +8,10 @@
 
 const { run, all, get, cambiarEstado, recalcularTiempoEmpleado, withTransaction } = require('../../config/database');
 const esperasService = require('../../services/ot-esperas.service');
+const tiposServicio = require('../../services/tipos-servicio');
+const proximoServicio = require('../crm/proximo-servicio.service');
+const encuestasCrm = require('../crm/encuestas.service');
+const crmFechas = require('../crm/fechas');
 
 // Filtro de facturación: usa la misma expresión de montos que OTTable.vue
 // (tieneMontos) para que el criterio sea consistente entre lo que se ve
@@ -168,6 +172,8 @@ async function obtenerDetalle(ot) {
 
 async function crear(body) {
     const { ot, cliente, patente, unidad, kilometraje, asesor_legajo, fecha_apertura, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo, es_retrabajo, ot_retrabajo_origen } = body;
+    const tipoServicio = tiposServicio.validar(body.tipo_servicio);
+    const horasMotor = crmFechas.soloKm(body.horas_motor);
 
     const montoDescuentoSeguro = Number(monto_descuento) > 0 ? Number(monto_descuento) : 0;
     if (montoDescuentoSeguro > 0 && !(descuento_motivo && descuento_motivo.trim())) {
@@ -209,6 +215,8 @@ async function crear(body) {
             [ot, patente, kilometraje || '', asesor_legajo, fechaAperturaSegura, es_garantia ? 1 : 0, es_no_iveco ? 1 : 0, tiempo_asignado_horas || 0, tiempo_facturado_horas || 0, monto_repuestos || 0, monto_mano_obra || 0, monto_repuestos_garantia || 0, monto_mano_obra_garantia || 0, montoDescuentoSeguro, (descuento_motivo || '').trim(), descuentoEstado, es_retrabajo ? 1 : 0, origenRetrabajo]
         );
         await run(`INSERT INTO estados_historial (ot, estado, ts_desde) VALUES (?, 'En Espera', CURRENT_TIMESTAMP)`, [ot]);
+        if (tipoServicio || horasMotor) await run(`UPDATE ordenes SET tipo_servicio = ?, horas_motor = ? WHERE ot = ?`, [tipoServicio || null, horasMotor, ot]);
+        if (tiposServicio.esPreEntrega(tipoServicio)) await proximoServicio.registrarPreEntrega(patente, fechaAperturaSegura, tipoServicio);
     });
 
     return { status: 'OT creada', ot };
@@ -217,6 +225,7 @@ async function crear(body) {
 async function actualizar(ot, body) {
     const { cliente, patente, unidad, kilometraje, fecha_apertura, fecha_cierre, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo } = body;
 
+    const tipoServicio = body.tipo_servicio !== undefined ? tiposServicio.validar(body.tipo_servicio) : undefined;
     const seEnviaDescuento = monto_descuento !== undefined;
     const montoDescuentoSeguro = seEnviaDescuento ? (Number(monto_descuento) > 0 ? Number(monto_descuento) : 0) : null;
     if (seEnviaDescuento && montoDescuentoSeguro > 0 && !(descuento_motivo && descuento_motivo.trim())) {
@@ -257,6 +266,14 @@ async function actualizar(ot, body) {
             `UPDATE ordenes SET patente = COALESCE(?, patente), kilometraje = COALESCE(?, kilometraje), fecha_apertura = COALESCE(?, fecha_apertura), fecha_cierre = COALESCE(?, fecha_cierre), es_garantia = COALESCE(?, es_garantia), es_no_iveco = COALESCE(?, es_no_iveco), tiempo_asignado_horas = COALESCE(?, tiempo_asignado_horas), tiempo_facturado_horas = COALESCE(?, tiempo_facturado_horas), monto_repuestos = COALESCE(?, monto_repuestos), monto_mano_obra = COALESCE(?, monto_mano_obra), monto_repuestos_garantia = COALESCE(?, monto_repuestos_garantia), monto_mano_obra_garantia = COALESCE(?, monto_mano_obra_garantia), monto_descuento = COALESCE(?, monto_descuento), descuento_motivo = COALESCE(?, descuento_motivo), descuento_estado = COALESCE(?, descuento_estado), descuento_autorizado_por = CASE WHEN ? = 1 THEN NULL ELSE descuento_autorizado_por END, descuento_autorizado_en = CASE WHEN ? = 1 THEN NULL ELSE descuento_autorizado_en END WHERE ot = ?`,
             [patente, kilometraje, fecha_apertura, fecha_cierre, es_garantia !== undefined ? (es_garantia ? 1 : 0) : null, es_no_iveco !== undefined ? (es_no_iveco ? 1 : 0) : null, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, seEnviaDescuento ? montoDescuentoSeguro : null, seEnviaDescuento ? (descuento_motivo || '').trim() : null, descuentoEstadoNuevo, limpiarAutorizacion ? 1 : 0, limpiarAutorizacion ? 1 : 0, ot]
         );
+        if (tipoServicio !== undefined) {
+            await run(`UPDATE ordenes SET tipo_servicio = ? WHERE ot = ?`, [tipoServicio || null, ot]);
+            if (tiposServicio.esPreEntrega(tipoServicio)) {
+                const o = await get(`SELECT patente, fecha_apertura FROM ordenes WHERE ot = ?`, [ot]);
+                if (o) await proximoServicio.registrarPreEntrega(o.patente, o.fecha_apertura, tipoServicio);
+            }
+        }
+        if (body.horas_motor !== undefined) await run(`UPDATE ordenes SET horas_motor = ? WHERE ot = ?`, [crmFechas.soloKm(body.horas_motor), ot]);
         // Motivo de descarte manual para la planilla de NPS. Solo se admite "Otros"
         // (el resto de los motivos se calculan solos, ver services/nps-motivos.js).
         if (body.motivo_descarte_manual !== undefined) {
@@ -324,6 +341,8 @@ async function controlar(ot, jefe_legajo) {
         // Cerrar forzosamente actividades colgadas del mecánico
         await run(`UPDATE actividades SET estado = 'Cerrada por Jefe' WHERE ot = ? AND estado NOT IN ('Finalizada', 'Cerrada por Jefe')`, [ot]);
     });
+    // Encuesta de satisfacción para el día siguiente (si falla no debe impedir el control de la OT).
+    try { await encuestasCrm.crearParaOt(ot); } catch (e) { console.error('⚠️ No se pudo crear la encuesta de la OT', ot, e.message); }
     return { status: 'OT controlada y finalizada' };
 }
 

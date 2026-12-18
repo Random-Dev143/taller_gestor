@@ -1,6 +1,7 @@
 const express = require('express');
 const router = express.Router();
 const actividadesService = require('./actividades.service');
+const { exigirIdentidad } = require('../auditoria/identidad');
 
 function manejarError(error, res) {
     if (error.status) return res.status(error.status).json({ error: error.message });
@@ -19,7 +20,7 @@ router.put('/tiempos/:id', async (req, res) => {
 
 // POST /:id/estado — POR MECÁNICO: cada integrante del equipo tiene su propio
 // play/pausa/finalizar, totalmente independiente del resto.
-router.post('/:id/estado', async (req, res) => {
+router.post('/:id/estado', exigirIdentidad('legajo_mecanico'), async (req, res) => {
     try {
         res.json(await actividadesService.cambiarEstadoMiembro(req.params.id, req.body));
     } catch (error) { manejarError(error, res); }
@@ -29,7 +30,7 @@ router.post('/:id/cerrar-jefe', async (req, res) => {
     res.json(await actividadesService.cerrarPorJefe(req.params.id));
 });
 
-router.post('/:id/informe', async (req, res) => {
+router.post('/:id/informe', exigirIdentidad('legajo_mecanico'), async (req, res) => {
     try {
         res.json(await actividadesService.guardarInforme(req.params.id, req.body));
     } catch (error) { manejarError(error, res); }
@@ -41,15 +42,15 @@ router.delete('/:id', async (req, res) => {
 
 // Avisos de espera vencida para un mecánico (llegó el repuesto, volvió el trabajo de terceros...).
 // La fecha se conserva: el aviso sigue hasta que alguien acepta el cambio en la OT.
-router.get('/mecanico/:legajo/esperas', async (req, res) => {
+router.get('/mecanico/:legajo/esperas', exigirIdentidad('params.legajo'), async (req, res) => {
     res.json(await require('../../services/ot-esperas.service').listarVigentes({ soloVencidas: true, legajo: req.params.legajo }));
 });
 
-router.get('/mecanico/:legajo', async (req, res) => {
+router.get('/mecanico/:legajo', exigirIdentidad('params.legajo'), async (req, res) => {
     res.json(await actividadesService.listarPorMecanico(req.params.legajo));
 });
 
-router.post('/:id/tiempos', async (req, res) => {
+router.post('/:id/tiempos', exigirIdentidad('legajo_mecanico'), async (req, res) => {
     try {
         res.json(await actividadesService.agregarTiempo(req.params.id, req.body));
     } catch (error) { manejarError(error, res); }
