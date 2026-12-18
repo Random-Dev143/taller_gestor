@@ -14,23 +14,23 @@ export function useExportar() {
   const { descargarPDF } = usePdfOutput()
   const configStore = useConfigStore()
 
-  const exportarExcel = async ({ titulo, subtitulo, nombre, hojas }) => {
+  const exportarExcel = async ({ titulo, subtitulo, nombre, archivo, hojas }) => {
     const sinDatos = hojas.every(h => !h.filas.length)
     if (sinDatos) { toast.error('No hay filas para exportar.'); return false }
     const res = await fetch(`${API_BASE}/exportar/xlsx`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${getToken()}` },
-      body: JSON.stringify({ titulo, subtitulo, nombre: nombreArchivo(nombre || titulo), hojas: hojas.map(hojaAExcel) })
+      body: JSON.stringify({ titulo, subtitulo, nombre: archivo || nombreArchivo(nombre || titulo), hojas: hojas.map(hojaAExcel) })
     })
     if (!res.ok) {
       let msg = 'No se pudo armar la planilla.'
       try { msg = (await res.json()).error || msg } catch (_) { /* respuesta sin cuerpo */ }
       throw new Error(msg)
     }
-    return descargarXLSX(await res.blob(), `${nombreArchivo(nombre || titulo)}.xlsx`)
+    return descargarXLSX(await res.blob(), `${archivo || nombreArchivo(nombre || titulo)}.xlsx`)
   }
 
-  const exportarPdf = async ({ titulo, subtitulo, nombre, hojas }) => {
+  const exportarPdf = async ({ titulo, subtitulo, nombre, archivo, hojas }) => {
     if (hojas.every(h => !h.filas.length)) { toast.error('No hay filas para exportar.'); return false }
     const [{ default: jsPDF }, { default: autoTable }] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
     const doc = new jsPDF({ orientation: orientacionPara(hojas), unit: 'mm', format: 'a4' })
@@ -64,7 +64,7 @@ export function useExportar() {
         }
       })
     })
-    return descargarPDF(doc.output('blob'), `${nombreArchivo(nombre || titulo)}.pdf`)
+    return descargarPDF(doc.output('blob'), `${archivo || nombreArchivo(nombre || titulo)}.pdf`)
   }
 
   const exportar = async (formato, datos) => {

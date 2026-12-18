@@ -62,3 +62,10 @@ test('el resumen se vuelve una tabla Indicador / Valor', () => {
   const h = hojaDeResumen('Resumen', { total_facturado: 10, otra_cosa: null, anidado: { a: 1 } })
   assert.deepEqual(matriz(h.columnas, h.filas), [['Total facturado', 10], ['Otra cosa', null]])
 })
+
+test('el archivo de un turno se llama {nro}_{cliente}_{patente}, sin fecha y sin símbolos', async () => {
+  const { nombreArchivoTurno } = await import('../src/utils/exportar.js')
+  assert.equal(nombreArchivoTurno({ id: 123, cliente: 'CONGELADOS PUNTANOS', patente: 'MGC799' }), '123_CONGELADOS-PUNTANOS_MGC799')
+  assert.equal(nombreArchivoTurno({ id: 7, cliente: 'Peña & Hijos S.A.', patente: 'AB 123 CD' }), '7_Pena-Hijos-S-A_AB-123-CD')
+  assert.equal(nombreArchivoTurno({}), 'turno')
+})

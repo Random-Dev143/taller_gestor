@@ -52,6 +52,7 @@
             <span class="item__txt">
               <span class="item__l1">
                 <strong>{{ hora(t.fecha_hora) }}</strong>
+                <small class="item__nro" title="Número de turno">N.º {{ t.id }}</small>
                 <span class="patente patente--mini">{{ t.patente }}</span>
                 <span v-if="t.tipo !== 'normal'" class="prio" :class="`prio--${t.tipo}`">{{ t.tipo === 'garantia' ? 'Garantía' : 'Retrabajo' }}</span>
               </span>
@@ -75,6 +76,7 @@
         <template v-else>
           <header class="det-cab">
             <div class="det-cab__fila">
+              <strong class="det-cab__nro" title="Número de turno">Turno N.º {{ seleccionado.id }}</strong>
               <span class="det-cab__hora">{{ fechaLarga(seleccionado.fecha_hora) }}</span>
               <span class="patente">{{ seleccionado.patente }}</span>
               <span class="chip"><span class="dot" :class="`dot--${seleccionado.estado}`"></span>{{ ESTADOS[seleccionado.estado].texto }}</span>
@@ -82,6 +84,7 @@
             </div>
             <h3 class="det-cab__unidad" :title="$unidadCompleta(seleccionado.unidad)">{{ $modelo(seleccionado.unidad) }}</h3>
             <div class="sub">{{ seleccionado.cliente }}</div>
+            <BotonExportar class="det-cab__exp" :titulo="`Turno N.º ${seleccionado.id}`" :subtitulo="`${seleccionado.cliente} · ${seleccionado.patente}`" :archivo="nombreArchivoTurno(seleccionado)" :hojas="hojasTurno(seleccionado)" />
           </header>
 
           <div class="datos">
@@ -174,6 +177,7 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { parseUtc } from '../../utils/fechas'
 import ModalTurno from './ModalTurno.vue'
 import BotonExportar from '../common/BotonExportar.vue'
+import { nombreArchivoTurno } from '../../utils/exportar'
 import ModalGenerarOT from './ModalGenerarOT.vue'
 
 const props = defineProps({ turnoInicial: { type: Number, default: null } })
@@ -198,9 +202,20 @@ const hasta = computed(() => hastaDe(desde.value))
 
 const turnos = ref([])
 const colsExport = [
+  { t: 'N.º de turno', v: 'id', tipo: 'entero' },
   { t: 'Fecha y hora', v: (t) => { const d = parseUtc(t.fecha_hora); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' } },
   { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cliente', v: 'cliente' }, { t: 'Tipo', v: 'tipo' }, { t: 'Estado', v: 'estado' },
   { t: 'Motivo', v: 'motivo' }, { t: 'Horas estimadas', v: 'horas_estimadas', tipo: 'numero' }, { t: 'Mecánico', v: 'mecanico_nombre' }, { t: 'OT', v: 'ot' }
+]
+// Ficha de UN turno (PDF o Excel): datos y historial. El archivo se llama {nro_turno}_{cliente}_{patente}.
+const hojasTurno = (t) => [
+  { nombre: 'Turno', columnas: [{ t: 'Dato', v: 0 }, { t: 'Valor', v: 1 }], filas: [
+    ['N.º de turno', t.id], ['Fecha y hora', fechaCorta(t.fecha_hora)], ['Estado', ESTADOS[t.estado]?.texto || t.estado], ['Tipo', t.tipo],
+    ['Cliente', t.cliente], ['Patente', t.patente], ['Unidad', t.unidad], ['Chasis', t.chasis || ''],
+    ['Contacto', t.contacto_nombre || ''], ['Teléfono', t.telefono || ''], ['Correo', t.correo || ''],
+    ['Horas estimadas', t.horas_estimadas || 0], ['Mecánico previsto', t.mecanico_nombre || 'Sin asignar'], ['Km estimado', t.km_estimado ?? ''],
+    ['Motivo', t.motivo || ''], ['OT', t.ot || '']] },
+  { nombre: 'Historial', columnas: [{ t: 'Fecha', v: (e) => fechaCorta(e.ts) }, { t: 'Evento', v: (e) => nombreEvento(e.tipo) }, { t: 'Detalle', v: 'detalle' }, { t: 'Usuario', v: 'usuario' }], filas: t.eventos || [] }
 ]
 const capacidad = ref([])
 const cargando = ref(true)
@@ -410,4 +425,7 @@ h4 { margin: 14px 0 6px; }
 .linea-tiempo { list-style: none; margin: 0; padding: 0; border-left: 2px solid var(--border); }
 .linea-tiempo li { display: grid; grid-template-columns: 120px 1fr auto; gap: 8px; padding: 3px 0 3px 10px; font-size: 0.88rem; }
 .linea-tiempo .cuando, .linea-tiempo .quien { color: var(--text-soft); font-size: 0.8rem; }
+.item__nro { color: var(--text-soft); font-size: .72rem; }
+.det-cab__nro { font-size: .9rem; }
+.det-cab__exp { margin-top: 6px; }
 </style>

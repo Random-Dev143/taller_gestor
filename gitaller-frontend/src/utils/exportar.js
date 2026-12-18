@@ -59,6 +59,12 @@ export function nombreArchivo(base, hoy = new Date()) {
   return `${limpio}_${hoy.getFullYear()}-${p(hoy.getMonth() + 1)}-${p(hoy.getDate())}`
 }
 
+// Nombre del archivo de UN turno: {nro_turno}_{cliente}_{patente}, sin fecha. Conserva las mayúsculas; saca tildes y símbolos.
+export function nombreArchivoTurno(t) {
+  const lim = (x) => String(x == null ? '' : x).normalize('NFD').replace(/[\u0300-\u036f]/g, '').replace(/[^A-Za-z0-9]+/g, '-').replace(/^-+|-+$/g, '')
+  return [lim(t.id), lim(t.cliente).slice(0, 40), lim(t.patente)].filter(Boolean).join('_') || 'turno'
+}
+
 // Orientación del PDF: apaisado si la tabla es ancha.
 export const orientacionPara = (hojas) => (hojas.some(h => h.columnas.length > 6) ? 'landscape' : 'portrait')
 

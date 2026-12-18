@@ -22,6 +22,8 @@ const props = defineProps({
   titulo: { type: String, required: true },
   subtitulo: { type: String, default: '' },
   nombre: { type: String, default: '' },
+  // Nombre exacto del archivo (sin fecha ni cambios), p. ej. el de un turno: 123_CLIENTE_ABC123
+  archivo: { type: String, default: '' },
   columnas: { type: Array, default: () => [] },
   filas: { type: Array, default: () => [] },
   hojas: { type: Array, default: null },
@@ -36,7 +38,7 @@ const ir = async (formato) => {
   try {
     let hojas = props.hojas
     if (!hojas) hojas = [{ nombre: props.titulo, columnas: props.columnas, filas: props.obtener ? await props.obtener() : props.filas }]
-    await exportar(formato === 'pdf' ? 'pdf' : 'xlsx', { titulo: props.titulo, subtitulo: props.subtitulo, nombre: props.nombre || props.titulo, hojas })
+    await exportar(formato === 'pdf' ? 'pdf' : 'xlsx', { titulo: props.titulo, subtitulo: props.subtitulo, nombre: props.nombre || props.titulo, archivo: props.archivo, hojas })
   } finally { ocupado.value = false }
 }
 
