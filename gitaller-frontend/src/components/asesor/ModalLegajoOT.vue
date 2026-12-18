@@ -36,6 +36,53 @@
           </template>
         </section>
 
+        <!-- 2. Presupuestos y documentos (de la OT, o del turno si todavía no tiene OT) -->
+        <section class="bloque">
+          <h3>Presupuestos y documentos</h3>
+          <p v-if="docsVisibles.length === 0" class="vacio">Todavía no hay documentos cargados.</p>
+          <div v-for="d in docsVisibles" :key="d.id" class="doc" :class="{ 'doc--baja': d.borrado_en }">
+            <div class="doc__cab">
+              <strong>{{ d.tipo === 'presupuesto' ? 'Presupuesto' : 'Documento' }} v{{ d.version }}</strong>
+              <span v-if="d.es_revision" class="etiqueta">Ampliación / nueva versión</span>
+              <span class="sub">{{ d.nombre_original }} · {{ fechaHora(d.subido_en) }} · {{ d.subido_por }}</span>
+            </div>
+            <p v-if="d.revision_motivo" class="sub">Motivo: {{ d.revision_motivo }}</p>
+
+            <div v-if="d.borrado_en" class="sub">Dado de baja el {{ fechaHora(d.borrado_en) }} por {{ d.borrado_por }}: {{ d.borrado_motivo }}</div>
+            <div v-else class="doc__acciones">
+              <template v-if="d.tipo === 'presupuesto'">
+                <select v-model="d.estado_presupuesto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" title="Estado del presupuesto">
+                  <option value="pendiente">Pendiente de respuesta</option>
+                  <option value="aprobado">Aprobado</option>
+                  <option value="aprobado_parcial">Aprobado parcial</option>
+                  <option value="rechazado">Rechazado</option>
+                </select>
+                <input type="number" step="0.01" min="0" v-model.number="d.monto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" placeholder="Monto $" title="Monto del presupuesto" />
+              </template>
+              <button class="btn btn-secondary btn-sm" @click="verPdf(d)">Ver PDF</button>
+              <button v-if="puedeBorrar" class="btn btn-danger btn-sm" @click="bajaDe = d; bajaMotivo = ''">Dar de baja</button>
+            </div>
+          </div>
+
+          <form v-if="puedeSubir" class="subida" @submit.prevent="subir">
+            <strong>Subir PDF</strong>
+            <div class="subida__fila">
+              <select v-model="nuevo.tipo">
+                <option value="presupuesto">Presupuesto</option>
+                <option value="otro">Otro documento</option>
+              </select>
+              <input ref="inputArchivo" type="file" accept="application/pdf,.pdf" required />
+              <input v-if="nuevo.tipo === 'presupuesto'" type="number" step="0.01" min="0" v-model.number="nuevo.monto" placeholder="Monto $ (opcional)" />
+            </div>
+            <label v-if="nuevo.tipo === 'presupuesto'" class="check">
+              <input type="checkbox" v-model="nuevo.es_revision" /> Es una ampliación o nueva versión de un presupuesto anterior
+            </label>
+            <input v-if="nuevo.es_revision" type="text" v-model="nuevo.revision_motivo" placeholder="Motivo (ej: se agregó cambio de embrague)" />
+            <button type="submit" class="btn btn-success btn-sm" :disabled="subiendo">{{ subiendo ? 'Subiendo...' : 'Subir' }}</button>
+          </form>
+          <p v-else class="sub">No tenés permiso para subir documentos.</p>
+        </section>
+
         <!-- 3. OT, recepción y entrega -->
         <section v-if="legajo" class="bloque">
           <h3>OT, recepción y entrega</h3>

@@ -56,9 +56,10 @@ router.get('/clientes/buscar', async (req, res) => {
 // tener que tipear la patente de nuevo si ya la conocemos.
 router.get('/cliente/:clienteId', async (req, res) => {
     const unidades = await all(
-        `SELECT u.patente, u.unidad,
+        `SELECT u.patente, u.unidad, u.chasis, u.telefono, u.correo, u.contacto_nombre, u.contacto_apellido,
+                c.telefono AS cliente_telefono, c.correo AS cliente_correo,
                 (SELECT o.kilometraje FROM ordenes o WHERE o.patente = u.patente ORDER BY CAST(o.ot AS INTEGER) DESC LIMIT 1) AS ultimo_kilometraje
-         FROM unidades u WHERE u.cliente_id = ? ORDER BY u.id DESC`,
+         FROM unidades u JOIN clientes c ON c.id = u.cliente_id WHERE u.cliente_id = ? ORDER BY u.id DESC`,
         [req.params.clienteId]
     );
     res.json(unidades);
@@ -75,7 +76,7 @@ router.get('/:patente/legajo', async (req, res) => {
 });
 
 router.get('/:patente', async (req, res) => {
-    const unidad = await get(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.patente = ?`, [req.params.patente]);
+    const unidad = await get(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.telefono AS cliente_telefono, c.correo AS cliente_correo FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.patente = ?`, [req.params.patente]);
     if (!unidad) return res.status(404).json({ error: 'Unidad no encontrada' });
     res.json(unidad);
 });

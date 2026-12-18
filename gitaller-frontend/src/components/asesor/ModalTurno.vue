@@ -164,6 +164,17 @@ const sinConfirmacion = computed(() => {
   return Math.round((dia - hoy) / 86400000) <= 1
 })
 
+// Al elegir una unidad que ya existe se completa TODO lo que se sabe de ella: modelo, chasis y contacto
+// (el contacto de la unidad; si no tiene, el del cliente). Reemplaza lo de la unidad anterior, pero nunca pisa con vacío.
+const completarDesdeUnidad = (u) => {
+  const poner = (campo, valor) => { if (valor) form.value[campo] = valor }
+  poner('unidad', u.unidad)
+  form.value.chasis = u.chasis || ''
+  form.value.contacto_nombre = [u.contacto_nombre, u.contacto_apellido].filter(Boolean).join(' ')
+  form.value.telefono = u.telefono || u.cliente_telefono || ''
+  form.value.correo = u.correo || u.cliente_correo || ''
+}
+
 const buscarPatente = async () => {
   form.value.patente = normalizarPatente(form.value.patente)
   if (form.value.patente.length < 3) return
@@ -171,11 +182,7 @@ const buscarPatente = async () => {
     const u = await fetchJSON(`/unidades/${encodeURIComponent(form.value.patente)}`)
     if (u) {
       form.value.cliente = u.cliente || form.value.cliente
-      form.value.unidad = u.unidad || form.value.unidad
-      if (!form.value.telefono) form.value.telefono = u.telefono || ''
-      if (!form.value.correo) form.value.correo = u.correo || ''
-      if (!form.value.contacto_nombre) form.value.contacto_nombre = [u.contacto_nombre, u.contacto_apellido].filter(Boolean).join(' ')
-      if (!form.value.chasis) form.value.chasis = u.chasis || ''
+      completarDesdeUnidad(u)
       toast.info(`Datos autocompletados para ${form.value.patente}`, 2500)
     }
   } catch (err) { /* patente nueva: se completa a mano */ }
@@ -203,9 +210,8 @@ const onElegirUnidad = (patente) => {
   const u = unidadesCliente.value.find(x => x.patente === patente)
   if (!u) return
   form.value.patente = u.patente
-  form.value.unidad = u.unidad
+  completarDesdeUnidad(u)
   if (u.ultimo_kilometraje && !form.value.km_estimado) form.value.km_estimado = String(u.ultimo_kilometraje).replace(/[^\d]/g, '')
-  if (!form.value.chasis) form.value.chasis = u.chasis || ''
 }
 
 // ─── Disponibilidad del día ─────────────────────────────────────────
