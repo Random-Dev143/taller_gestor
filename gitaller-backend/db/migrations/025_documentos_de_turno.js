@@ -8,6 +8,8 @@ async function up({ run, all }) {
     if (cols.includes('turno_id')) return;
     await run('PRAGMA foreign_keys=OFF');
     try {
+        // Si una corrida anterior se cortó a mitad de camino quedó esta tabla temporal: se descarta y se rehace.
+        await run(`DROP TABLE IF EXISTS ot_documentos_nueva`);
         await run(`CREATE TABLE ot_documentos_nueva (
             id INTEGER PRIMARY KEY AUTOINCREMENT,
             ot TEXT REFERENCES ordenes(ot) ON UPDATE CASCADE ON DELETE CASCADE,

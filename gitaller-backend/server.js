@@ -111,8 +111,10 @@ const corsOptions = {
         }
     },
     credentials: true,
-    methods: ['GET', 'POST', 'PUT', 'DELETE', 'OPTIONS'],
-    allowedHeaders: ['Content-Type', 'Authorization']
+    methods: ['GET', 'POST', 'PUT', 'PATCH', 'DELETE', 'OPTIONS'],
+    // X-Causa: causa de la modificación de una OT controlada. X-Canal: origen del pedido (auditoría).
+    // Sin estar acá el navegador/Tauri bloquea el pedido en el preflight ("No se pudo conectar con el servidor").
+    allowedHeaders: ['Content-Type', 'Authorization', 'X-Causa', 'X-Canal']
 };
 app.use(cors(corsOptions));
 
