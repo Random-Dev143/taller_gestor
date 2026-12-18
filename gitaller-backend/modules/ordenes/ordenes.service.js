@@ -12,6 +12,7 @@ const tiposServicio = require('../../services/tipos-servicio');
 const proximoServicio = require('../crm/proximo-servicio.service');
 const encuestasCrm = require('../crm/encuestas.service');
 const crmFechas = require('../crm/fechas');
+const { tiemposMecanicos, conHorasReales } = require('./horas-aportes');
 
 // Filtro de facturación: usa la misma expresión de montos que OTTable.vue
 // (tieneMontos) para que el criterio sea consistente entre lo que se ve
@@ -115,6 +116,7 @@ async function anularOrden(ot, motivo, usuario) {
     if (!orden) throw Object.assign(new Error('OT no encontrada'), { status: 404 });
     if (ot === '0000') throw Object.assign(new Error('La OT interna 0000 no se puede anular.'), { status: 400 });
     if (orden.anulada) throw Object.assign(new Error('La OT ya está anulada.'), { status: 409 });
+    if (String(motivo || '').trim().length < 3) throw Object.assign(new Error('Para anular la OT hay que indicar la causa.'), { status: 400 });
     await run(`UPDATE ordenes SET anulada = 1, anulada_motivo = ?, anulada_por = ?, anulada_en = CURRENT_TIMESTAMP WHERE ot = ?`,
         [String(motivo || '').trim(), usuario || '', ot]);
     return { status: 'OT anulada', ot };
@@ -157,7 +159,8 @@ async function obtenerDetalle(ot) {
         WHERE a.ot = ?
     `, [ot]);
     const explicacion = await get(`SELECT * FROM explicaciones WHERE ot = ?`, [ot]);
-    const aportes = await all(`SELECT ap.*, l.nombre, l.firma_path FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ?`, [ot]);
+    const aportes = conHorasReales(await all(`SELECT ap.*, l.nombre, l.firma_path FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ?`, [ot]), await tiemposMecanicos(ot));
+    const turnoOrigen = await get(`SELECT id, codigo FROM turnos WHERE ot = ?`, [ot]);
     const historial = await all(`SELECT * FROM estados_historial WHERE ot = ? ORDER BY id`, [ot]);
     const espera = await esperasService.vigente(ot);
     // Se trae también el nombre del mecánico (l.nombre) junto a cada
@@ -167,7 +170,7 @@ async function obtenerDetalle(ot) {
     // una sola lista, sin forma de saber a quién correspondía cada fila.
     const tiempos_actividad = await all(`SELECT ta.*, l.nombre AS nombre_mecanico FROM tiempos_actividad ta JOIN actividades a ON ta.actividad_id = a.id LEFT JOIN legajos l ON ta.legajo_mecanico = l.legajo WHERE a.ot = ?`, [ot]);
 
-    return { ...orden, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad, espera };
+    return { ...orden, turno_id: turnoOrigen ? turnoOrigen.id : null, turno_codigo: turnoOrigen ? turnoOrigen.codigo : null, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad, espera };
 }
 
 async function crear(body) {
@@ -360,28 +363,8 @@ async function obtenerExplicacionCompleta(ot) {
     const aportes = await all(`SELECT ap.*, l.nombre, l.firma_path FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ? ORDER BY ap.fecha_aporte ASC`, [ot]);
     let jefe = orden.jefe_legajo ? await get(`SELECT legajo, nombre, firma_path FROM legajos WHERE legajo = ?`, [orden.jefe_legajo]) : null;
 
-    // Horas reales trabajadas por cada mecánico en esta OT (suma de todas sus
-    // actividades). aportes.horas NO sirve para esto: el aporte se guarda con
-    // horas = 0 al finalizar la tarea; el tiempo real vive en
-    // actividad_mecanicos.tiempo_real. El segundo SELECT cubre actividades
-    // viejas que no tienen filas en actividad_mecanicos.
-    const tiempos_mecanicos = await all(`
-        SELECT t.legajo, l.nombre, ROUND(SUM(t.horas), 4) AS horas,
-               MIN(t.aux) AS es_auxiliar  -- 1 solo si fue auxiliar en TODAS sus actividades de la OT
-        FROM (
-            SELECT am.legajo_mecanico AS legajo, am.tiempo_real AS horas, am.es_auxiliar AS aux
-            FROM actividad_mecanicos am JOIN actividades a ON a.id = am.actividad_id
-            WHERE a.ot = ?
-            UNION ALL
-            SELECT a.legajo_mecanico AS legajo, a.tiempo_real AS horas, 0 AS aux
-            FROM actividades a
-            WHERE a.ot = ? AND a.legajo_mecanico IS NOT NULL
-              AND NOT EXISTS (SELECT 1 FROM actividad_mecanicos am WHERE am.actividad_id = a.id)
-        ) t
-        LEFT JOIN legajos l ON l.legajo = t.legajo
-        GROUP BY t.legajo, l.nombre
-        ORDER BY l.nombre
-    `, [ot, ot]);
+    // Horas reales trabajadas por cada mecánico en esta OT (ver horas-aportes.js: aportes.horas no sirve, se guarda en 0).
+    const tiempos_mecanicos = await tiemposMecanicos(ot);
 
     return { orden, explicacion, aportes, jefe, controlada: !!orden.controlada, tiempos_mecanicos };
 }

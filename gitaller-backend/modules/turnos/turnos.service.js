@@ -9,6 +9,7 @@ const { run, all, get } = require('../../config/database');
 const ordenesService = require('../ordenes/ordenes.service');
 const actividadesService = require('../actividades/actividades.service');
 const capacidadService = require('./capacidad.service');
+const { tiemposMecanicos, conHorasReales } = require('../ordenes/horas-aportes');
 
 const TIPOS = ['normal', 'garantia', 'retrabajo'];
 const ESTADOS_MANUALES = ['sin_confirmar', 'confirmado', 'reprogramar', 'cancelado', 'no_asistio'];
@@ -134,11 +135,15 @@ async function crear(body, usuario) {
     const asesor = txt(body.asesor_legajo) || (usuario && usuario.legajo) || null;
     await asegurarClienteYUnidad(d);
 
+    // Código del turno: T-{año}-{número correlativo del año}. El año es el de hoy en Argentina.
+    const anio = new Date(Date.now() - 3 * 3600 * 1000).getUTCFullYear();
+    const numero = ((await get(`SELECT COALESCE(MAX(numero), 0) AS n FROM turnos WHERE anio = ?`, [anio])).n) + 1;
+    const codigo = `T-${anio}-${String(numero).padStart(4, '0')}`;
     const r = await run(
-        `INSERT INTO turnos (fecha_hora, tipo, estado, cliente, patente, unidad, chasis, contacto_nombre, telefono, correo,
+        `INSERT INTO turnos (anio, numero, codigo, fecha_hora, tipo, estado, cliente, patente, unidad, chasis, contacto_nombre, telefono, correo,
                              motivo, horas_estimadas, km_estimado, asesor_legajo, confirmado_via, confirmado_en, creado_por, mecanico_legajo)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?, ?)`,
-        [d.fecha_hora, d.tipo, nace_confirmado ? 'confirmado' : 'sin_confirmar', d.cliente, d.patente, d.unidad, d.chasis,
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?, ?)`,
+        [anio, numero, codigo, d.fecha_hora, d.tipo, nace_confirmado ? 'confirmado' : 'sin_confirmar', d.cliente, d.patente, d.unidad, d.chasis,
          d.contacto_nombre, d.telefono, d.correo, d.motivo, d.horas_estimadas, d.km_estimado, asesor,
          nace_confirmado ? 'otorgado_con_antelacion' : null, nombreUsuario(usuario), d.mecanico_legajo]
     );
@@ -343,8 +348,10 @@ async function legajo(ot) {
     const eventos = turno ? await all(`SELECT * FROM turno_eventos WHERE turno_id = ? ORDER BY ts, id`, [turno.id]) : [];
     const documentos = await all(`SELECT * FROM ot_documentos WHERE ot = ? ORDER BY subido_en, id`, [ot]);
     const explicacion = await get(`SELECT causa FROM explicaciones WHERE ot = ?`, [ot]);
-    const aportes = await all(
-        `SELECT ap.actividades, ap.horas, ap.fecha_aporte, l.nombre FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ? ORDER BY ap.fecha_aporte`, [ot]);
+    const aportesCrudos = await all(
+        `SELECT ap.actividades, ap.horas, ap.fecha_aporte, ap.legajo, l.nombre FROM aportes ap JOIN legajos l ON ap.legajo = l.legajo WHERE ap.ot = ? ORDER BY ap.fecha_aporte`, [ot]);
+    // Las horas del aporte salen del tiempo real que el mecánico trabajó en la OT (el aporte se guarda con 0 h).
+    const aportes = conHorasReales(aportesCrudos, await tiemposMecanicos(ot));
 
     return { orden, turno, eventos, documentos, explicacion: explicacion ? explicacion.causa : '', aportes };
 }

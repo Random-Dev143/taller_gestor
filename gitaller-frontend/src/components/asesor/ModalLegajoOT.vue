@@ -23,7 +23,7 @@
           <p v-if="!legajo.turno" class="vacio">Esta OT no se originó en un turno (ingreso por mostrador).</p>
           <template v-else>
             <p>
-              Turno del <strong>{{ fechaHora(legajo.turno.fecha_hora) }}</strong> · {{ tipoTurno(legajo.turno.tipo) }}
+              Turno <strong>{{ legajo.turno.codigo || `N.º ${legajo.turno.id}` }}</strong> del <strong>{{ fechaHora(legajo.turno.fecha_hora) }}</strong> · {{ tipoTurno(legajo.turno.tipo) }}
               <span v-if="legajo.turno.motivo"> · {{ legajo.turno.motivo }}</span>
             </p>
             <ul class="linea-tiempo">
@@ -88,6 +88,7 @@
           <h3>OT, recepción y entrega</h3>
           <div class="datos">
             <div><small>OT</small><strong>{{ legajo.orden.ot }}</strong></div>
+            <div v-if="legajo.turno"><small>Turno</small><strong>{{ legajo.turno.codigo || `N.º ${legajo.turno.id}` }}</strong></div>
             <div><small>Recepción de la unidad</small><strong>{{ fechaHora(legajo.orden.fecha_apertura) }}</strong></div>
             <div><small>Kilometraje</small><strong>{{ legajo.orden.kilometraje || '—' }}</strong></div>
             <div><small>Entrega (cierre de la OT)</small><strong>{{ legajo.orden.fecha_cierre ? fechaHora(legajo.orden.fecha_cierre) : 'Todavía en taller' }}</strong></div>
@@ -101,7 +102,7 @@
           <p v-if="!legajo.explicacion && legajo.aportes.length === 0" class="vacio">Los mecánicos todavía no cargaron la explicación de los trabajos.</p>
           <p v-if="legajo.explicacion" class="texto">{{ legajo.explicacion }}</p>
           <div v-for="(a, i) in legajo.aportes" :key="i" class="aporte">
-            <div class="sub"><strong>{{ a.nombre }}</strong> · {{ a.horas }} h · {{ fechaHora(a.fecha_aporte) }}</div>
+            <div class="sub"><strong>{{ a.nombre }}</strong><template v-if="a.horas > 0"> · {{ horasTxt(a.horas) }}</template> · {{ fechaHora(a.fecha_aporte) }}</div>
             <p class="texto">{{ a.actividades }}</p>
           </div>
         </section>
@@ -158,6 +159,7 @@ const fechaHora = (v) => {
   const d = parseUtc(v)
   return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
+const horasTxt = (h) => `${String(Math.round(h * 100) / 100).replace('.', ',')} h`
 const tipoTurno = (t) => ({ normal: 'normal', garantia: 'garantía', retrabajo: 'retrabajo' }[t] || t)
 const nombreEvento = (t) => ({
   creado: 'Turno programado', editado: 'Turno modificado', reprogramado: 'Turno reprogramado', llamado: 'Llamado al cliente',

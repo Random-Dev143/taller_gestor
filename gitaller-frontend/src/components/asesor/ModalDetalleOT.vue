@@ -8,6 +8,7 @@
         <div class="header-section">
           <h2>{{ data.ot === '0000' ? 'Gestión de Rutinas y Tareas Internas' : `OT ${data.ot}` }}</h2>
           <span v-if="data.ot !== '0000'" class="badge">{{ data.estado_actual }}</span>
+          <span v-if="data.turno_codigo" class="badge" title="Turno del que salió esta OT">Turno {{ data.turno_codigo }}</span>
           <router-link v-if="data.ot !== '0000'" v-can="'auditoria_ver'" class="btn btn-secondary btn-sm" :to="{ path: '/auditoria', query: { ot: data.ot } }">Historial de cambios</router-link>
         </div>
         
@@ -167,7 +168,7 @@
           <ul class="aportes-list">
            <li v-for="ap in data.aportes" :key="ap.id">
                 <strong>{{ ap.nombre || ap.legajo }}</strong> ({{ formatearFechaAporte(ap.fecha_aporte) }})<br/>
-                <span style="white-space: pre-wrap;">{{ ap.actividades }}</span> <em>(Horas: {{ ap.horas }})</em>
+                <span style="white-space: pre-wrap;">{{ ap.actividades }}</span> <em v-if="ap.horas > 0">(Horas: {{ Math.round(ap.horas * 100) / 100 }})</em>
                 <div v-if="ap.correccion_habilitada" class="aporte-estado aporte-estado--pendiente"><AppIcon name="edit" /> Corrección habilitada: esperando que {{ ap.nombre || ap.legajo }} la haga</div>
                 <div v-else-if="ap.corregido_en" class="aporte-estado aporte-estado--ok" :title="'Texto original: ' + (ap.texto_original || '')"><AppIcon name="check" /> Corregido el {{ formatearFechaAporte(ap.corregido_en) }}</div>
                 <button v-if="esJefe" v-can="'tarea_gestionar_todas'" class="btn btn-outline btn-sm mt-5" @click="toggleCorreccionAporte(ap)">

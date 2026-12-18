@@ -86,8 +86,8 @@
         <button v-if="can('ot_ver_detalle')" role="menuitem" @click="accion('export-pdf', menu.ot)"><AppIcon name="file" /> Descargar PDF</button>
         <template v-if="can('ot_anular')">
           <hr />
-          <button v-if="!menu.ot.anulada" role="menuitem" class="danger" @click="cerrarMenu(); pedirAnulacion(menu.ot)"><AppIcon name="x" /> Anular OT</button>
-          <button v-else role="menuitem" @click="cerrarMenu(); reactivar(menu.ot)"><AppIcon name="refresh" /> Reactivar OT</button>
+          <button v-if="!menu.ot.anulada" role="menuitem" class="danger" @click="accionMenu(pedirAnulacion)"><AppIcon name="x" /> Anular OT</button>
+          <button v-else role="menuitem" @click="accionMenu(reactivar)"><AppIcon name="refresh" /> Reactivar OT</button>
         </template>
       </div>
     </Teleport>
@@ -97,11 +97,11 @@
         <h3>Anular OT {{ anulando.ot }}</h3>
         <p class="text-muted">La OT queda marcada en rojo y figura como "Anulada" en la planilla de NPS. Se puede reactivar después.</p>
         <div class="form-group">
-          <label>Motivo (opcional)</label>
-          <textarea v-model="motivoAnulacion" class="form-control" rows="3" maxlength="200"></textarea>
+          <label>Causa de la anulación (obligatoria)</label>
+          <textarea v-model="motivoAnulacion" class="form-control" rows="3" maxlength="200" placeholder="Por qué se anula la OT" autofocus></textarea>
         </div>
         <div style="display: flex; gap: 10px; margin-top: 16px;">
-          <button class="btn btn-danger" :disabled="procesando" @click="confirmarAnulacion">{{ procesando ? 'Anulando...' : 'Anular OT' }}</button>
+          <button class="btn btn-danger" :disabled="procesando || motivoAnulacion.trim().length < 3" @click="confirmarAnulacion">{{ procesando ? 'Anulando...' : 'Anular OT' }}</button>
           <button class="btn btn-secondary" @click="anulando = null">Cancelar</button>
         </div>
       </div>
@@ -138,9 +138,10 @@ const procesando = ref(false)
 
 const pedirAnulacion = (ot) => { anulando.value = ot; motivoAnulacion.value = '' }
 const confirmarAnulacion = async () => {
+  if (motivoAnulacion.value.trim().length < 3) { toast.error('Indicá la causa de la anulación.'); return }
   procesando.value = true
   try {
-    await fetchJSON(`/ordenes/${anulando.value.ot}/anular`, { method: 'POST', body: JSON.stringify({ motivo: motivoAnulacion.value }) })
+    await fetchJSON(`/ordenes/${anulando.value.ot}/anular`, { method: 'POST', body: JSON.stringify({ motivo: motivoAnulacion.value.trim() }) })
     toast.success(`OT ${anulando.value.ot} anulada`)
     anulando.value = null
     emit('refrescar')
@@ -235,6 +236,8 @@ const abrirMenu = (ot, ev) => {
   menu.value = { ot, top: r.bottom + 4, right: Math.max(8, window.innerWidth - r.right) }
 }
 const cerrarMenu = () => { menu.value = null }
+// Cierra el menú y ejecuta la acción con la OT (hay que guardarla antes: cerrarMenu() deja menu en null).
+const accionMenu = (fn) => { const ot = menu.value && menu.value.ot; cerrarMenu(); if (ot) fn(ot) }
 const accion = (evento, ot) => { cerrarMenu(); emit(evento, ot.ot) }
 const onTecla = (e) => { if (e.key === 'Escape') cerrarMenu() }
 onMounted(() => {

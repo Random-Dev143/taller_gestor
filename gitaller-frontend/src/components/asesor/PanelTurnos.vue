@@ -52,7 +52,7 @@
             <span class="item__txt">
               <span class="item__l1">
                 <strong>{{ hora(t.fecha_hora) }}</strong>
-                <small class="item__nro" title="Número de turno">N.º {{ t.id }}</small>
+                <small class="item__nro" title="Número de turno">{{ t.codigo || `N.º ${t.id}` }}</small>
                 <span class="patente patente--mini">{{ t.patente }}</span>
                 <span v-if="t.tipo !== 'normal'" class="prio" :class="`prio--${t.tipo}`">{{ t.tipo === 'garantia' ? 'Garantía' : 'Retrabajo' }}</span>
               </span>
@@ -76,7 +76,7 @@
         <template v-else>
           <header class="det-cab">
             <div class="det-cab__fila">
-              <strong class="det-cab__nro" title="Número de turno">Turno N.º {{ seleccionado.id }}</strong>
+              <strong class="det-cab__nro" title="Número de turno">Turno {{ seleccionado.codigo || `N.º ${seleccionado.id}` }}</strong>
               <span class="det-cab__hora">{{ fechaLarga(seleccionado.fecha_hora) }}</span>
               <span class="patente">{{ seleccionado.patente }}</span>
               <span class="chip"><span class="dot" :class="`dot--${seleccionado.estado}`"></span>{{ ESTADOS[seleccionado.estado].texto }}</span>
@@ -84,7 +84,7 @@
             </div>
             <h3 class="det-cab__unidad" :title="$unidadCompleta(seleccionado.unidad)">{{ $modelo(seleccionado.unidad) }}</h3>
             <div class="sub">{{ seleccionado.cliente }}</div>
-            <BotonExportar class="det-cab__exp" :titulo="`Turno N.º ${seleccionado.id}`" :subtitulo="`${seleccionado.cliente} · ${seleccionado.patente}`" :archivo="nombreArchivoTurno(seleccionado)" :hojas="hojasTurno(seleccionado)" />
+            <BotonExportar class="det-cab__exp" :titulo="`Turno ${seleccionado.codigo || seleccionado.id}`" :subtitulo="`${seleccionado.cliente} · ${seleccionado.patente}`" :archivo="nombreArchivoTurno(seleccionado)" :hojas="hojasTurno(seleccionado)" />
           </header>
 
           <div class="datos">
@@ -202,7 +202,7 @@ const hasta = computed(() => hastaDe(desde.value))
 
 const turnos = ref([])
 const colsExport = [
-  { t: 'N.º de turno', v: 'id', tipo: 'entero' },
+  { t: 'Turno', v: (t) => t.codigo || t.id },
   { t: 'Fecha y hora', v: (t) => { const d = parseUtc(t.fecha_hora); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' } },
   { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cliente', v: 'cliente' }, { t: 'Tipo', v: 'tipo' }, { t: 'Estado', v: 'estado' },
   { t: 'Motivo', v: 'motivo' }, { t: 'Horas estimadas', v: 'horas_estimadas', tipo: 'numero' }, { t: 'Mecánico', v: 'mecanico_nombre' }, { t: 'OT', v: 'ot' }
@@ -210,7 +210,7 @@ const colsExport = [
 // Ficha de UN turno (PDF o Excel): datos y historial. El archivo se llama {nro_turno}_{cliente}_{patente}.
 const hojasTurno = (t) => [
   { nombre: 'Turno', columnas: [{ t: 'Dato', v: 0 }, { t: 'Valor', v: 1 }], filas: [
-    ['N.º de turno', t.id], ['Fecha y hora', fechaCorta(t.fecha_hora)], ['Estado', ESTADOS[t.estado]?.texto || t.estado], ['Tipo', t.tipo],
+    ['Turno', t.codigo || t.id], ['Fecha y hora', fechaCorta(t.fecha_hora)], ['Estado', ESTADOS[t.estado]?.texto || t.estado], ['Tipo', t.tipo],
     ['Cliente', t.cliente], ['Patente', t.patente], ['Unidad', t.unidad], ['Chasis', t.chasis || ''],
     ['Contacto', t.contacto_nombre || ''], ['Teléfono', t.telefono || ''], ['Correo', t.correo || ''],
     ['Horas estimadas', t.horas_estimadas || 0], ['Mecánico previsto', t.mecanico_nombre || 'Sin asignar'], ['Km estimado', t.km_estimado ?? ''],
