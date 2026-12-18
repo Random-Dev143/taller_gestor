@@ -2,10 +2,14 @@
   <div class="panel-turnos">
     <div class="cabecera">
       <div class="rango" style="margin-right: auto;">
-        <button class="btn btn-secondary btn-sm" @click="moverSemana(-7)" title="Semana anterior" aria-label="Semana anterior"><AppIcon name="chevron-left" /></button>
+        <button class="btn btn-secondary btn-sm" @click="mover(-1)" :title="modo === 'mes' ? 'Mes anterior' : 'Semana anterior'" :aria-label="modo === 'mes' ? 'Mes anterior' : 'Semana anterior'"><AppIcon name="chevron-left" /></button>
         <button class="btn btn-secondary btn-sm" @click="irAHoy">Hoy</button>
-        <button class="btn btn-secondary btn-sm" @click="moverSemana(7)" title="Semana siguiente" aria-label="Semana siguiente"><AppIcon name="chevron-right" /></button>
+        <button class="btn btn-secondary btn-sm" @click="mover(1)" :title="modo === 'mes' ? 'Mes siguiente' : 'Semana siguiente'" :aria-label="modo === 'mes' ? 'Mes siguiente' : 'Semana siguiente'"><AppIcon name="chevron-right" /></button>
         <span class="rango__texto">{{ textoRango }}</span>
+        <span class="modo" role="group" aria-label="Rango a mostrar">
+          <button type="button" class="btn btn-sm" :class="modo === 'semana' ? '' : 'btn-secondary'" :aria-pressed="modo === 'semana'" @click="cambiarModo('semana')">Semana</button>
+          <button type="button" class="btn btn-sm" :class="modo === 'mes' ? '' : 'btn-secondary'" :aria-pressed="modo === 'mes'" @click="cambiarModo('mes')">Mes completo</button>
+        </span>
       </div>
       <BotonExportar titulo="Turnos" :subtitulo="textoRango" :columnas="colsExport" :filas="turnos" />
       <button class="btn btn-secondary btn-sm" @click="cargar" :disabled="cargando"><AppIcon name="refresh" /> Actualizar</button>
@@ -197,7 +201,13 @@ const ESTADOS = {
 const pad = (n) => String(n).padStart(2, '0')
 const iso = (d) => `${d.getFullYear()}-${pad(d.getMonth() + 1)}-${pad(d.getDate())}`
 const desde = ref(iso(new Date()))
-const hastaDe = (d) => { const f = new Date(`${d}T12:00:00`); f.setDate(f.getDate() + 6); return iso(f) }
+// Vista: 7 días desde `desde`, o el mes calendario completo que contiene a `desde`.
+const modo = ref('semana')
+const hastaDe = (d) => {
+  const f = new Date(`${d}T12:00:00`)
+  if (modo.value === 'mes') return iso(new Date(f.getFullYear(), f.getMonth() + 1, 0, 12))
+  f.setDate(f.getDate() + 6); return iso(f)
+}
 const hasta = computed(() => hastaDe(desde.value))
 
 const turnos = ref([])
@@ -231,6 +241,7 @@ const cancelando = ref(null)
 const motivoCancelacion = ref('')
 
 const textoRango = computed(() => {
+  if (modo.value === 'mes') { const m = new Date(`${desde.value}T12:00:00`).toLocaleDateString('es-AR', { month: 'long' }); return `${m.charAt(0).toUpperCase()}${m.slice(1)} ${desde.value.slice(0, 4)}` }
   const f = (d) => new Date(`${d}T12:00:00`).toLocaleDateString('es-AR', { day: 'numeric', month: 'short' })
   return `${f(desde.value)} – ${f(hasta.value)}`
 })
@@ -238,7 +249,8 @@ const textoRango = computed(() => {
 const diasConTurnos = computed(() => {
   const dias = []
   const cursor = new Date(`${desde.value}T12:00:00`)
-  for (let i = 0; i < 7; i++) {
+  const cant = Math.round((new Date(`${hasta.value}T12:00:00`) - cursor) / 86400000) + 1
+  for (let i = 0; i < cant; i++) {
     const fecha = iso(cursor)
     dias.push({ fecha, cap: capacidad.value.find(c => c.fecha === fecha), items: turnos.value.filter(t => t.dia === fecha) })
     cursor.setDate(cursor.getDate() + 1)
@@ -288,7 +300,19 @@ const seleccionar = async (t) => {
 }
 
 const moverSemana = (dias) => { const f = new Date(`${desde.value}T12:00:00`); f.setDate(f.getDate() + dias); desde.value = iso(f); seleccionado.value = null; cargar() }
-const irAHoy = () => { desde.value = iso(new Date()); seleccionado.value = null; cargar() }
+const primeroDelMes = (d) => { const f = new Date(`${d}T12:00:00`); return iso(new Date(f.getFullYear(), f.getMonth(), 1, 12)) }
+const mover = (sentido) => {
+  if (modo.value === 'semana') return moverSemana(7 * sentido)
+  const f = new Date(`${desde.value}T12:00:00`)
+  desde.value = iso(new Date(f.getFullYear(), f.getMonth() + sentido, 1, 12)); seleccionado.value = null; cargar()
+}
+const cambiarModo = (m) => {
+  if (modo.value === m) return
+  modo.value = m
+  desde.value = m === 'mes' ? primeroDelMes(desde.value) : iso(new Date())
+  seleccionado.value = null; cargar()
+}
+const irAHoy = () => { desde.value = modo.value === 'mes' ? primeroDelMes(iso(new Date())) : iso(new Date()); seleccionado.value = null; cargar() }
 
 const abrirNuevo = () => { editando.value = null; mostrarModalTurno.value = true }
 const turnoGuardado = () => { mostrarModalTurno.value = false; cargar() }
@@ -337,8 +361,9 @@ defineExpose({ cargar, abrirNuevo })
 
 <style scoped>
 .cabecera { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
-.rango { display: flex; align-items: center; gap: 6px; }
-.rango__texto { font-weight: 600; margin-left: 6px; text-transform: capitalize; }
+.rango { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
+.modo { display: inline-flex; gap: 4px; margin-left: 8px; }
+.rango__texto { font-weight: 600; margin-left: 6px; }
 .sub { font-size: 0.82rem; color: var(--text-soft); }
 
 .panel { display: grid; grid-template-columns: minmax(280px, 360px) 1fr; gap: 16px; align-items: start; }
@@ -350,7 +375,7 @@ defineExpose({ cargar, abrirNuevo })
 .dia__cab { display: flex; justify-content: space-between; align-items: baseline; gap: 8px; width: 100%; padding: 2px 0; border: none; background: transparent; font: inherit; color: inherit; cursor: pointer; text-align: left; }
 .dia__cab:disabled { cursor: default; }
 .dia__chev { color: var(--muted); align-self: center; }
-.dia__nombre { font-weight: 700; text-transform: capitalize; }
+.dia__nombre { font-weight: 700; }
 
 .dia__cap { margin-left: auto; font-size: 0.8rem; font-weight: 650; color: var(--status-progress-text); }
 .dia__cap small { font-weight: 500; color: var(--muted); }
@@ -406,7 +431,7 @@ defineExpose({ cargar, abrirNuevo })
 
 .detalle { border: 1px solid var(--border); border-radius: 10px; background: var(--surface); padding: 16px; min-height: 260px; }
 .det-cab__fila { display: flex; align-items: center; flex-wrap: wrap; gap: 10px; }
-.det-cab__hora { font-size: 1.1rem; font-weight: 700; text-transform: capitalize; }
+.det-cab__hora { font-size: 1.1rem; font-weight: 700; }
 .det-cab__unidad { margin: 8px 0 0; }
 .datos { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; margin: 14px 0 8px; }
 .datos div { display: grid; }

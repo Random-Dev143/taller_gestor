@@ -79,6 +79,7 @@ function leerDatos(body, parcial = false) {
     set('telefono', txt(body.telefono));
     set('correo', txt(body.correo));
     set('motivo', txt(body.motivo));
+    if (!parcial || body.requiere_diagnostico !== undefined) d.requiere_diagnostico = body.requiere_diagnostico === true || body.requiere_diagnostico === 1 || body.requiere_diagnostico === '1' ? 1 : 0;
     if (!parcial || body.mecanico_legajo !== undefined) d.mecanico_legajo = txt(body.mecanico_legajo) || null;
     if (!parcial || body.horas_estimadas !== undefined) {
         const h = Number(body.horas_estimadas);
@@ -141,11 +142,11 @@ async function crear(body, usuario) {
     const codigo = `T-${anio}-${String(numero).padStart(4, '0')}`;
     const r = await run(
         `INSERT INTO turnos (anio, numero, codigo, fecha_hora, tipo, estado, cliente, patente, unidad, chasis, contacto_nombre, telefono, correo,
-                             motivo, horas_estimadas, km_estimado, asesor_legajo, confirmado_via, confirmado_en, creado_por, mecanico_legajo)
-         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?, ?)`,
+                             motivo, horas_estimadas, km_estimado, asesor_legajo, confirmado_via, confirmado_en, creado_por, mecanico_legajo, requiere_diagnostico)
+         VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ${nace_confirmado ? 'CURRENT_TIMESTAMP' : 'NULL'}, ?, ?, ?)`,
         [anio, numero, codigo, d.fecha_hora, d.tipo, nace_confirmado ? 'confirmado' : 'sin_confirmar', d.cliente, d.patente, d.unidad, d.chasis,
          d.contacto_nombre, d.telefono, d.correo, d.motivo, d.horas_estimadas, d.km_estimado, asesor,
-         nace_confirmado ? 'otorgado_con_antelacion' : null, nombreUsuario(usuario), d.mecanico_legajo]
+         nace_confirmado ? 'otorgado_con_antelacion' : null, nombreUsuario(usuario), d.mecanico_legajo, d.requiere_diagnostico || 0]
     );
     const id = r.lastID;
     await evento(id, 'creado', nace_confirmado ? 'Turno otorgado con poca antelación: no requiere confirmación.' : 'Turno programado.', nombreUsuario(usuario));
@@ -155,6 +156,7 @@ async function crear(body, usuario) {
 async function obtener(id) {
     const turno = await get(`SELECT t.*, o.estado_actual AS ot_estado, lm.nombre AS mecanico_nombre FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot LEFT JOIN legajos lm ON lm.legajo = t.mecanico_legajo WHERE t.id = ?`, [id]);
     if (!turno) throw fail(404, 'Turno no encontrado.');
+    turno.repuestos = await all(`SELECT id, descripcion, cantidad, confirmado, confirmado_en, confirmado_por, pedido_enviado_en FROM turno_repuestos WHERE turno_id = ? AND quitado_en IS NULL ORDER BY id`, [id]);
     turno.eventos = await all(`SELECT id, tipo, detalle, usuario, ts FROM turno_eventos WHERE turno_id = ? ORDER BY ts, id`, [id]);
     return turno;
 }

@@ -1,0 +1,373 @@
+<template>
+  <div class="tp">
+    <header class="tp__top">
+      <div>
+        <h2 class="tp__titulo">Tablero de procesos</h2>
+        <p class="tp__sub">Del turno a la entrega. Las tarjetas se mueven solas según lo que pasa con el turno, los repuestos, la OT y la factura; cada paso queda con fecha, hora y quién lo hizo.</p>
+      </div>
+      <div class="tp__tabs" role="tablist">
+        <button v-for="t in pestanias" :key="t.clave" role="tab" :aria-selected="tab === t.clave" :class="['tp__tab', { 'tp__tab--on': tab === t.clave }]" @click="tab = t.clave">
+          {{ t.texto }}<span v-if="t.n" class="tp__n">{{ t.n }}</span>
+        </button>
+      </div>
+    </header>
+
+    <div v-if="cargando && !datos" class="loading-state"><div class="spinner"></div>Armando el tablero...</div>
+    <p v-else-if="error" class="empty-state">{{ error }}</p>
+
+    <!-- ═══ TABLERO ═══ -->
+    <template v-else-if="tab === 'tablero' && datos">
+      <div class="tp__barra">
+        <input v-model="q" type="search" class="form-control tp__buscar" placeholder="Buscar por turno, OT, cliente, patente o mecánico…" aria-label="Buscar en el tablero" />
+        <span class="tp__ayuda">Se actualiza solo cada minuto.</span>
+      </div>
+      <div class="tp__tablero">
+        <section v-for="e in datos.etapas" :key="e.clave" :class="['col', `col--${e.clave}`]">
+          <header class="col__cab" :title="e.ayuda">
+            <strong>{{ e.titulo }}</strong><span class="col__n">{{ columnas[e.clave].length }}</span>
+          </header>
+          <div class="col__cuerpo">
+            <template v-for="g in grupos(e.clave)" :key="g.titulo || 'todas'">
+            <h4 v-if="g.titulo" class="grupo" :class="g.clase"><i class="grupo__pt"></i>{{ g.titulo }} <span class="col__n">{{ g.tarjetas.length }}</span></h4>
+            <button v-for="c in g.tarjetas" :key="c.clave" class="tarj" :class="[pausaClase(c), { 'tarj--sel': sel && sel.clave === c.clave, 'tarj--gar': c.es_garantia || c.tipo === 'garantia' }]" @click="abrir(c)">
+              <div class="tarj__fila">
+                <strong>{{ titulo(c) }}</strong>
+                <span class="tarj__tiempo" :title="`En esta etapa desde ${fechaHora(c.etapa_desde)}`">{{ tiempoEnEtapa(c.etapa_desde) }}</span>
+              </div>
+              <div class="tarj__cli">{{ c.cliente }}</div>
+              <div class="tarj__uni"><span class="patente">{{ c.patente }}</span> {{ c.unidad }}</div>
+              <div v-if="c.ot && c.codigo_turno" class="tarj__sub">{{ c.codigo_turno }}</div>
+              <div class="tarj__chips">
+                <span v-if="c.subestado" :class="['chip', 'chip--pausa', pausaClase(c)]">{{ c.subestado }}</span>
+                <span v-if="c.fecha_turno && !c.ot" class="chip">{{ fechaHora(c.fecha_turno) }}</span>
+                <span v-if="c.tipo === 'garantia'" class="chip chip--warn">Garantía</span>
+                <span v-if="c.requiere_dx" :class="['chip', c.dx_hecho ? 'chip--ok' : 'chip--warn']">Diagnóstico {{ c.dx_hecho ? '✓' : 'pendiente' }}</span>
+                <span v-if="c.rep_total" :class="['chip', c.rep_pend ? 'chip--warn' : 'chip--ok']">Repuestos {{ c.rep_total - c.rep_pend }}/{{ c.rep_total }}</span>
+                <span v-if="c.mecanico && ['en_proceso', 'pausado', 'en_espera'].includes(c.etapa)" class="chip">{{ c.mecanico }}</span>
+                <span v-if="c.factura_nro" class="chip chip--ok">Fact. {{ c.factura_nro }}</span>
+                <span v-if="c.pendientes && ['a_facturar', 'listo'].includes(c.etapa)" class="chip chip--warn">{{ c.pendientes }} pendiente{{ c.pendientes > 1 ? 's' : '' }}</span>
+                <span v-for="a in c.avisos" :key="a" class="chip">{{ a }}</span>
+              </div>
+            </button>
+            </template>
+            <p v-if="!columnas[e.clave].length" class="col__vacia">—</p>
+          </div>
+        </section>
+      </div>
+    </template>
+
+    <!-- ═══ REPUESTOS ═══ -->
+    <section v-else-if="tab === 'repuestos'" class="card tp__lista">
+      <div class="tp__barra">
+        <input v-model="qRep" type="search" class="form-control tp__buscar" placeholder="Buscar turno, OT, cliente, patente o repuesto…" @input="cargarRepuestos" />
+        <label class="tp__solo"><input v-model="soloPend" type="checkbox" @change="cargarRepuestos" /> Solo pendientes de confirmar</label>
+      </div>
+      <p v-if="!repuestos.length" class="empty-state">No hay repuestos {{ soloPend ? 'pendientes ' : '' }}cargados en turnos u OT en curso.</p>
+      <details v-for="f in repuestos" :key="f.clave" class="fila" :open="abiertos.has(f.clave)" @toggle="alternarAbierto(f.clave, $event)">
+        <summary>
+          <strong>{{ f.codigo_turno }}</strong><span v-if="f.ot" class="fila__ot"> · OT {{ f.ot }}</span>
+          <span class="fila__cli">{{ f.cliente }} · <span class="patente">{{ f.patente }}</span></span>
+          <span :class="['chip', f.pendientes ? 'chip--warn' : 'chip--ok']">{{ f.total - f.pendientes }}/{{ f.total }} confirmados</span>
+        </summary>
+        <table class="tabla">
+          <thead><tr><th>Repuesto</th><th class="num">Cant.</th><th class="c">Confirmado</th><th v-if="puedeCargarRep"></th></tr></thead>
+          <tbody>
+            <tr v-for="i in f.items" :key="i.id">
+              <td>{{ i.descripcion }}<small v-if="i.pedido_enviado_en" class="sub"> · pedido enviado por correo</small></td>
+              <td class="num">{{ i.cantidad }}</td>
+              <td class="c">
+                <button v-if="puedeConfirmarRep" :class="['si-no', i.confirmado ? 'si-no--si' : 'si-no--no']" :aria-pressed="i.confirmado" @click="confirmar(i)">{{ i.confirmado ? 'Sí' : 'No' }}</button>
+                <span v-else :class="['si-no', i.confirmado ? 'si-no--si' : 'si-no--no']">{{ i.confirmado ? 'Sí' : 'No' }}</span>
+              </td>
+              <td v-if="puedeCargarRep" class="c"><button v-if="!i.confirmado" class="btn btn-ghost btn-sm" title="Quitar" @click="quitar(i)">✕</button></td>
+            </tr>
+          </tbody>
+        </table>
+        <div class="fila__acc">
+          <button v-if="puedeConfirmarRep && f.pendientes" class="btn btn-success btn-sm" @click="confirmarTodos(f)">Confirmar todos</button>
+          <button v-if="puedeCargarRep && correoActivo" class="btn btn-secondary btn-sm" @click="pedirPorCorreo(f)">Enviar pedido por correo</button>
+        </div>
+      </details>
+    </section>
+
+    <!-- ═══ FACTURAS ═══ -->
+    <section v-else-if="tab === 'facturas'" class="card tp__lista">
+      <div class="tp__barra">
+        <input v-model="qFac" type="search" class="form-control tp__buscar" placeholder="Buscar OT, cliente, CUIT, patente o N.º de factura…" @input="cargarFacturas" />
+        <label class="tp__solo"><input v-model="soloSinFactura" type="checkbox" @change="cargarFacturas" /> Solo sin factura</label>
+      </div>
+      <p v-if="!facturas.length" class="empty-state">No hay OT controladas {{ soloSinFactura ? 'sin factura' : 'para facturar' }}.</p>
+      <table v-else class="tabla tabla--fac">
+        <thead><tr><th>OT</th><th>Cliente</th><th>CUIT</th><th class="c">C/C</th><th>Factura N.º</th></tr></thead>
+        <tbody>
+          <tr v-for="f in facturas" :key="f.ot">
+            <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span></div></td>
+            <td>{{ f.cliente }}</td>
+            <td>{{ f.cuit || '—' }}</td>
+            <td class="c">
+              <button v-if="puedeFacturar" :class="['si-no', f.cuenta_corriente ? 'si-no--si' : 'si-no--no']" :title="'Cuenta corriente del cliente'" @click="alternarCc(f)">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</button>
+              <span v-else :class="['si-no', f.cuenta_corriente ? 'si-no--si' : 'si-no--no']">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</span>
+            </td>
+            <td>
+              <form v-if="puedeFacturar && !f.entregada" class="fac" @submit.prevent="guardarFactura(f)">
+                <input v-model="borrador[f.ot]" class="form-control" :placeholder="f.factura_nro || 'A-0001-00001234'" maxlength="40" :aria-label="`Factura de la OT ${f.ot}`" />
+                <button class="btn btn-success btn-sm" :disabled="!(borrador[f.ot] || '').trim() || (borrador[f.ot] || '').trim() === f.factura_nro">{{ f.factura_nro ? 'Cambiar' : 'Guardar' }}</button>
+              </form>
+              <span v-else>{{ f.factura_nro || '—' }}</span>
+              <div v-if="f.factura_nro" class="sub">{{ f.factura_nro }}<span v-if="f.facturada_en"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por"> · {{ f.facturada_por }}</span><span v-if="f.entregada"> · entregada</span></div>
+            </td>
+          </tr>
+        </tbody>
+      </table>
+    </section>
+
+    <!-- ═══ DETALLE DE TARJETA ═══ -->
+    <Teleport to="body"><aside v-if="sel" class="det" role="dialog" aria-label="Detalle de la tarjeta">
+      <header class="det__cab">
+        <div><strong>{{ titulo(sel) }}</strong><div class="sub">{{ sel.cliente }} · <span class="patente">{{ sel.patente }}</span> {{ sel.unidad }}</div></div>
+        <button class="btn btn-ghost btn-sm" aria-label="Cerrar" @click="sel = null">✕</button>
+      </header>
+      <p class="det__etapa">Etapa: <strong>{{ etapaTitulo(sel.etapa) }}</strong><span v-if="sel.subestado"> · {{ sel.subestado }}</span> <small class="sub">desde {{ fechaHora(sel.etapa_desde) }}</small></p>
+
+      <div class="det__acc">
+        <button v-if="sel.ot && puedeVerOt" class="btn btn-secondary btn-sm" @click="otAbierta = sel.ot">Ver la OT</button>
+        <router-link v-if="sel.patente" class="btn btn-secondary btn-sm" :to="`/unidades/${encodeURIComponent(sel.patente)}`">Ficha de la unidad</router-link>
+        <button v-if="puedeGestionar && sel.requiere_dx && !sel.dx_hecho && sel.turno_id" class="btn btn-success btn-sm" @click="diagnostico(true)">Diagnóstico hecho</button>
+        <button v-if="puedeGestionar && sel.requiere_dx && sel.dx_hecho && sel.turno_id && !sel.ot" class="btn btn-ghost btn-sm" @click="diagnostico(false)">Reabrir diagnóstico</button>
+        <button v-if="puedeGestionar && sel.etapa === 'listo'" class="btn btn-success btn-sm" @click="entregar">Entregar</button>
+      </div>
+
+      <form v-if="sel.turno_id && puedeCargarRep" class="det__rep" @submit.prevent="cargarRepuesto">
+        <h4>Cargar repuesto</h4>
+        <div class="det__rep-fila">
+          <input v-model="nuevoRep.descripcion" class="form-control" placeholder="Repuesto (texto)" maxlength="200" aria-label="Repuesto" />
+          <input v-model="nuevoRep.cantidad" type="number" min="1" step="1" class="form-control cant" aria-label="Cantidad" />
+          <button class="btn btn-success btn-sm" :disabled="!nuevoRep.descripcion.trim()">Cargar</button>
+        </div>
+        <small v-if="correoActivo" class="sub">Al cargarlo se envía el pedido por correo.</small>
+      </form>
+
+      <h4>Historial</h4>
+      <p v-if="!hist" class="sub">Cargando…</p>
+      <ol v-else class="hist">
+        <li v-for="m in hist.movimientos" :key="m.id">
+          <div class="hist__t">{{ MOVIMIENTO_TXT(m, datos.etapas) }}</div>
+          <div class="hist__s">{{ fechaHora(m.ts) }} · {{ m.usuario }}<span v-if="m.origen === 'auto'" class="sub"> (automático)</span></div>
+          <div v-if="m.causa" class="hist__c">{{ m.causa }}</div>
+        </li>
+      </ol>
+    </aside></Teleport>
+
+    <ModalDetalleOT v-if="otAbierta" :ot-id="String(otAbierta)" @close="otAbierta = null; cargar()" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useApi } from '../composables/useApi'
+import { useAuthStore } from '../stores/useAuthStore'
+import { useToast, errMsg } from '../composables/useToast'
+import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import { agruparPorEtapa, tiempoEnEtapa, titulo, filtrarTarjetas, MOVIMIENTO_TXT } from '../utils/tablero'
+import { parseUtc } from '../utils/fechas'
+
+const { fetchJSON } = useApi()
+const authStore = useAuthStore()
+const toast = useToast()
+const permisos = computed(() => authStore.usuario?.permisos || [])
+const tiene = (...ps) => ps.some(p => permisos.value.includes(p))
+const puedeGestionar = computed(() => tiene('tablero_gestionar'))
+const puedeFacturar = computed(() => tiene('factura_cargar'))
+const puedeConfirmarRep = computed(() => tiene('repuesto_confirmar'))
+const puedeCargarRep = computed(() => tiene('turno_gestionar', 'repuesto_solicitar', 'repuesto_confirmar'))
+const puedeVerOt = computed(() => tiene('ot_ver_detalle'))
+
+const fechaHora = (v) => {
+  const d = parseUtc(v)
+  return d ? d.toLocaleString('es-AR', { day: 'numeric', month: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''
+}
+
+const tab = ref('tablero')
+const datos = ref(null)
+const cargando = ref(false)
+const error = ref('')
+const q = ref('')
+const sel = ref(null)
+const hist = ref(null)
+const otAbierta = ref(null)
+const nuevoRep = ref({ descripcion: '', cantidad: 1 })
+const correoActivo = ref(false)
+
+const repuestos = ref([])
+const qRep = ref('')
+const soloPend = ref(true)
+const abiertos = ref(new Set())
+const facturas = ref([])
+const qFac = ref('')
+const soloSinFactura = ref(true)
+const borrador = ref({})
+
+const columnas = computed(() => agruparPorEtapa(filtrarTarjetas(datos.value ? datos.value.tarjetas : [], q.value), datos.value ? datos.value.etapas : []))
+// Pausado: una sección y un color por motivo (el orden es el de la lista).
+const PAUSAS = [
+  { sub: 'Aceptación de presupuesto', clase: 'pausa--presupuesto' },
+  { sub: 'Trabajos de terceros', clase: 'pausa--terceros' },
+  { sub: 'Espera de repuestos', clase: 'pausa--repuestos' },
+  { sub: 'Pausa del mecánico', clase: 'pausa--mecanico' }
+]
+const pausaClase = (c) => (c.etapa === 'pausado' && (PAUSAS.find(p => p.sub === c.subestado) || {}).clase) || ''
+const grupos = (clave) => {
+  const lista = columnas.value[clave] || []
+  if (clave !== 'pausado') return [{ titulo: '', clase: '', tarjetas: lista }]
+  const gs = PAUSAS.map(p => ({ titulo: p.sub, clase: p.clase, tarjetas: lista.filter(c => c.subestado === p.sub) }))
+  const otras = lista.filter(c => !PAUSAS.some(p => p.sub === c.subestado))
+  if (otras.length) gs.push({ titulo: 'Otras pausas', clase: '', tarjetas: otras })
+  return gs.filter(g => g.tarjetas.length)
+}
+const etapaTitulo = (c) => ((datos.value?.etapas || []).find(e => e.clave === c) || {}).titulo || c
+const pendRep = computed(() => (datos.value ? datos.value.tarjetas.filter(t => t.rep_pend > 0).length : 0))
+const sinFactura = computed(() => (datos.value ? datos.value.conteo.a_facturar : 0))
+const pestanias = computed(() => [
+  { clave: 'tablero', texto: 'Tablero', n: 0 },
+  { clave: 'repuestos', texto: 'Repuestos', n: pendRep.value },
+  { clave: 'facturas', texto: 'Facturas', n: sinFactura.value }
+])
+
+const cargar = async () => {
+  cargando.value = true; error.value = ''
+  try {
+    datos.value = await fetchJSON('/tablero')
+    if (sel.value) { const nueva = datos.value.tarjetas.find(t => t.clave === sel.value.clave); sel.value = nueva || null }
+  } catch (e) { error.value = 'No se pudo cargar el tablero: ' + errMsg(e) }
+  finally { cargando.value = false }
+}
+const cargarRepuestos = async () => {
+  try { repuestos.value = await fetchJSON(`/tablero/repuestos?q=${encodeURIComponent(qRep.value)}${soloPend.value ? '&estado=pendientes' : ''}`) }
+  catch (e) { toast.error(errMsg(e)) }
+}
+const cargarFacturas = async () => {
+  try { facturas.value = await fetchJSON(`/tablero/facturas?q=${encodeURIComponent(qFac.value)}${soloSinFactura.value ? '&estado=pendientes' : ''}`) }
+  catch (e) { toast.error(errMsg(e)) }
+}
+const alternarAbierto = (clave, ev) => { ev.target.open ? abiertos.value.add(clave) : abiertos.value.delete(clave) }
+
+const abrir = async (c) => {
+  sel.value = c; hist.value = null
+  try { hist.value = await fetchJSON(`/tablero/tarjetas/${c.id}/historial`) } catch (e) { toast.error(errMsg(e)) }
+}
+const refrescarTodo = async () => {
+  await cargar()
+  if (tab.value === 'repuestos') await cargarRepuestos()
+  if (tab.value === 'facturas') await cargarFacturas()
+  if (sel.value) { try { hist.value = await fetchJSON(`/tablero/tarjetas/${sel.value.id}/historial`) } catch (_) { /* la tarjeta pudo salir del tablero */ } }
+}
+const accion = async (fn, ok) => {
+  try { await fn(); if (ok) toast.success(ok); await refrescarTodo() } catch (e) { toast.error(errMsg(e)) }
+}
+
+const diagnostico = (hecho) => accion(() => fetchJSON(`/tablero/turnos/${sel.value.turno_id}/diagnostico`, { method: 'POST', body: JSON.stringify({ hecho }) }), hecho ? 'Diagnóstico registrado' : 'Diagnóstico reabierto')
+const entregar = () => accion(() => fetchJSON(`/tablero/tarjetas/${sel.value.id}/entregar`, { method: 'POST', body: '{}' }), 'Entregada')
+const cargarRepuesto = () => accion(async () => {
+  const r = await fetchJSON(`/tablero/turnos/${sel.value.turno_id}/repuestos`, { method: 'POST', body: JSON.stringify({ descripcion: nuevoRep.value.descripcion, cantidad: nuevoRep.value.cantidad }) })
+  nuevoRep.value = { descripcion: '', cantidad: 1 }
+  if (r.correo && !r.correo.enviado && correoActivo.value) toast.error(r.correo.motivo)
+}, 'Repuesto cargado')
+const confirmar = (i) => accion(() => fetchJSON(`/tablero/repuestos/${i.id}/confirmar`, { method: 'POST', body: JSON.stringify({ confirmado: !i.confirmado }) }))
+const confirmarTodos = (f) => accion(() => fetchJSON(`/tablero/turnos/${f.turno_id}/repuestos/confirmar-todos`, { method: 'POST', body: JSON.stringify({ confirmado: true }) }), 'Todo confirmado')
+const quitar = (i) => accion(() => fetchJSON(`/tablero/repuestos/${i.id}`, { method: 'DELETE' }), 'Repuesto quitado')
+const pedirPorCorreo = (f) => accion(async () => {
+  const r = await fetchJSON(`/tablero/turnos/${f.turno_id}/repuestos/pedir`, { method: 'POST', body: '{}' })
+  if (!r.enviado) throw new Error(r.motivo)
+}, 'Pedido enviado por correo')
+const alternarCc = (f) => accion(() => fetchJSON(`/tablero/clientes/${f.cliente_id}/cuenta-corriente`, { method: 'PUT', body: JSON.stringify({ cuenta_corriente: !f.cuenta_corriente }) }))
+const guardarFactura = (f) => accion(async () => {
+  const r = await fetchJSON(`/tablero/facturas/${f.ot}`, { method: 'POST', body: JSON.stringify({ factura_nro: borrador.value[f.ot] }) })
+  borrador.value[f.ot] = ''
+  if (r.aviso) toast.error(r.aviso)
+}, 'Factura registrada')
+
+watch(tab, (t) => { if (t === 'repuestos') cargarRepuestos(); if (t === 'facturas') cargarFacturas() })
+
+let timer = null
+onMounted(async () => {
+  cargar()
+  try { correoActivo.value = !!(await fetchJSON('/tablero/correo')).activo } catch (_) { /* solo el administrador lo ve */ }
+  timer = setInterval(() => { if (!otAbierta.value) refrescarTodo() }, 60000)
+})
+onBeforeUnmount(() => clearInterval(timer))
+</script>
+
+<style scoped>
+.tp { display: grid; gap: 12px; max-width: 100%; min-width: 0; }
+.tp > * { min-width: 0; }
+.tp__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
+.tp__titulo { margin: 0; }
+.tp__sub { margin: 4px 0 0; color: var(--muted); font-size: .85rem; max-width: 720px; }
+.tp__tabs { display: flex; gap: 4px; }
+.tp__tab { background: var(--surface); border: 1px solid var(--border-soft); color: inherit; padding: 6px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
+.tp__tab--on { border-color: var(--primary, #3b82f6); background: rgba(59, 130, 246, .12); }
+.tp__n { margin-left: 6px; background: var(--danger, #ef4444); color: #fff; border-radius: 10px; padding: 0 7px; font-size: .75rem; }
+.tp__barra { display: flex; gap: 12px; align-items: center; flex-wrap: wrap; }
+.tp__buscar { flex: 1; min-width: 240px; max-width: 520px; }
+.tp__ayuda { color: var(--muted); font-size: .8rem; }
+.tp__solo { display: flex; gap: 6px; align-items: center; font-size: .85rem; cursor: pointer; }
+.tp__solo input { width: auto; }
+
+.tp__tablero { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; align-items: flex-start; }
+.col { flex: 0 0 218px; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
+.col__cab { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); position: sticky; top: 0; }
+.col__n { background: var(--border-soft); border-radius: 10px; padding: 0 8px; font-size: .78rem; }
+.col__cuerpo { padding: 8px; display: grid; gap: 8px; overflow-y: auto; }
+.col__vacia { color: var(--muted); text-align: center; margin: 4px 0; }
+.col--pausado .col__cab { border-bottom-color: #f59e0b; }
+.col--a_controlar .col__cab, .col--a_facturar .col__cab { border-bottom-color: #3b82f6; }
+.col--listo .col__cab { border-bottom-color: #22c55e; }
+.col--repuestos .col__cab, .col--diagnostico .col__cab { border-bottom-color: #a855f7; }
+
+.tarj { text-align: left; background: var(--bg, #0f172a); border: 1px solid var(--border-soft); border-radius: 8px; padding: 8px 10px; color: inherit; font: inherit; cursor: pointer; display: grid; gap: 3px; }
+.tarj:hover, .tarj--sel { border-color: var(--primary, #3b82f6); }
+.tarj--gar { border-left: 3px solid #f59e0b; }
+.tarj__fila { display: flex; justify-content: space-between; gap: 8px; }
+.tarj__tiempo { color: var(--muted); font-size: .75rem; white-space: nowrap; }
+.tarj__cli { font-size: .84rem; }
+.tarj__uni, .tarj__sub { color: var(--muted); font-size: .78rem; }
+.tarj__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
+.chip { font-size: .7rem; padding: 1px 7px; border-radius: 10px; background: var(--border-soft); }
+.chip--ok { background: rgba(34, 197, 94, .18); color: #4ade80; }
+.chip--warn { background: rgba(245, 158, 11, .18); color: #fbbf24; }
+.chip--pausa { background: rgba(245, 158, 11, .25); color: #fbbf24; font-weight: 600; }
+.pausa--presupuesto { --pc: #3b82f6; }
+.pausa--terceros { --pc: #ec4899; }
+.pausa--repuestos { --pc: #f97316; }
+.pausa--mecanico { --pc: #14b8a6; }
+.tarj[class*='pausa--'] { border-left: 4px solid var(--pc); }
+.chip[class*='pausa--'] { background: color-mix(in srgb, var(--pc) 22%, transparent); color: var(--pc); }
+.grupo { display: flex; align-items: center; gap: 6px; margin: 6px 0 0; font-size: .78rem; font-weight: 700; color: var(--pc, inherit); }
+.grupo__pt { width: 9px; height: 9px; border-radius: 50%; background: var(--pc, currentColor); display: inline-block; }
+
+.tp__lista { padding: 12px; display: grid; gap: 10px; }
+.fila { border: 1px solid var(--border-soft); border-radius: 8px; padding: 0 10px; }
+.fila summary { cursor: pointer; padding: 9px 0; display: flex; gap: 10px; align-items: center; flex-wrap: wrap; }
+.fila__cli { color: var(--muted); flex: 1; }
+.fila__acc { display: flex; gap: 8px; padding: 8px 0 10px; }
+.tabla { width: 100%; border-collapse: collapse; font-size: .88rem; }
+.tabla th, .tabla td { padding: 6px 8px; border-bottom: 1px solid var(--border-soft); text-align: left; }
+.tabla .num { text-align: right; } .tabla .c { text-align: center; }
+.si-no { border: 0; border-radius: 6px; padding: 3px 14px; font-weight: 700; font: inherit; font-weight: 700; cursor: pointer; }
+span.si-no { cursor: default; display: inline-block; }
+.si-no--si { background: rgba(34, 197, 94, .2); color: #4ade80; }
+.si-no--no { background: rgba(239, 68, 68, .18); color: #f87171; }
+.fac { display: flex; gap: 6px; }
+.fac input { max-width: 190px; }
+
+.det { position: fixed; right: 0; top: var(--topbar-h, 64px); bottom: 0; width: min(400px, 100vw); background: var(--surface); border-left: 1px solid var(--border-soft); box-shadow: -8px 0 24px rgba(0, 0, 0, .35); padding: 14px; overflow-y: auto; z-index: 120; display: grid; gap: 10px; align-content: start; }
+.det__cab { display: flex; justify-content: space-between; gap: 8px; }
+.det__etapa { margin: 0; }
+.det__acc { display: flex; gap: 6px; flex-wrap: wrap; }
+.det h4 { margin: 6px 0 0; }
+.det__rep-fila { display: flex; gap: 6px; }
+.det__rep-fila input { flex: 1; } .det__rep-fila .cant { flex: 0 0 64px; }
+.hist { list-style: none; margin: 0; padding: 0; display: grid; gap: 10px; border-left: 2px solid var(--border-soft); padding-left: 12px; }
+.hist__t { font-weight: 600; } .hist__s { color: var(--muted); font-size: .8rem; } .hist__c { font-size: .8rem; }
+.sub { color: var(--muted); font-size: .8rem; }
+</style>

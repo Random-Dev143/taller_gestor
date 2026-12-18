@@ -92,6 +92,10 @@ async function inicializarRolesYPermisos() {
         { clave: 'os_sellar', modulo: 'Cumplimiento', desc: 'Sellar una orden de trabajo (jefe de taller): después de sellada solo se modifica con una habilitación.' },
         { clave: 'os_habilitar_a', modulo: 'Cumplimiento', desc: 'Aprobar la habilitación de modificar una OT sellada, como jefe de taller (primera persona).' },
         { clave: 'os_habilitar_b', modulo: 'Cumplimiento', desc: 'Aprobar la habilitación de modificar una OT sellada, como asesor de servicio o gerente (segunda persona).' },
+        // Tablero de procesos
+        { clave: 'tablero_ver', modulo: 'Tablero de procesos', desc: 'Ver el tablero de procesos (del turno a la entrega) y sus vistas de repuestos y facturas.' },
+        { clave: 'tablero_gestionar', modulo: 'Tablero de procesos', desc: 'Marcar el diagnóstico como hecho y entregar las unidades que están listas.' },
+        { clave: 'factura_cargar', modulo: 'Tablero de procesos', desc: 'Cargar el número de factura de una OT controlada y marcar si el cliente es cuenta corriente.' },
         // SRT (tiempos de reparación)
         { clave: 'srt_ver', modulo: 'SRT', desc: 'Buscar operaciones SRT por código o palabra clave.' },
         { clave: 'srt_cargar', modulo: 'SRT', desc: 'Dar de alta una operación SRT desde el buscador cuando todavía no está en el catálogo.' },

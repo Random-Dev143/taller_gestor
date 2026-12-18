@@ -1,0 +1,51 @@
+'use strict';
+const express = require('express');
+const router = express.Router();
+const { requireAuth } = require('../../middlewares/auth');
+const t = require('./tablero.service');
+const correo = require('./correo.service');
+
+const ver = requireAuth(['tablero_ver', 'tablero_gestionar']);
+const gestionar = requireAuth(['tablero_gestionar']);
+const cargarRepuestos = requireAuth(['turno_gestionar', 'repuesto_solicitar', 'repuesto_confirmar']);
+const confirmarRepuestos = requireAuth(['repuesto_confirmar']);
+const facturar = requireAuth(['factura_cargar']);
+const admin = requireAuth(['usuario_gestionar']);
+
+const manejar = (fn) => async (req, res) => {
+    try { await fn(req, res); }
+    catch (e) {
+        if (e.status) return res.status(e.status).json({ error: e.message });
+        console.error('⚠️ tablero:', e);
+        res.status(500).json({ error: 'Error interno del servidor.' });
+    }
+};
+const num = (v) => Number(v);
+
+router.get('/', ver, manejar(async (req, res) => res.json(await t.tablero())));
+router.get('/tarjetas/:id/historial', ver, manejar(async (req, res) => res.json(await t.historial(num(req.params.id)))));
+router.post('/tarjetas/:id/entregar', gestionar, manejar(async (req, res) => res.json(await t.entregar(num(req.params.id), req.usuario))));
+
+// Repuestos del turno (vista turno / OT · repuesto · check)
+router.get('/repuestos', ver, manejar(async (req, res) => res.json(await t.vistaRepuestos(req.query))));
+router.post('/turnos/:id/repuestos', cargarRepuestos, manejar(async (req, res) => res.json(await t.cargarRepuestos(num(req.params.id), req.body, req.usuario))));
+router.post('/turnos/:id/repuestos/pedir', cargarRepuestos, manejar(async (req, res) => res.json(await t.reenviarPedido(num(req.params.id), req.usuario))));
+router.post('/turnos/:id/repuestos/confirmar-todos', confirmarRepuestos, manejar(async (req, res) => res.json(await t.confirmarTodos(num(req.params.id), req.body, req.usuario))));
+router.post('/repuestos/:id/confirmar', confirmarRepuestos, manejar(async (req, res) => res.json(await t.confirmarRepuesto(num(req.params.id), req.body, req.usuario))));
+router.delete('/repuestos/:id', cargarRepuestos, manejar(async (req, res) => res.json(await t.quitarRepuesto(num(req.params.id), req.usuario))));
+
+// Diagnóstico
+router.post('/turnos/:id/diagnostico', gestionar, manejar(async (req, res) => res.json(await t.marcarDiagnostico(num(req.params.id), req.body, req.usuario))));
+
+// Facturas (vista OT · cliente · CUIT · c/c · factura)
+router.get('/facturas', ver, manejar(async (req, res) => res.json(await t.vistaFacturas(req.query))));
+router.post('/facturas/:ot', facturar, manejar(async (req, res) => res.json(await t.cargarFactura(req.params.ot, req.body, req.usuario))));
+router.delete('/facturas/:ot', facturar, manejar(async (req, res) => res.json(await t.quitarFactura(req.params.ot, req.usuario))));
+router.put('/clientes/:id/cuenta-corriente', facturar, manejar(async (req, res) => res.json(await t.cuentaCorriente(num(req.params.id), req.body, req.usuario))));
+
+// Correo del pedido de repuestos (la clave nunca se devuelve)
+router.get('/correo', admin, manejar(async (req, res) => res.json(await correo.leer())));
+router.put('/correo', admin, manejar(async (req, res) => res.json(await correo.guardar(req.body))));
+router.post('/correo/probar', admin, manejar(async (req, res) => res.json(await correo.probar())));
+
+module.exports = router;

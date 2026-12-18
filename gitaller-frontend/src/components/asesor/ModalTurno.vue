@@ -30,6 +30,9 @@
               <input type="text" inputmode="numeric" v-model="form.km_estimado" placeholder="Ej: 45000" />
             </div>
             <div class="form-group span-full">
+              <label class="check-diag"><input type="checkbox" v-model="form.requiere_diagnostico" /> Lleva diagnóstico <small class="sub">(destildalo en un servicio ligero: el tablero no lo frena esperando el diagnóstico)</small></label>
+            </div>
+            <div class="form-group span-full">
               <label>Motivo del turno</label>
               <textarea v-model="form.motivo" rows="2" class="form-control" placeholder="Ej: Service de 40.000 km + ruido en tren delantero"></textarea>
             </div>
@@ -144,7 +147,9 @@ const form = ref({
   patente: t.patente || '', cliente: t.cliente || '', unidad: t.unidad || '', chasis: t.chasis || '',
   contacto_nombre: t.contacto_nombre || '', telefono: t.telefono || '', correo: t.correo || '',
   horas_estimadas: t.horas_estimadas || 0, km_estimado: t.km_estimado ?? '', motivo: t.motivo || '',
-  mecanico_legajo: t.mecanico_legajo || ''
+  mecanico_legajo: t.mecanico_legajo || '',
+  // Por defecto lleva diagnóstico: solo un servicio ligero se destilda.
+  requiere_diagnostico: props.turno ? !!t.requiere_diagnostico : true
 })
 const enviando = ref(false)
 const clientesSugeridos = ref([])
@@ -299,6 +304,8 @@ consultarDisponibilidad()
 .aviso { margin: 10px 0 0; padding: 8px 12px; border-radius: 6px; font-size: 0.88rem; border: 1px solid var(--border); }
 .aviso--info { background: var(--primary-light); color: var(--text); }
 .aviso--alerta { background: var(--warning-light); border-color: var(--warning); color: var(--text); }
+.check-diag { display: flex; gap: 8px; align-items: center; cursor: pointer; }
+.check-diag input { width: auto; }
 .form-section > h3 .sub { text-transform: none; letter-spacing: 0; font-weight: 500; }
 .personas { display: grid; grid-template-columns: repeat(auto-fill, minmax(170px, 1fr)); gap: 8px; }
 .persona {

@@ -148,6 +148,8 @@
     </section>
 
     <!-- 4b. Módulos y tiempos -->
+    <ConfigCorreoRepuestos />
+
     <section class="card config-block">
       <header class="config-block__head">
         <h3>Módulos y tiempos</h3>
@@ -281,6 +283,7 @@
 </template>
 
 <script setup>
+import ConfigCorreoRepuestos from './ConfigCorreoRepuestos.vue'
 import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { ref, onMounted, watch } from 'vue'
 import { useApi } from '../../composables/useApi'

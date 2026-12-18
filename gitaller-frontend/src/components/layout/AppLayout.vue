@@ -86,6 +86,7 @@ const GRUPOS = [
   ] },
   { titulo: 'Taller', items: [
     { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
+    { to: '/tablero-procesos', icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
     { to: '/taller', icon: 'users', texto: 'Vista general', permisos: ['turno_ver', 'turno_gestionar'] },
     { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
     { to: '/repuestos', icon: 'box', texto: 'Repuestos', permisos: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'], badge: 'repuestos', modulo: 'repuestos' },

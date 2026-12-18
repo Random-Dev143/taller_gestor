@@ -135,9 +135,11 @@ app.get('/status', (req, res) => {
 {
     const { guardia, auditar } = require('./modules/auditoria/auditoria.middleware');
     app.use('/api', guardia, auditar);
+    app.use('/api', require('./modules/tablero/tablero.service').alFinalizarCambio);   // el tablero se pone al día tras cada cambio
     app.use('/api/cumplimiento', require('./modules/auditoria/cumplimiento.routes'));
 }
 app.use('/api/auth', require('./routes/auth'));
+app.use('/api/tablero', require('./modules/tablero/tablero.routes'));
 app.use('/api/sala', limiterSala, require('./routes/sala')); // Sala blindada con su propio limitador
 app.use('/api/configuracion', require('./routes/configuracion'));
 
@@ -346,6 +348,7 @@ const fsSync = require('fs');
 // "revivir" el backend. Ahora reintenta unas cuantas veces antes de rendirse.
 function iniciarServidor(port, intento = 1) {
     const MAX_INTENTOS = 5;
+    require('./modules/tablero/tablero.service').iniciarPeriodico();
     const server = app.listen(port, '0.0.0.0', () => {
         console.log(`🚀 API Taller Segura activa en http://0.0.0.0:${port}`);
         console.log(`📁 Firmas y Logos: ${FIRMAS_DIR}`);
