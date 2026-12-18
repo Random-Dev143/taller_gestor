@@ -160,7 +160,7 @@
           </div>
         </div>
 
-        <PanelRepuestosOT :ot="String(data.ot || otId)" :es-garantia="!!data.es_garantia" :finalizada="data.estado_actual === 'Finalizada'"
+        <PanelRepuestosOT :ot="String(data.ot || otId)" :es-garantia="!!data.es_garantia" :finalizada="data.estado_actual === 'Finalizada' || !!data.anulada"
           :actividades="data.actividades || []" @cambio="cargarDatos" />
 
         <div v-if="data.aportes?.length">

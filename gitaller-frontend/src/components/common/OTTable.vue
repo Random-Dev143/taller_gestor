@@ -36,7 +36,7 @@
           <td data-label="Cliente" class="cell-cliente">{{ ot.cliente }}</td>
 
           <td data-label="Mecánico" @click.stop>
-            <button v-if="esJefe && can('tarea_gestionar_todas')"
+            <button v-if="esJefe && !ot.anulada && can('tarea_gestionar_todas')"
                     :class="['btn btn-sm', ot.mecanico ? 'btn-ghost btn-assign' : 'btn-assign btn-urgente']"
                     @click="$emit('open-assign-modal', ot.ot)">
               <AppIcon v-if="!ot.mecanico" name="alert" />{{ ot.mecanico || 'Asignar' }}
@@ -48,7 +48,7 @@
           </td>
 
           <td data-label="Estado" class="cell-estado" @click.stop>
-            <select v-if="esJefe && can('ot_cambiar_estado')" class="estado-select" @change="cambiarEstadoDesdeSelect(ot, $event)">
+            <select v-if="esJefe && can('ot_cambiar_estado') && !ot.anulada" class="estado-select" @change="cambiarEstadoDesdeSelect(ot, $event)">
               <option v-for="op in OPCIONES_ESTADO" :key="op.valor" :value="op.valor" :selected="valorSelect(ot) === op.valor">{{ op.texto }}</option>
             </select>
             <span v-else :class="['status-tag', statusClass(ot.estado_actual)]">{{ etiquetaEstado(ot) }}</span>
@@ -59,7 +59,7 @@
           </td>
 
           <td v-if="mostrarFacturacion" data-label="Facturación">
-            <template v-if="ot.estado_actual === 'Finalizada'">
+            <template v-if="ot.estado_actual === 'Finalizada' && !ot.anulada">
               <span v-if="tieneMontos(ot)" class="status-tag status-progress" title="Valores cargados"><AppIcon name="check" /> Cargada</span>
               <span v-else class="status-tag status-danger" title="Falta cargar importes"><AppIcon name="alert" /> Falta cargar</span>
             </template>
@@ -67,7 +67,7 @@
           </td>
 
           <td class="actions-cell" data-label="" @click.stop>
-            <button v-if="esJefe && !ot.controlada && can('ot_controlar')" class="btn btn-sm btn-ok" @click="$emit('control-ot', ot.ot)"><AppIcon name="check" /> Controlar</button>
+            <button v-if="esJefe && !ot.controlada && !ot.anulada && can('ot_controlar')" class="btn btn-sm btn-ok" @click="$emit('control-ot', ot.ot)"><AppIcon name="check" /> Controlar</button>
             <button v-if="hayAccionesMenu(ot)" type="button" class="btn btn-ghost btn-icon btn-sm btn-menu"
                     :aria-label="`Más acciones de la OT ${ot.ot}`" aria-haspopup="menu" :aria-expanded="menu && menu.ot.ot === ot.ot ? 'true' : 'false'"
                     @click.stop="abrirMenu(ot, $event)">

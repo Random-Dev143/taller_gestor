@@ -81,20 +81,20 @@ async function panel({ puedeFinanzas = false } = {}) {
     const presu = await get(
         `SELECT COUNT(*) AS n, COALESCE(SUM(d.monto),0) AS monto FROM ot_documentos d
          JOIN ordenes o ON o.ot = d.ot
-         WHERE d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND d.estado_presupuesto = 'pendiente' AND o.estado_actual != 'Finalizada'`);
+         WHERE d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND d.estado_presupuesto = 'pendiente' AND o.estado_actual != 'Finalizada' AND COALESCE(o.anulada,0) = 0`);
     const presuViejos = await all(
         `SELECT d.id, d.ot, d.monto, d.version, o.patente, u.unidad,
                 CAST(julianday('now') - julianday(d.subido_en) AS INTEGER) AS dias
          FROM ot_documentos d JOIN ordenes o ON o.ot = d.ot JOIN unidades u ON o.patente = u.patente
          WHERE d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND d.estado_presupuesto = 'pendiente'
-           AND o.estado_actual != 'Finalizada' AND julianday('now') - julianday(d.subido_en) > ?
+           AND o.estado_actual != 'Finalizada' AND COALESCE(o.anulada,0) = 0 AND julianday('now') - julianday(d.subido_en) > ?
          ORDER BY d.subido_en ASC`, [UMBRAL_DIAS_PRESUPUESTO]);
 
     const faltaFacturar = (await get(
         `SELECT COUNT(*) AS n FROM ordenes o
          WHERE ${OT_VIVA} AND o.estado_actual = 'Finalizada' AND ${MONTOS} = 0
            AND date(o.fecha_cierre,'localtime') >= date('now','localtime','-${DIAS_FALTA_FACTURAR} day')`)).n;
-    const descuentosPendientes = (await get(`SELECT COUNT(*) AS n FROM ordenes WHERE descuento_estado = 'pendiente'`)).n;
+    const descuentosPendientes = (await get(`SELECT COUNT(*) AS n FROM ordenes WHERE COALESCE(anulada,0) = 0 AND descuento_estado = 'pendiente'`)).n;
 
     const resultado = {
         hoy,
@@ -233,7 +233,7 @@ async function turnosPresupuestos(query = {}) {
                 AVG((julianday(o.fecha_apertura) - julianday(t.fecha_hora)) * 1440) AS min_prom,
                 SUM(CASE WHEN ABS((julianday(o.fecha_apertura) - julianday(t.fecha_hora)) * 1440) <= 30 THEN 1 ELSE 0 END) AS a_horario,
                 SUM(CASE WHEN (julianday(o.fecha_apertura) - julianday(t.fecha_hora)) * 1440 > 30 THEN 1 ELSE 0 END) AS tarde
-         FROM turnos t JOIN ordenes o ON o.ot = t.ot WHERE ${enRango} AND t.estado = 'ot_creada'`, p);
+         FROM turnos t JOIN ordenes o ON o.ot = t.ot WHERE ${enRango} AND t.estado = 'ot_creada' AND COALESCE(o.anulada,0) = 0`, p);
     const puntualidad = {
         con_ot: pu.n || 0,
         minutos_promedio: redondear(pu.min_prom, 0),
@@ -243,7 +243,7 @@ async function turnosPresupuestos(query = {}) {
     const ev = await get(
         `SELECT COUNT(*) AS n, SUM(t.horas_estimadas) AS estimadas, SUM(o.tiempo_empleado_horas) AS reales
          FROM turnos t JOIN ordenes o ON o.ot = t.ot
-         WHERE ${enRango} AND t.estado = 'ot_creada' AND o.estado_actual = 'Finalizada' AND t.horas_estimadas > 0 AND o.tiempo_empleado_horas > 0`, p);
+         WHERE ${enRango} AND t.estado = 'ot_creada' AND COALESCE(o.anulada,0) = 0 AND o.estado_actual = 'Finalizada' AND t.horas_estimadas > 0 AND o.tiempo_empleado_horas > 0`, p);
     const estimado_vs_real = {
         ots: ev.n || 0,
         horas_estimadas: redondear(ev.estimadas || 0),
@@ -284,13 +284,13 @@ async function turnosPresupuestos(query = {}) {
     const respondidos = (pr.aprobados || 0) + (pr.parciales || 0) + (pr.rechazados || 0);
     const cruce = await get(
         `SELECT COUNT(DISTINCT o.ot) AS ots, COALESCE(SUM(${MONTOS}),0) AS facturado
-         FROM ordenes o WHERE o.estado_actual = 'Finalizada' AND o.ot IN (
+         FROM ordenes o WHERE COALESCE(o.anulada,0) = 0 AND o.estado_actual = 'Finalizada' AND o.ot IN (
              SELECT d.ot FROM ot_documentos d WHERE ${enRangoDoc} AND d.estado_presupuesto IN ('aprobado','aprobado_parcial'))`, p);
     const antiguos = await all(
         `SELECT d.id, d.ot, d.monto, d.version, o.patente, u.unidad, c.nombre AS cliente,
                 CAST(julianday('now') - julianday(d.subido_en) AS INTEGER) AS dias
          FROM ot_documentos d JOIN ordenes o ON o.ot = d.ot JOIN unidades u ON o.patente = u.patente JOIN clientes c ON u.cliente_id = c.id
-         WHERE d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND d.estado_presupuesto = 'pendiente' AND o.estado_actual != 'Finalizada'
+         WHERE d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND d.estado_presupuesto = 'pendiente' AND o.estado_actual != 'Finalizada' AND COALESCE(o.anulada,0) = 0
            AND julianday('now') - julianday(d.subido_en) > ?
          ORDER BY d.subido_en ASC LIMIT 10`, [UMBRAL_DIAS_PRESUPUESTO]);
 

@@ -97,11 +97,11 @@ async function repuestos({ mes } = {}) {
     // Repuestos facturados por mes (últimos 6, terminando en el mes elegido).
     const desde6 = new Date(Date.UTC(+r.mes.slice(0, 4), +r.mes.slice(5) - 6, 1)).toISOString().slice(0, 10);
     const serie = await all(`SELECT strftime('%Y-%m', fecha_cierre, 'localtime') AS mes, ROUND(SUM(monto_repuestos + monto_repuestos_garantia), 2) AS repuestos, COUNT(*) AS ots
-                             FROM ordenes WHERE estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ? GROUP BY mes ORDER BY mes`, [desde6, r.fin]);
+                             FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ? GROUP BY mes ORDER BY mes`, [desde6, r.fin]);
 
     const piezas = await all(`SELECT COALESCE(c.np, k.np_referencia, '') AS np, COALESCE(c.descripcion, k.descripcion_cargo) AS descripcion, ROUND(SUM(k.cantidad_entregada), 2) AS cantidad, ROUND(SUM(k.venta_total), 2) AS venta, COUNT(DISTINCT k.ot) AS ots
                               FROM ot_cargos k LEFT JOIN catalogo_repuestos c ON c.id = k.catalogo_id
-                              WHERE k.estado IN ('entregado','parcial') AND k.tipo_cargo != 'Servicio_Tercero' AND date(k.fecha_cargo, 'localtime') >= ? AND date(k.fecha_cargo, 'localtime') <= ?
+                              WHERE k.ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) AND k.estado IN ('entregado','parcial') AND k.tipo_cargo != 'Servicio_Tercero' AND date(k.fecha_cargo, 'localtime') >= ? AND date(k.fecha_cargo, 'localtime') <= ?
                               GROUP BY COALESCE(k.catalogo_id, k.descripcion_cargo) ORDER BY cantidad DESC LIMIT 10`, [r.inicio, ultimoDia]);
 
     const ped = await get(`SELECT SUM(CASE WHEN estado IN ('solicitado','parcial') THEN 1 ELSE 0 END) AS sin_confirmar,
@@ -109,14 +109,14 @@ async function repuestos({ mes } = {}) {
                                   SUM(CASE WHEN estado = 'rechazado' AND date(cerrado_en, 'localtime') >= ? AND date(cerrado_en, 'localtime') <= ? THEN 1 ELSE 0 END) AS rechazados,
                                   AVG(CASE WHEN estado IN ('entregado','parcial') AND confirmado_en IS NOT NULL AND date(confirmado_en, 'localtime') >= ? AND date(confirmado_en, 'localtime') <= ?
                                            THEN (julianday(confirmado_en) - julianday(fecha_cargo)) * 24 END) AS horas_entrega_promedio
-                           FROM ot_cargos WHERE tipo_cargo != 'Servicio_Tercero'`, [r.inicio, ultimoDia, r.inicio, ultimoDia]);
+                           FROM ot_cargos WHERE ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) AND tipo_cargo != 'Servicio_Tercero'`, [r.inicio, ultimoDia, r.inicio, ultimoDia]);
 
     const hoy = f.hoy();
     const esperando = await all(`SELECT e.ot, e.fecha_estimada, e.nota, o.patente, c.nombre AS cliente, u.unidad,
                                         CASE WHEN e.fecha_estimada IS NOT NULL AND e.fecha_estimada < ? THEN CAST(julianday(?) - julianday(e.fecha_estimada) AS INTEGER) ELSE 0 END AS dias_demora,
                                         CAST(julianday('now') - julianday(e.desde) AS INTEGER) AS dias_esperando
                                  FROM ot_esperas e JOIN ordenes o ON o.ot = e.ot JOIN unidades u ON u.patente = o.patente JOIN clientes c ON c.id = u.cliente_id
-                                 WHERE e.hasta IS NULL AND e.tipo = 'repuestos' ORDER BY (e.fecha_estimada IS NULL), e.fecha_estimada LIMIT 30`, [hoy, hoy]);
+                                 WHERE COALESCE(o.anulada,0) = 0 AND e.hasta IS NULL AND e.tipo = 'repuestos' ORDER BY (e.fecha_estimada IS NULL), e.fecha_estimada LIMIT 30`, [hoy, hoy]);
 
     let stockBajo = 0;
     try { stockBajo = (await repuestosService.stockBajo()).length; } catch (_) { /* control de stock apagado */ }

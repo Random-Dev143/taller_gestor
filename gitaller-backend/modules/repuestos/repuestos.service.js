@@ -235,8 +235,9 @@ async function solicitar(ot, d = {}, usuario) {
 }
 
 async function insertarPedido(ot, d, usuario) {
-    const orden = await get(`SELECT ot, estado_actual, es_garantia FROM ordenes WHERE ot = ?`, [ot]);
+    const orden = await get(`SELECT ot, estado_actual, es_garantia, COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
     if (!orden) throw err(404, 'La OT no existe.');
+    if (orden.anulada) throw err(409, 'La OT está anulada: no se le pueden cargar repuestos ni servicios.');
     if (orden.estado_actual === 'Finalizada') throw err(409, 'La OT está finalizada: no se le pueden cargar repuestos.');
     const tipo = d.tipo_cargo || 'Catalogo';
     if (!['Catalogo', 'Compra_Directa', 'Servicio_Tercero'].includes(tipo)) throw err(400, 'Tipo de cargo inválido.');
@@ -396,7 +397,7 @@ async function pendientes() {
                 JOIN unidades u ON u.patente = o.patente
                 LEFT JOIN catalogo_repuestos cr ON cr.id = c.catalogo_id
                 LEFT JOIN actividades a ON a.id = c.actividad_id
-                WHERE c.estado IN ('solicitado', 'parcial')
+                WHERE c.estado IN ('solicitado', 'parcial') AND COALESCE(o.anulada,0) = 0
                 ORDER BY c.fecha_cargo ASC, c.id ASC`);
 }
 

@@ -315,7 +315,14 @@ async function autorizarDescuento(ot, aprobado, autorizadorId) {
     return { status: aprobado ? 'Descuento autorizado' : 'Descuento rechazado' };
 }
 
+// Una OT anulada queda congelada: no admite cambios de estado, control, cargos ni tareas (hay que reactivarla primero).
+async function exigirNoAnulada(ot) {
+    const o = await get(`SELECT COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
+    if (o && o.anulada) throw Object.assign(new Error('La OT está anulada: reactívela para poder modificarla.'), { status: 409 });
+}
+
 async function cambiarEstadoOrden(ot, estado) {
+    await exigirNoAnulada(ot);
     await withTransaction(async () => {
         await cambiarEstado(ot, estado);
         if (estado === 'Finalizada') await run(`UPDATE ordenes SET fecha_cierre = CURRENT_TIMESTAMP WHERE ot = ?`, [ot]);
@@ -337,6 +344,7 @@ async function actualizarExplicacion(ot, causa) {
 }
 
 async function controlar(ot, jefe_legajo) {
+    await exigirNoAnulada(ot);
     await withTransaction(async () => {
         await run(`UPDATE ordenes SET controlada = 1, jefe_legajo = ?, fecha_cierre = CURRENT_TIMESTAMP WHERE ot = ?`, [jefe_legajo, ot]);
         await cambiarEstado(ot, 'Finalizada');

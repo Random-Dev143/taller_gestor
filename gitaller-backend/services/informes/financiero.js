@@ -71,34 +71,34 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
                -- que el asesor lo revise, porque suele ser un olvido de
                -- carga antes de cerrar.
                COALESCE(SUM(CASE WHEN (COALESCE(monto_repuestos,0) + COALESCE(monto_mano_obra,0) + COALESCE(monto_repuestos_garantia,0) + COALESCE(monto_mano_obra_garantia,0)) = 0 THEN 1 ELSE 0 END), 0) AS cantidad_finalizadas_sin_montos
-        FROM ordenes WHERE estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
+        FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
     `;
     const resumen = await get(queryResumen, [inicio, fin]);
     const resumen_anterior = await get(queryResumen, [inicioAnterior, finAnterior]);
 
     const facturacion_diaria = await all(`
         SELECT DATE(fecha_cierre) as fecha, SUM(monto_repuestos + monto_repuestos_garantia) as repuestos, SUM(monto_mano_obra + monto_mano_obra_garantia) as mano_obra
-        FROM ordenes WHERE estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
+        FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
         GROUP BY DATE(fecha_cierre) ORDER BY fecha ASC
     `, [inicio, fin]);
 
     const facturacion_por_marca = await all(`
         SELECT marca, COUNT(*) AS cantidad_ot, ROUND(SUM(monto_repuestos + monto_mano_obra + monto_repuestos_garantia + monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO}), 2) AS facturacion_total
-        FROM ordenes WHERE estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
+        FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
         GROUP BY marca ORDER BY facturacion_total DESC
     `, [inicio, fin]).catch(() => []);
 
     const rentabilidad_unidad = await all(`
         SELECT u.unidad, COUNT(*) as cantidad, ROUND(SUM(o.monto_repuestos + o.monto_mano_obra + o.monto_repuestos_garantia + o.monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO}), 2) AS facturacion_total
         FROM ordenes o JOIN unidades u ON o.patente = u.patente
-        WHERE o.estado_actual = 'Finalizada' AND o.fecha_cierre IS NOT NULL AND o.fecha_cierre >= ? AND o.fecha_cierre < ?
+        WHERE COALESCE(o.anulada,0) = 0 AND o.estado_actual = 'Finalizada' AND o.fecha_cierre IS NOT NULL AND o.fecha_cierre >= ? AND o.fecha_cierre < ?
         GROUP BY u.unidad ORDER BY facturacion_total DESC LIMIT 10
     `, [inicio, fin]);
 
     const top_clientes = await all(`
         SELECT c.nombre AS cliente, COUNT(*) AS cantidad_ot, ROUND(SUM(o.monto_repuestos + o.monto_mano_obra + o.monto_repuestos_garantia + o.monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO}), 2) AS facturacion_total
         FROM ordenes o JOIN unidades u ON o.patente = u.patente JOIN clientes c ON u.cliente_id = c.id
-        WHERE o.estado_actual = 'Finalizada' AND o.fecha_cierre IS NOT NULL AND o.fecha_cierre >= ? AND o.fecha_cierre < ?
+        WHERE COALESCE(o.anulada,0) = 0 AND o.estado_actual = 'Finalizada' AND o.fecha_cierre IS NOT NULL AND o.fecha_cierre >= ? AND o.fecha_cierre < ?
         GROUP BY c.id ORDER BY cantidad_ot DESC, facturacion_total DESC LIMIT 10
     `, [inicio, fin]);
 

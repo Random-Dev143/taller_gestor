@@ -183,7 +183,7 @@ async function getOperativo(inicio, fin) {
 
     const denomEstimadoPorOT = await all(`
         SELECT ot, SUM(tiempo_estimado) AS denom_estimado
-        FROM actividades WHERE estado = 'Finalizada' GROUP BY ot
+        FROM actividades WHERE estado = 'Finalizada' AND ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) GROUP BY ot
     `);
     const denomPorOTMap = new Map(denomEstimadoPorOT.map(r => [r.ot, r.denom_estimado]));
 
@@ -199,7 +199,7 @@ async function getOperativo(inicio, fin) {
         JOIN ordenes o ON a.ot = o.ot
         JOIN unidades u ON o.patente = u.patente
         JOIN clientes c ON u.cliente_id = c.id
-        WHERE ta.inicio < ? AND (ta.fin IS NULL OR ta.fin > ?)
+        WHERE COALESCE(o.anulada,0) = 0 AND ta.inicio < ? AND (ta.fin IS NULL OR ta.fin > ?)
           AND (ta.fin IS NOT NULL OR (ta.id = (SELECT MAX(id) FROM tiempos_actividad WHERE actividad_id = a.id AND legajo_mecanico = ta.legajo_mecanico)))
     `, [fin, inicio]);
 

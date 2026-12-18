@@ -33,6 +33,9 @@ async function asignarAOrden(ot, { descripcion, tiempo_estimado, legajos_mecanic
         throw error;
     }
 
+    const estadoOt = await get(`SELECT COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
+    if (estadoOt && estadoOt.anulada) { const error = new Error('La OT está anulada: no se le pueden asignar tareas.'); error.status = 409; throw error; }
+
     await withTransaction(async () => {
         if (jefe_legajo) await run(`UPDATE ordenes SET jefe_legajo = ? WHERE ot = ?`, [jefe_legajo, ot]);
 
