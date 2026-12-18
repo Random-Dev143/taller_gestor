@@ -200,6 +200,44 @@ describe('encuestas y NPS', () => {
         seg = s[0];
     });
 
+    test('encuesta de tres preguntas: el NPS usa solo al concesionario y los detractores exigen comentario por pregunta', async () => {
+        const mk = async () => {
+            const ot = `5${Date.now().toString().slice(-6)}${Math.floor(Math.random() * 90 + 10)}`;
+            await post('/api/ordenes', { ot, cliente: 'CLI 3P', patente: `TP${ot.slice(-4)}`, unidad: 'U', asesor_legajo: 'ADMIN' }, { token });
+            await post(`/api/ordenes/${ot}/controlar`, { jefe_legajo: 'ADMIN' }, { token });
+            return (await get(`/api/crm/seguimientos?tipo=encuesta`, { token })).data.find((x) => x.ot === ot);
+        };
+        const antes = (await get('/api/crm/nps', { token })).data;
+        const a = await mk();
+        expect((await post(`/api/crm/encuestas/${a.id}/respuesta`, { notas: { marca: 9, unidad: 10 } }, { token })).status).toBe(400);
+        expect((await post(`/api/crm/encuestas/${a.id}/respuesta`, { notas: { marca: 9, unidad: 10, concesionario: 11 } }, { token })).status).toBe(400);
+        // marca 4 es detractora: sin comentario de la marca no se acepta
+        expect((await post(`/api/crm/encuestas/${a.id}/respuesta`, { notas: { marca: 4, unidad: 10, concesionario: 10 } }, { token })).status).toBe(400);
+        const r = await post(`/api/crm/encuestas/${a.id}/respuesta`, { notas: { marca: 4, unidad: 8, concesionario: 10 }, comentarios: { marca: 'No le gusta el servicio posventa de la marca' } }, { token });
+        expect(r.status).toBe(200);
+        expect(r.data.nota).toBe(10); // la nota del NPS es la del concesionario
+        expect(r.data.promedio).toBe(7.3);
+        expect(r.data.categoria).toBe('promotor');
+        const b = await mk();
+        const r2 = await post(`/api/crm/encuestas/${b.id}/respuesta`, { notas: { marca: 10, unidad: 10, concesionario: 5 }, comentarios: { concesionario: 'Tardaron mucho' } }, { token });
+        expect(r2.data.nota).toBe(5);
+        expect(r2.data.categoria).toBe('detractor');
+        const nps = (await get('/api/crm/nps', { token })).data;
+        const pq = nps.por_pregunta;
+        expect(pq.respuestas - antes.por_pregunta.respuestas).toBe(2);
+        expect(pq.marca.total).toBe(pq.concesionario.total);
+        expect(pq.marca.detractores - antes.por_pregunta.marca.detractores).toBe(1);
+        expect(pq.concesionario.detractores - antes.por_pregunta.concesionario.detractores).toBe(1);
+        expect(pq.unidad.promotores - antes.por_pregunta.unidad.promotores).toBe(1);
+        expect(pq.promedio_general).toBeGreaterThan(0);
+        // El NPS general cuenta una sola nota por encuesta: la del concesionario (10 promotor y 5 detractor)
+        expect(nps.promotores - antes.promotores).toBe(1);
+        expect(nps.detractores - antes.detractores).toBe(1);
+        expect(nps.detractores_recientes.find((x) => x.ot === a.ot).nota_marca).toBe(4); // marca detractora aunque el NPS sea promotor
+        const det = nps.detractores_recientes.find((x) => x.ot === b.ot);
+        expect(det.comentario).toMatch(/Concesionario: Tardaron mucho/);
+    });
+
     test('la nota se valida y se cargan las respuestas', async () => {
         expect((await post(`/api/crm/encuestas/${seg.id}/respuesta`, { nota: 11 }, { token })).status).toBe(400);
         expect((await post(`/api/crm/encuestas/${seg.id}/respuesta`, { nota: 'a' }, { token })).status).toBe(400);

@@ -15,23 +15,48 @@ async function crearParaOt(ot) {
     return r.changes ? { creada: true } : { creada: false };
 }
 
+// Las tres preguntas de la encuesta (cada una con nota de 1 a 10). Para el NPS interno cuenta SOLO la del concesionario;
+// marca y unidad, y el promedio de las tres, se miran aparte en los paneles de gerencia y posventa.
+const PREGUNTAS = ['marca', 'unidad', 'concesionario'];
+const ROTULO = { marca: 'Marca', unidad: 'Unidad', concesionario: 'Concesionario' };
+const promedio3 = (v) => Math.round((10 * v.reduce((a, b) => a + b, 0)) / v.length) / 10;
+
 function categoria(n) { return n >= 9 ? 'promotor' : n >= 7 ? 'neutral' : 'detractor'; }
 
-async function cargar(seguimientoId, { nota, comentario } = {}, usuario = '') {
+async function cargar(seguimientoId, { nota, notas, comentario, comentarios } = {}, usuario = '') {
     const s = await get(`SELECT * FROM seguimientos WHERE id = ? AND tipo = 'encuesta'`, [seguimientoId]);
     if (!s) throw f.falla(404, 'La encuesta no existe.');
     if (s.estado === 'cerrado' && s.resultado.startsWith('Respondida')) throw f.falla(409, 'Esta encuesta ya tiene respuesta.');
-    const n = Number(nota);
-    if (!Number.isInteger(n) || n < 1 || n > 10) throw f.falla(400, 'La nota tiene que ser un número entero entre 1 y 10.');
+    // Con `notas` ({ marca, unidad, concesionario }) la nota del NPS es la del concesionario; `nota` sola (una pregunta) se sigue aceptando.
+    let n, detalle = {}, texto = f.texto(comentario, 600);
+    if (notas && typeof notas === 'object') {
+        const v = PREGUNTAS.map((k) => Number(notas[k]));
+        if (v.some((x) => !Number.isInteger(x) || x < 1 || x > 10)) throw f.falla(400, 'Las tres notas (marca, unidad y concesionario) tienen que ser números enteros entre 1 y 10.');
+        detalle = { marca: v[0], unidad: v[1], concesionario: v[2], promedio: promedio3(v) };
+        n = detalle.concesionario;
+        // Cada nota de detractor (1 a 6) lleva su comentario: hay que entender por qué.
+        const com = comentarios && typeof comentarios === 'object' ? comentarios : {};
+        const partes = [];
+        for (const k of PREGUNTAS) {
+            const c = f.texto(com[k], 300);
+            if (detalle[k] <= 6 && !c) throw f.falla(400, `Anotá qué dijo el cliente sobre ${k === 'unidad' ? 'la unidad' : k === 'marca' ? 'la marca' : 'el concesionario'}: la nota es de detractor.`);
+            if (c) partes.push(`${ROTULO[k]}: ${c}`);
+        }
+        if (texto) partes.push(texto);
+        texto = f.texto(partes.join(' | '), 900);
+    } else {
+        n = Number(nota);
+        if (!Number.isInteger(n) || n < 1 || n > 10) throw f.falla(400, 'La nota tiene que ser un número entero entre 1 y 10.');
+    }
     const o = await get(`SELECT asesor_legajo FROM ordenes WHERE ot = ?`, [s.ot]);
     await withTransaction(async () => {
-        await run(`INSERT INTO encuestas_respuestas (seguimiento_id, ot, patente, cliente_id, asesor_legajo, nota, comentario, cargada_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
-            [s.id, s.ot, s.patente, s.cliente_id, o && o.asesor_legajo, n, f.texto(comentario, 600), usuario]);
-        await run(`INSERT INTO seguimiento_contactos (seguimiento_id, usuario, resultado, nota) VALUES (?, ?, 'encuesta', ?)`, [s.id, usuario, `Nota ${n}`]);
+        await run(`INSERT INTO encuestas_respuestas (seguimiento_id, ot, patente, cliente_id, asesor_legajo, nota, nota_marca, nota_unidad, nota_concesionario, nota_promedio, comentario, cargada_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            [s.id, s.ot, s.patente, s.cliente_id, o && o.asesor_legajo, n, detalle.marca || null, detalle.unidad || null, detalle.concesionario || null, detalle.promedio || null, texto, usuario]);
+        await run(`INSERT INTO seguimiento_contactos (seguimiento_id, usuario, resultado, nota) VALUES (?, ?, 'encuesta', ?)`, [s.id, usuario, detalle.marca ? `Marca ${detalle.marca}, unidad ${detalle.unidad}, concesionario ${detalle.concesionario} (promedio ${detalle.promedio})` : `Nota ${n}`]);
         await run(`UPDATE seguimientos SET estado = 'cerrado', resultado = ?, cerrado_en = CURRENT_TIMESTAMP, cerrado_por = ?, asignado_a = COALESCE(NULLIF(asignado_a,''), ?) WHERE id = ?`,
             [`Respondida: ${n}`, usuario, usuario, s.id]);
     });
-    return { status: 'Encuesta cargada', categoria: categoria(n) };
+    return { status: 'Encuesta cargada', nota: n, promedio: detalle.promedio == null ? null : detalle.promedio, categoria: categoria(n) };
 }
 
 const calcularNps = (p, n, d) => { const t = p + n + d; return t ? Math.round(1000 * (p - d) / t) / 10 : null; };
@@ -57,9 +82,23 @@ async function resumen({ desde, hasta, asesor } = {}) {
                              WHERE date(e.fecha, 'localtime') >= ? ${asesor ? 'AND e.asesor_legajo = ?' : ''} GROUP BY mes ORDER BY mes`, asesor ? [desdeSerie, asesor] : [desdeSerie]);
     const porAsesor = await all(`SELECT e.asesor_legajo AS legajo, COALESCE(l.nombre, e.asesor_legajo, 'Sin asesor') AS nombre, ${agg()}
                                  FROM encuestas_respuestas e LEFT JOIN legajos l ON l.legajo = e.asesor_legajo WHERE ${where} GROUP BY e.asesor_legajo ORDER BY total DESC`, p);
-    const detractores = await all(`SELECT e.id, e.ot, e.patente, e.nota, e.comentario, e.fecha, c.nombre AS cliente FROM encuestas_respuestas e LEFT JOIN clientes c ON c.id = e.cliente_id
-                                   WHERE ${where} AND e.nota <= 6 ORDER BY e.fecha DESC LIMIT 20`, p);
+    const detractores = await all(`SELECT e.id, e.ot, e.patente, e.nota, e.nota_marca, e.nota_unidad, e.nota_concesionario, e.comentario, e.fecha, c.nombre AS cliente FROM encuestas_respuestas e LEFT JOIN clientes c ON c.id = e.cliente_id
+                                   WHERE ${where} AND (e.nota <= 6 OR e.nota_marca <= 6 OR e.nota_unidad <= 6) ORDER BY e.fecha DESC LIMIT 20`, p);
+    // Las tres preguntas por separado (marca, unidad, concesionario) y el promedio de las tres. Solo cuentan las respuestas
+    // con las tres notas; las anteriores a la encuesta de 3 preguntas tenían una sola nota y no se mezclan acá.
+    const r1 = (x) => (x == null ? null : Math.round(x * 10) / 10);
+    const porPregunta = { respuestas: 0 };
+    for (const k of PREGUNTAS) {
+        const c = `e.nota_${k}`;
+        const r = await get(`SELECT COUNT(${c}) AS total, SUM(CASE WHEN ${c} >= 9 THEN 1 ELSE 0 END) AS promotores, SUM(CASE WHEN ${c} BETWEEN 7 AND 8 THEN 1 ELSE 0 END) AS neutros,
+                             SUM(CASE WHEN ${c} <= 6 THEN 1 ELSE 0 END) AS detractores, AVG(${c}) AS promedio FROM encuestas_respuestas e WHERE ${where} AND e.nota_marca IS NOT NULL`, p);
+        porPregunta[k] = forma(r);
+        porPregunta.respuestas = r.total || 0;
+    }
+    const pg = await get(`SELECT AVG(e.nota_promedio) AS promedio FROM encuestas_respuestas e WHERE ${where} AND e.nota_marca IS NOT NULL`, p);
+    porPregunta.promedio_general = r1(pg.promedio);
     return {
+        por_pregunta: porPregunta,
         desde: ini, hasta: fin, objetivo: cfg.nps_objetivo, ...g,
         cumple: g.nps == null ? null : g.nps >= cfg.nps_objetivo,
         controladas: controladas.n, cobertura_pct: controladas.n ? Math.round(1000 * g.total / controladas.n) / 10 : null,
@@ -70,4 +109,4 @@ async function resumen({ desde, hasta, asesor } = {}) {
     };
 }
 
-module.exports = { crearParaOt, cargar, resumen, categoria, calcularNps };
+module.exports = { crearParaOt, cargar, resumen, categoria, calcularNps, promedio3, PREGUNTAS };

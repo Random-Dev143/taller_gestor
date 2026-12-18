@@ -28,3 +28,11 @@ test('tipos de servicio: 13 opciones, la de fábrica toma el nombre de la marca 
   assert.equal(textoTipoServicio('servicio_m1', 'Marca X'), 'Servicio M1')
   assert.equal(textoSeguimiento('presupuesto'), 'Presupuesto sin respuesta')
 })
+
+test('encuesta de tres preguntas: el promedio es informativo y la nota del NPS es la del concesionario', async () => {
+  const { promedioNps, PREGUNTAS_NPS } = await import('../src/utils/crm.js')
+  assert.deepEqual(PREGUNTAS_NPS.map((p) => p.clave), ['marca', 'unidad', 'concesionario'])
+  assert.deepEqual(promedioNps({ marca: 4, unidad: 8, concesionario: 10 }), { promedio: 7.3, nps: 10 })
+  assert.deepEqual(promedioNps({ marca: 6, unidad: 6, concesionario: 6 }), { promedio: 6, nps: 6 })
+  assert.equal(promedioNps({ marca: 9, unidad: 8 }), null)
+})

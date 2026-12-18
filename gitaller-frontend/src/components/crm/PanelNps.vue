@@ -15,12 +15,23 @@
     <p v-else-if="error" class="empty-state">{{ error }}</p>
     <template v-else-if="d">
       <div class="pn__kpis">
-        <KpiCard label="NPS" :value="d.nps == null ? '—' : d.nps.toLocaleString('es-AR')" :tone="tono" :sub="`Objetivo ${d.objetivo} · ${d.total} respuesta(s)`" icon="target" />
+        <KpiCard label="NPS (concesionario)" :value="d.nps == null ? '—' : d.nps.toLocaleString('es-AR')" :tone="tono" :sub="`Objetivo ${d.objetivo} · ${d.total} respuesta(s)`" icon="target" />
         <KpiCard label="Promotores (9–10)" :value="porc(d.promotores)" tone="ok" :sub="`${d.promotores} cliente(s)`" />
         <KpiCard label="Neutrales (7–8)" :value="porc(d.neutros)" tone="neutral" :sub="`${d.neutros} cliente(s)`" />
         <KpiCard label="Detractores (1–6)" :value="porc(d.detractores)" :tone="d.detractores ? 'danger' : 'neutral'" :sub="`${d.detractores} cliente(s)`" />
         <KpiCard label="Nota promedio" :value="d.promedio == null ? '—' : d.promedio.toLocaleString('es-AR')" sub="Sobre 10" />
         <KpiCard label="Cobertura" :value="d.cobertura_pct == null ? '—' : d.cobertura_pct + ' %'" :tone="d.cobertura_pct != null && d.cobertura_pct < 100 ? 'warn' : 'ok'" :sub="`${d.total} de ${d.controladas} servicios controlados`" />
+      </div>
+      <div v-if="d.por_pregunta && d.por_pregunta.respuestas" class="card pn__preg">
+        <h3>Las tres preguntas</h3>
+        <p class="pn__aviso">El NPS de arriba es solo el del concesionario. {{ d.por_pregunta.respuestas }} respuesta(s) con las tres notas.</p>
+        <table>
+          <thead><tr><th>Pregunta</th><th class="num">Nota media</th><th class="num">Promotores</th><th class="num">Neutros</th><th class="num">Detractores</th><th class="num">NPS</th></tr></thead>
+          <tbody>
+            <tr v-for="q in PREGUNTAS_NPS" :key="q.clave"><td>{{ q.rotulo }}</td><td class="num">{{ fmt(d.por_pregunta[q.clave].promedio) }}</td><td class="num">{{ d.por_pregunta[q.clave].promotores }}</td><td class="num">{{ d.por_pregunta[q.clave].neutros }}</td><td class="num">{{ d.por_pregunta[q.clave].detractores }}</td><td class="num"><strong>{{ fmt(d.por_pregunta[q.clave].nps) }}</strong></td></tr>
+            <tr class="pn__prom"><td>Promedio de las tres</td><td class="num"><strong>{{ fmt(d.por_pregunta.promedio_general) }}</strong></td><td colspan="4"></td></tr>
+          </tbody>
+        </table>
       </div>
       <p v-if="d.pendientes_de_llamar" class="pn__aviso">Hay {{ d.pendientes_de_llamar }} encuesta(s) esperando la llamada. <router-link :to="{ query: { tab: 'llamadas' } }">Ir a llamadas</router-link></p>
 
@@ -54,7 +65,7 @@
           <p v-if="!d.detractores_recientes.length" class="empty-state">Ninguno en el período. 🎉</p>
           <ul v-else class="pn__det">
             <li v-for="x in d.detractores_recientes" :key="x.id">
-              <strong>{{ x.nota }}</strong> · {{ x.cliente || 'Cliente' }} <span class="patente">{{ x.patente }}</span> <small class="sub">OT {{ x.ot }}</small>
+              <strong>{{ x.nota }}</strong><small v-if="x.nota_marca" class="sub"> (marca {{ x.nota_marca }} · unidad {{ x.nota_unidad }} · concesionario {{ x.nota_concesionario }})</small> · {{ x.cliente || 'Cliente' }} <span class="patente">{{ x.patente }}</span> <small class="sub">OT {{ x.ot }}</small>
               <p v-if="x.comentario">{{ x.comentario }}</p>
             </li>
           </ul>
@@ -71,7 +82,7 @@ import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 import KpiCard from '../common/KpiCard.vue'
-import { estadoNps } from '../../utils/crm.js'
+import { estadoNps, PREGUNTAS_NPS } from '../../utils/crm.js'
 import { hoyIso } from '../../utils/esperas.js'
 import { sumarDias } from '../../utils/lineaTiempo.js'
 
@@ -100,6 +111,7 @@ const cargar = async () => {
   finally { cargando.value = false }
 }
 const tono = computed(() => ({ ok: 'ok', cerca: 'warn', lejos: 'danger' }[estadoNps(d.value?.nps, d.value?.objetivo)] || 'neutral'))
+const fmt = (n) => (n == null ? '—' : n.toLocaleString('es-AR'))
 const porc = (n) => (d.value && d.value.total ? `${Math.round(1000 * n / d.value.total) / 10} %` : '—')
 const serie = computed(() => (d.value?.meses || []).filter(m => m.nps != null))
 const x = (i) => (serie.value.length === 1 ? 275 : 50 + i * (450 / (serie.value.length - 1)))
@@ -111,9 +123,11 @@ const hojasExport = computed(() => !d.value ? [] : [
   { nombre: 'Resumen', columnas: [{ t: 'Indicador', v: 0 }, { t: 'Valor', v: 1 }], filas: [
     ['NPS', d.value.nps], ['Objetivo', d.value.objetivo], ['Respuestas', d.value.total], ['Promotores', d.value.promotores], ['Neutros', d.value.neutros],
     ['Detractores', d.value.detractores], ['Promedio', d.value.promedio], ['Cobertura (%)', d.value.cobertura_pct], ['Pendientes de llamar', d.value.pendientes_de_llamar]] },
+  ...(d.value.por_pregunta && d.value.por_pregunta.respuestas ? [{ nombre: 'Por pregunta', columnas: [{ t: 'Pregunta', v: 0 }, { t: 'Nota media', v: 1, tipo: 'numero' }, { t: 'Promotores', v: 2, tipo: 'entero' }, { t: 'Neutros', v: 3, tipo: 'entero' }, { t: 'Detractores', v: 4, tipo: 'entero' }, { t: 'NPS', v: 5, tipo: 'numero' }],
+    filas: [...PREGUNTAS_NPS.map((q) => { const x = d.value.por_pregunta[q.clave]; return [q.rotulo, x.promedio, x.promotores, x.neutros, x.detractores, x.nps] }), ['Promedio de las tres', d.value.por_pregunta.promedio_general, null, null, null, null]] }] : []),
   { nombre: 'Por mes', columnas: [{ t: 'Mes', v: 'mes' }, { t: 'Respuestas', v: 'total', tipo: 'entero' }, { t: 'Promotores', v: 'promotores', tipo: 'entero' }, { t: 'Neutros', v: 'neutros', tipo: 'entero' }, { t: 'Detractores', v: 'detractores', tipo: 'entero' }, { t: 'NPS', v: 'nps', tipo: 'numero' }], filas: d.value.meses },
   { nombre: 'Por asesor', columnas: [{ t: 'Asesor', v: 'nombre' }, { t: 'Respuestas', v: 'total', tipo: 'entero' }, { t: 'Promotores', v: 'promotores', tipo: 'entero' }, { t: 'Neutros', v: 'neutros', tipo: 'entero' }, { t: 'Detractores', v: 'detractores', tipo: 'entero' }, { t: 'Promedio', v: 'promedio', tipo: 'numero' }, { t: 'NPS', v: 'nps', tipo: 'numero' }], filas: d.value.por_asesor },
-  { nombre: 'Detractores', columnas: [{ t: 'Fecha', v: 'fecha', tipo: 'fecha' }, { t: 'OT', v: 'ot' }, { t: 'Patente', v: 'patente' }, { t: 'Cliente', v: 'cliente' }, { t: 'Nota', v: 'nota', tipo: 'entero' }, { t: 'Comentario', v: 'comentario' }], filas: d.value.detractores_recientes }
+  { nombre: 'Detractores', columnas: [{ t: 'Fecha', v: 'fecha', tipo: 'fecha' }, { t: 'OT', v: 'ot' }, { t: 'Patente', v: 'patente' }, { t: 'Cliente', v: 'cliente' }, { t: 'Nota (concesionario)', v: 'nota', tipo: 'entero' }, { t: 'Marca', v: 'nota_marca', tipo: 'entero' }, { t: 'Unidad', v: 'nota_unidad', tipo: 'entero' }, { t: 'Comentario', v: 'comentario' }], filas: d.value.detractores_recientes }
 ])
 </script>
 
@@ -126,6 +140,12 @@ const hojasExport = computed(() => !d.value ? [] : [
 .pn__sel { width: auto; min-height: 32px; }
 .pn__kpis { display: grid; grid-template-columns: repeat(auto-fit, minmax(170px, 1fr)); gap: 10px; }
 .pn__aviso { margin: 0; font-size: .85rem; }
+.pn__preg { padding: 14px; }
+.pn__preg h3 { margin: 0 0 4px; font-size: 1rem; }
+.pn__preg table { width: 100%; border-collapse: collapse; margin-top: 8px; font-size: .88rem; }
+.pn__preg th, .pn__preg td { padding: 6px 8px; text-align: left; border-bottom: 1px solid var(--border-soft); }
+.pn__preg .num { text-align: right; }
+.pn__prom td { border-bottom: 0; }
 .pn__serie h3, .pn__dos h3 { margin: 0 0 8px; font-size: .95rem; }
 .pn__serie svg { width: 100%; max-height: 230px; }
 .pn__meta { stroke: var(--ok, #15803d); stroke-dasharray: 5 4; }

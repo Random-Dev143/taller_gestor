@@ -11,6 +11,18 @@ export const textoSeguimiento = (t) => (TIPOS_SEGUIMIENTO[t] || {}).texto || t
 export const MOTIVOS_VENCIMIENTO = { tiempo: 'por tiempo', km: 'por kilometraje', horas: 'por horas de motor' }
 
 // NPS clásico: promotores 9–10, neutros 7–8, detractores 1–6.
+// Preguntas de la encuesta de satisfacción (una tarjeta por pregunta, nota de 1 a 10). El NPS interno usa solo la del concesionario;
+// marca, unidad y el promedio de las tres se ven aparte en los paneles de gerencia y posventa.
+export const PREGUNTAS_NPS = [
+  { clave: 'marca', rotulo: 'Marca', texto: '¿Qué tan probable es que recomiende la marca?', sobre: 'la marca' },
+  { clave: 'unidad', rotulo: 'Unidad', texto: '¿Qué tan probable es que recomiende la unidad?', sobre: 'la unidad' },
+  { clave: 'concesionario', rotulo: 'Concesionario', texto: '¿Qué tan probable es que recomiende el concesionario?', sobre: 'el concesionario' }
+]
+export const promedioNps = (notas) => {
+  const v = PREGUNTAS_NPS.map((p) => Number(notas && notas[p.clave]))
+  if (v.some((x) => !(x >= 1 && x <= 10))) return null
+  return { promedio: Math.round((10 * v.reduce((a, b) => a + b, 0)) / v.length) / 10, nps: v[2] }
+}
 export const categoriaNps = (nota) => (nota >= 9 ? 'promotor' : nota >= 7 ? 'neutral' : 'detractor')
 export const textoCategoriaNps = (c) => ({ promotor: 'Promotor', neutral: 'Neutral', detractor: 'Detractor' }[c] || '')
 

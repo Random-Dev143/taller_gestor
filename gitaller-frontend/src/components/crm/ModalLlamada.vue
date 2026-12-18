@@ -35,22 +35,37 @@
         <li>Llamada prevista: {{ fechaCorta(s.fecha_objetivo) }}<template v-if="s.intentos"> · {{ s.intentos }} intento(s) sin respuesta</template></li>
       </ul>
 
-      <!-- Encuesta: la nota de 1 a 10 -->
+      <!-- Encuesta: tres tarjetas (marca, unidad, concesionario); al elegir la nota pasa a la siguiente.
+           Si la nota es de detractor (1 a 6) la tarjeta pide el comentario antes de seguir. -->
       <template v-if="s.tipo === 'encuesta'">
-        <div class="form-group">
-          <label>Nota que dio el cliente (1 a 10)</label>
-          <div class="ml__notas" role="radiogroup" aria-label="Nota">
-            <button v-for="n in 10" :key="n" type="button" role="radio" :aria-checked="nota === n" class="ml__nota" :class="[categoriaNps(n), { on: nota === n }]" @click="nota = n">{{ n }}</button>
+        <div v-if="paso < PREGUNTAS_NPS.length" class="ml__tarjeta" role="group" :aria-label="`Pregunta ${paso + 1} de ${PREGUNTAS_NPS.length}`">
+          <small class="sub">Pregunta {{ paso + 1 }} de {{ PREGUNTAS_NPS.length }} · nota de 1 a 10</small>
+          <p class="ml__pregunta">{{ actual.texto }}</p>
+          <div class="ml__notas" role="radiogroup" :aria-label="actual.texto">
+            <button v-for="n in 10" :key="n" type="button" role="radio" :aria-checked="notas[actual.clave] === n" class="ml__nota" :class="[categoriaNps(n), { on: notas[actual.clave] === n }]" @click="elegir(n)">{{ n }}</button>
           </div>
-          <small v-if="nota" class="sub">{{ textoCategoriaNps(categoriaNps(nota)) }}</small>
+          <div v-if="esDetractora" class="form-group">
+            <label :for="`ml-com-${actual.clave}`">¿Por qué esa nota sobre {{ actual.sobre }}?</label>
+            <textarea :id="`ml-com-${actual.clave}`" v-model="comentarios[actual.clave]" rows="2" maxlength="300" placeholder="Qué dijo el cliente (obligatorio: es un detractor)"></textarea>
+            <button class="btn btn-primary btn-sm" type="button" @click="seguir">Continuar</button>
+          </div>
+          <div class="ml__acc">
+            <button v-if="paso > 0" class="btn btn-ghost btn-sm" type="button" @click="paso--">← Anterior</button>
+          </div>
         </div>
-        <div class="form-group">
-          <label for="ml-com">Comentario</label>
-          <textarea id="ml-com" v-model="comentario" rows="2" maxlength="600" placeholder="Qué dijo el cliente (obligatorio para detractores)"></textarea>
+        <div v-else class="ml__tarjeta">
+          <ul class="ml__resumen">
+            <li v-for="(p, i) in PREGUNTAS_NPS" :key="p.clave"><span>{{ p.rotulo }}</span><strong :class="categoriaNps(notas[p.clave])">{{ notas[p.clave] }}</strong><button class="btn btn-ghost btn-sm" type="button" @click="paso = i">Cambiar</button></li>
+          </ul>
+          <p class="ml__final">Promedio de las tres: <strong>{{ String(resultado.promedio).replace('.', ',') }}</strong>. Para el NPS interno cuenta la del concesionario: <strong>{{ resultado.nps }}</strong> · {{ textoCategoriaNps(categoriaNps(resultado.nps)) }}</p>
+          <div class="form-group">
+            <label for="ml-com">Comentario general (opcional)</label>
+            <textarea id="ml-com" v-model="comentario" rows="2" maxlength="300" placeholder="Algo más que haya dicho el cliente"></textarea>
+          </div>
         </div>
         <p v-if="error" class="error-msg">{{ error }}</p>
         <div class="ml__acc">
-          <button class="btn btn-primary" :disabled="enviando || !nota" @click="cargarEncuesta">Guardar respuesta</button>
+          <button v-if="paso >= PREGUNTAS_NPS.length" class="btn btn-primary" :disabled="enviando" @click="cargarEncuesta">Guardar respuesta</button>
           <button class="btn btn-ghost" :disabled="enviando" @click="contacto('no_atiende')">No atiende</button>
           <button class="btn btn-ghost" :disabled="enviando" @click="contacto('rechazo')">No quiere responder</button>
         </div>
@@ -90,7 +105,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import AppIcon from '../common/AppIcon.vue'
-import { textoSeguimiento, MOTIVOS_VENCIMIENTO, categoriaNps, textoCategoriaNps, enlaceWhatsapp } from '../../utils/crm.js'
+import { textoSeguimiento, MOTIVOS_VENCIMIENTO, categoriaNps, textoCategoriaNps, enlaceWhatsapp, PREGUNTAS_NPS, promedioNps } from '../../utils/crm.js'
 import { hoyIso, fechaCorta } from '../../utils/esperas.js'
 import { parseUtc } from '../../utils/fechas'
 import { moneda } from '../../utils/formato'
@@ -103,7 +118,21 @@ const toast = useToast()
 
 const hoy = hoyIso()
 const notaTxt = ref(''), fecha = ref(''), verFecha = ref(false), error = ref(''), enviando = ref(false)
-const nota = ref(0), comentario = ref('')
+const notas = ref({}), paso = ref(0), comentario = ref(''), comentarios = ref({})
+const actual = computed(() => PREGUNTAS_NPS[Math.min(paso.value, PREGUNTAS_NPS.length - 1)])
+const resultado = computed(() => promedioNps(notas.value) || { promedio: 0, nps: 0 })
+const esDetractora = computed(() => paso.value < PREGUNTAS_NPS.length && categoriaNps(notas.value[actual.value.clave]) === 'detractor' && notas.value[actual.value.clave] > 0)
+// Una nota de 1 a 6 no pasa sola a la siguiente tarjeta: primero se anota qué dijo el cliente.
+const elegir = (n) => {
+  notas.value = { ...notas.value, [actual.value.clave]: n }
+  error.value = ''
+  if (categoriaNps(n) !== 'detractor') paso.value++
+}
+const seguir = () => {
+  if (!(comentarios.value[actual.value.clave] || '').trim()) { error.value = `Anotá qué dijo el cliente sobre ${actual.value.sobre}: es un detractor y hay que entender por qué.`; return }
+  error.value = ''
+  paso.value++
+}
 const historial = ref([])
 const wa = computed(() => enlaceWhatsapp(s.telefono))
 const TXT = { agendo: 'Agendó turno', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere', no_corresponde: 'No corresponde', encuesta: 'Encuesta' }
@@ -129,8 +158,9 @@ const volver = () => {
   enviar(`/crm/seguimientos/${s.id}/contacto`, { resultado: 'volver_a_llamar', fecha_nueva: fecha.value, nota: notaTxt.value }, 'Llamada reprogramada')
 }
 const cargarEncuesta = () => {
-  if (categoriaNps(nota.value) === 'detractor' && !comentario.value.trim()) { error.value = 'Anotá qué dijo el cliente: es un detractor y hay que entender por qué.'; return }
-  enviar(`/crm/encuestas/${s.id}/respuesta`, { nota: nota.value, comentario: comentario.value }, 'Encuesta guardada')
+  const falta = PREGUNTAS_NPS.find((p) => categoriaNps(notas.value[p.clave]) === 'detractor' && !(comentarios.value[p.clave] || '').trim())
+  if (falta) { paso.value = PREGUNTAS_NPS.indexOf(falta); error.value = `Anotá qué dijo el cliente sobre ${falta.sobre}: es un detractor y hay que entender por qué.`; return }
+  enviar(`/crm/encuestas/${s.id}/respuesta`, { notas: notas.value, comentarios: comentarios.value, comentario: comentario.value }, 'Encuesta guardada')
 }
 </script>
 
@@ -143,6 +173,14 @@ const cargarEncuesta = () => {
 .ml__nota.detractor.on { background: var(--danger, #b91c1c); color: #fff; }
 .ml__nota.neutral.on { background: #b45309; color: #fff; }
 .ml__nota.promotor.on { background: var(--ok, #15803d); color: #fff; }
+.ml__tarjeta { border: 1px solid var(--border-soft); border-radius: 10px; padding: 14px; margin-bottom: 10px; }
+.ml__pregunta { font-size: 1.05rem; font-weight: 600; margin: 4px 0 12px; }
+.ml__resumen { list-style: none; margin: 0 0 8px; padding: 0; display: grid; gap: 4px; }
+.ml__resumen li { display: flex; gap: 10px; align-items: center; }
+.ml__resumen span { flex: 1; }
+.ml__final { margin: 6px 0 10px; }
+.ml__resumen strong.detractor { color: var(--danger, #b91c1c); }
+.ml__resumen strong.promotor { color: var(--ok, #15803d); }
 .ml__acc { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .ml__turno { display: inline-block; margin-top: 8px; }
 .ml__hist { margin-top: 16px; border-top: 1px solid var(--border-soft); padding-top: 8px; font-size: .82rem; }

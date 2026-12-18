@@ -72,7 +72,7 @@ async function gerencia({ mes } = {}) {
         ocupacion: { horas_disponibles: redondear(disp), horas_comprometidas: redondear(comp), pct: disp > 0 ? redondear(100 * comp / disp) : null },
         servicios_en_plazo: fin.servicios_en_plazo,
         retrabajos: { total: re.retrabajos, pct: re.pct },
-        nps: { nps: nps.nps, objetivo: nps.objetivo, respuestas: nps.total, cobertura_pct: nps.cobertura_pct },
+        nps: { nps: nps.nps, objetivo: nps.objetivo, respuestas: nps.total, cobertura_pct: nps.cobertura_pct, por_pregunta: nps.por_pregunta },
         turnos: {
             total: turnosVigentes, no_asistio: t.no_asistio || 0, no_asistio_pct: turnosVigentes > 0 ? redondear(100 * (t.no_asistio || 0) / turnosVigentes) : null,
             conversion_pct: turnosVigentes > 0 ? redondear(100 * (t.con_ot || 0) / turnosVigentes) : null

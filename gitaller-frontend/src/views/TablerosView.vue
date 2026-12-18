@@ -49,8 +49,12 @@
       <section class="bloque">
         <h3 class="bloque__titulo">Clientes y calidad</h3>
         <div class="kpis">
-          <KpiCard label="NPS" icon="target" :value="d.nps.nps == null ? '—' : d.nps.nps" :sub="`Objetivo ${d.nps.objetivo} · ${d.nps.respuestas} respuestas${d.nps.cobertura_pct != null ? ' · cobertura ' + d.nps.cobertura_pct + '%' : ''}`"
+          <KpiCard label="NPS (concesionario)" icon="target" :value="d.nps.nps == null ? '—' : d.nps.nps" :sub="`Objetivo ${d.nps.objetivo} · ${d.nps.respuestas} respuestas${d.nps.cobertura_pct != null ? ' · cobertura ' + d.nps.cobertura_pct + '%' : ''}`"
             :tone="d.nps.nps == null ? 'neutral' : d.nps.nps >= d.nps.objetivo ? 'ok' : 'warn'" :to="{ path: '/posventa', query: { tab: 'nps' } }" />
+          <template v-if="d.nps.por_pregunta && d.nps.por_pregunta.respuestas">
+            <KpiCard v-for="q in PREGUNTAS_NPS" :key="q.clave" :label="`Satisfacción · ${q.rotulo}`" icon="target" :value="d.nps.por_pregunta[q.clave].nps == null ? '—' : d.nps.por_pregunta[q.clave].nps" :sub="`NPS · nota media ${d.nps.por_pregunta[q.clave].promedio == null ? '—' : d.nps.por_pregunta[q.clave].promedio}`" :to="{ path: '/posventa', query: { tab: 'nps' } }" />
+            <KpiCard label="Satisfacción · promedio" icon="target" :value="d.nps.por_pregunta.promedio_general == null ? '—' : d.nps.por_pregunta.promedio_general" :sub="`Promedio de las tres notas · ${d.nps.por_pregunta.respuestas} respuestas`" :to="{ path: '/posventa', query: { tab: 'nps' } }" />
+          </template>
           <KpiCard label="Retrabajos" icon="alert" :value="d.retrabajos.total" :sub="d.retrabajos.pct == null ? 'Sin OT en el mes' : `${d.retrabajos.pct}% de las OT`" :tone="d.retrabajos.total ? 'warn' : 'ok'" :to="{ path: '/posventa', query: { tab: 'retrabajos' } }" />
           <KpiCard label="Clientes que dejaron de venir" icon="user" :value="d.clientes_perdidos.total" :sub="`Facturaron ${moneda(d.clientes_perdidos.facturado_historico)} · más de ${d.clientes_perdidos.meses} meses`" :tone="d.clientes_perdidos.total ? 'warn' : 'ok'" :to="{ path: '/posventa', query: { tab: 'inactivos' } }" />
           <KpiCard label="Reclamos abiertos" icon="phone" :value="d.posventa.reclamos_abiertos" :sub="d.posventa.acciones_vencidas ? `${d.posventa.acciones_vencidas} acción(es) vencida(s)` : 'Sin acciones vencidas'" :tone="d.posventa.reclamos_abiertos ? 'warn' : 'ok'" :to="{ path: '/posventa', query: { tab: 'reclamos' } }" />
@@ -136,6 +140,7 @@ import { moneda, numero, porcentaje } from '../utils/formato'
 import { fechaCorta } from '../utils/esperas.js'
 import KpiCard from '../components/common/KpiCard.vue'
 import BotonExportar from '../components/common/BotonExportar.vue'
+import { PREGUNTAS_NPS } from '../utils/crm.js'
 
 const route = useRoute()
 const router = useRouter()
@@ -178,7 +183,8 @@ const hojasExport = computed(() => {
       ['Descuentos', moneda(x.mix.descuentos), ''], ['OT cerradas', x.ordenes.cerradas, `Mes anterior ${x.ordenes.cerradas_mes_anterior}`], ['Ticket promedio', moneda(x.ordenes.ticket_promedio), `${x.ordenes.sin_montos} OT sin importes`],
       ['Ocupación del taller (%)', x.ocupacion.pct, `${x.ocupacion.horas_comprometidas} h de ${x.ocupacion.horas_disponibles} h`],
       [x.servicios_en_plazo.nombre + ' (%)', x.servicios_en_plazo.pct, `${x.servicios_en_plazo.a_tiempo} de ${x.servicios_en_plazo.total} · meta ${x.servicios_en_plazo.meta_pct}%`],
-      ['NPS', x.nps.nps, `Objetivo ${x.nps.objetivo} · ${x.nps.respuestas} respuestas`], ['Retrabajos', x.retrabajos.total, x.retrabajos.pct == null ? '' : `${x.retrabajos.pct}% de las OT`],
+      ['NPS (concesionario)', x.nps.nps, `Objetivo ${x.nps.objetivo} · ${x.nps.respuestas} respuestas`],
+      ...(x.nps.por_pregunta && x.nps.por_pregunta.respuestas ? [...PREGUNTAS_NPS.map((q) => [`NPS ${q.rotulo.toLowerCase()}`, x.nps.por_pregunta[q.clave].nps, `Nota media ${x.nps.por_pregunta[q.clave].promedio ?? '—'}`]), ['Promedio de las tres notas', x.nps.por_pregunta.promedio_general, `${x.nps.por_pregunta.respuestas} respuestas`]] : []), ['Retrabajos', x.retrabajos.total, x.retrabajos.pct == null ? '' : `${x.retrabajos.pct}% de las OT`],
       ['Clientes que dejaron de venir', x.clientes_perdidos.total, `Facturaron ${moneda(x.clientes_perdidos.facturado_historico)}`], ['Reclamos abiertos', x.posventa.reclamos_abiertos, `${x.posventa.acciones_vencidas} acciones vencidas`],
       ['Llamadas atrasadas', x.posventa.llamadas_atrasadas, ''], ['Llamadas para hoy', x.posventa.llamadas_hoy, ''],
       ['Turnos del mes', x.turnos.total, `No asistió ${x.turnos.no_asistio}`], ['Conversión turno a OT (%)', x.turnos.conversion_pct, ''],

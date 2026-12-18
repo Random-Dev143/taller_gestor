@@ -18,6 +18,8 @@ Una OT con tipo de servicio "Pre-entrega" deja `unidades.fecha_entrega`; la de "
 ## Encuestas y NPS
 Toda OT controlada genera una encuesta para el día siguiente. NPS clásico = % promotores (9–10) − % detractores (1–6); objetivo configurable (85 por defecto). Es independiente de la planilla NPS del fabricante.
 
+**Tres preguntas, una tarjeta cada una** (nota de 1 a 10; al elegirla pasa a la siguiente): recomendaría la marca, la unidad y el concesionario. Si una nota es de detractor (1 a 6) la tarjeta pide el comentario antes de seguir. **El NPS interno usa solo la nota del concesionario.** Los paneles de posventa y gerencia muestran marca, unidad y concesionario por separado (NPS y nota media) y el promedio de las tres. Las respuestas anteriores, de una sola nota, cuentan como concesionario y no entran en el desglose.
+
 ## Clientes inactivos (0.1.15)
 Un cliente es inactivo si su última visita fue hace más de N meses (por defecto 12) y en el año anterior a esa última visita vino al menos M veces (por defecto 3). Los dos valores se configuran en Configuración → Posventa. Se mide por unidad de negocio: *taller* (cada OT es una visita) y *repuestos* (cada OT con repuestos facturados). Quien ya tiene turno u OT abierta no figura.
 Pestaña **Clientes inactivos**: ordenados por lo que facturaban, con botón "Llamar" que crea el seguimiento `inactivo` (idempotente). Los que cruzan el umbral recién entran solos al calendario de llamadas (una vez por hora, tope 50 por corrida); si el cliente vuelve, la llamada se cierra con "Volvió a venir".
