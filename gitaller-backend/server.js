@@ -145,6 +145,11 @@ app.use('/api/configuracion', require('./routes/configuracion'));
 // ─── RUTAS PROTEGIDAS (Requieren sesión válida y permisos específicos) ───
 
 // Agenda y Contactos
+// La ficha (legajo) de la unidad también la puede abrir quien trabaja desde la vista del taller o las OT.
+app.get('/api/unidades/:patente/legajo', requireAuth(['agenda_ver', 'agenda_gestionar', 'turno_ver', 'turno_gestionar', 'ot_ver_detalle']), async (req, res) => {
+    try { res.json(await require('./services/legajo-unidad').obtener(req.params.patente.toUpperCase())); }
+    catch (e) { res.status(e.status || 500).json({ error: e.message }); }
+});
 app.use('/api/unidades', requireAuth(['agenda_ver', 'agenda_gestionar']), require('./routes/unidades'));
 
 // RRHH y Legajos

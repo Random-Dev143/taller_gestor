@@ -37,6 +37,7 @@ describe('legajo de la unidad', () => {
         const tipos = data.cronologia.map(e => e.tipo);
         expect(tipos).toContain('ot');
         expect(tipos).toContain('turno');
+        expect(data.cronologia.filter(e => e.ot === ot && e.hito).map(e => e.tipo)).toEqual(expect.arrayContaining(['ot', 'turno']));   // hitos: turno y OT abierta
         const fechas = data.cronologia.map(e => Date.parse(e.fecha.includes('T') ? e.fecha : e.fecha.replace(' ', 'T') + 'Z'));
         expect([...fechas].sort((a, b) => b - a)).toEqual(fechas);
     });

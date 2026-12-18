@@ -46,6 +46,10 @@ async function obtener(patente) {
     const turnos = await all(
         `SELECT id, fecha_hora, tipo, estado, motivo, ot, creado_en, cancelado_motivo FROM turnos WHERE patente = ? ORDER BY fecha_hora`, [patente]);
     const turnoPorOt = turnos.reduce((m, t) => { if (t.ot) m[t.ot] = t; return m; }, {});
+    const turnoEventos = turnos.length ? await all(
+        `SELECT turno_id, tipo, detalle, usuario, ts FROM turno_eventos WHERE turno_id IN (${turnos.map(() => '?').join(',')}) ORDER BY ts, id`, turnos.map(t => t.id)) : [];
+    const asignaciones = lista.length ? await all(
+        `SELECT a.ot, a.fecha_asignacion, l.nombre FROM asignaciones a LEFT JOIN legajos l ON l.legajo = a.legajo_mecanico WHERE a.ot IN (${marcas}) ORDER BY a.fecha_asignacion, a.id`, lista) : [];
     const estados = lista.length ? await all(
         `SELECT ot, estado, ts_desde FROM estados_historial WHERE ot IN (${marcas}) ORDER BY ts_desde, id`, lista) : [];
 
@@ -76,18 +80,31 @@ async function obtener(patente) {
 
     // ── Cronología (más reciente primero) ──
     const ev = [];
-    const add = (fecha, tipo, titulo, detalle, ot) => { if (fecha) ev.push({ fecha, tipo, titulo, detalle: detalle || '', ot: ot || null }); };
+    // hito = hecho principal de la historia (turno, cambios del turno, OT creada, asignada, iniciada, finalizada).
+    // Lo demás (esperas, tareas, documentos, repuestos, llamados) es detalle y la vista lo muestra al desplegar la OT.
+    const add = (fecha, tipo, titulo, detalle, ot, hito = false) => { if (fecha) ev.push({ fecha, tipo, titulo, detalle: detalle || '', ot: ot || null, hito }); };
     for (const t of turnos) {
-        add(t.fecha_hora, 'turno', t.estado === 'cancelado' ? 'Turno cancelado' : 'Turno', [t.tipo, t.motivo, t.cancelado_motivo].filter(Boolean).join(' · '), t.ot);
+        add(t.fecha_hora, 'turno', t.estado === 'cancelado' ? 'Turno cancelado' : 'Turno', [t.tipo, t.motivo, t.cancelado_motivo].filter(Boolean).join(' · '), t.ot, true);
+    }
+    // Cambios del turno: reprogramaciones, ediciones, cancelación e inasistencia (los llamados son detalle).
+    const turnoDe = new Map(turnos.map(t => [t.id, t]));
+    const ROTULO = { reprogramado: 'Turno reprogramado', editado: 'Turno modificado', reprogramar: 'Turno a reprogramar', cancelado: 'Turno cancelado', no_asistio: 'El cliente no asistió al turno' };
+    for (const e of turnoEventos) {
+        const t = turnoDe.get(e.turno_id);
+        if (ROTULO[e.tipo]) add(e.ts, 'turno', ROTULO[e.tipo], [e.detalle, e.usuario].filter(Boolean).join(' · '), t && t.ot, true);
+        else if (e.tipo === 'llamado') add(e.ts, 'turno', 'Llamado de confirmación', e.detalle, t && t.ot);
     }
     for (const o of ordenes) {
-        add(o.fecha_apertura, 'ot', `OT ${o.ot} abierta`, [o.kilometraje ? `${o.kilometraje} km` : '', o.es_garantia ? 'Garantía' : '', o.es_retrabajo ? 'Retrabajo' : '', o.asesor ? `Asesor: ${o.asesor}` : ''].filter(Boolean).join(' · '), o.ot);
-        if (o.fecha_cierre) add(o.fecha_cierre, 'ot', `OT ${o.ot} finalizada`, o.causa || '', o.ot);
-        if (o.anulada) add(o.anulada_en || o.fecha_apertura, 'ot', `OT ${o.ot} anulada`, o.anulada_motivo || '', o.ot);
+        add(o.fecha_apertura, 'ot', `OT ${o.ot} abierta`, [o.kilometraje ? `${o.kilometraje} km` : '', o.es_garantia ? 'Garantía' : '', o.es_retrabajo ? 'Retrabajo' : '', o.asesor ? `Asesor: ${o.asesor}` : ''].filter(Boolean).join(' · '), o.ot, true);
+        if (o.fecha_cierre) add(o.fecha_cierre, 'ot', `OT ${o.ot} finalizada`, o.causa || '', o.ot, true);
+        if (o.anulada) add(o.anulada_en || o.fecha_apertura, 'ot', `OT ${o.ot} anulada`, o.anulada_motivo || '', o.ot, true);
+        const inicios = o.actividades.map(a => a.fecha_inicio).filter(Boolean).sort();
+        if (inicios.length) add(inicios[0], 'inicio', `OT ${o.ot}: trabajo iniciado`, '', o.ot, true);
         for (const a of o.actividades) if (a.fecha_fin && /final|cerrada/i.test(a.estado)) add(a.fecha_fin, 'tarea', `Tarea terminada: ${a.descripcion}`, a.mecanico || '', o.ot);
         for (const d of o.documentos) add(d.subido_en, 'documento', `${d.tipo === 'presupuesto' ? `Presupuesto v${d.version}` : 'Documento'} cargado`, [d.nombre_original, d.monto ? `$ ${d.monto}` : '', d.tipo === 'presupuesto' ? d.estado_presupuesto : ''].filter(Boolean).join(' · '), o.ot);
         for (const c of o.repuestos) add(c.fecha, 'repuesto', `Repuesto: ${c.descripcion || c.np}`, `x${c.cantidad}${c.estado === 'solicitado' ? ' (pedido, sin confirmar)' : ''}`, o.ot);
     }
+    for (const a of asignaciones) add(a.fecha_asignacion, 'asignacion', `OT ${a.ot} asignada`, a.nombre || '', a.ot, true);
     // Solo los cambios a una espera; el primer estado de cada OT es el inicial y no es un hecho nuevo.
     const vistas = new Set();
     for (const e of estados) {

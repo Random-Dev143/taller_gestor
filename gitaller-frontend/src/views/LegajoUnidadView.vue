@@ -44,22 +44,53 @@
 
       <!-- ═══ Cronología ═══ -->
       <section v-if="tab === 'cronologia'" class="card">
-        <div class="lu__chips">
-          <button v-for="t in tiposConDatos" :key="t.clave" :class="['chip', { on: filtro.includes(t.clave) }]" @click="alternarFiltro(t.clave)">
-            <AppIcon :name="t.icono" /> {{ t.texto }} · {{ conteo[t.clave] }}
-          </button>
+        <p v-if="!meses.length" class="empty-state">Todavía no hay movimientos para esta unidad.</p>
+        <div v-else class="lu__acc">
+          <button class="btn btn-ghost btn-sm" @click="abrirTodas">Desplegar todo</button>
+          <button class="btn btn-ghost btn-sm" @click="desplegadas = []">Plegar todo</button>
         </div>
-        <p v-if="!grupos.length" class="empty-state">Todavía no hay movimientos para esta unidad.</p>
-        <div v-for="g in grupos" :key="g.clave" class="lu__mes">
+        <div v-for="g in meses" :key="g.clave" class="lu__mes">
           <h4>{{ g.titulo }}</h4>
           <ol class="lu__linea">
-            <li v-for="(e, i) in g.eventos" :key="i" :class="`ev ev--${e.tipo}`">
-              <span class="ev__punto"><AppIcon :name="iconoDe(e.tipo)" /></span>
-              <div class="ev__cuerpo">
-                <div class="ev__tit">{{ e.titulo }}</div>
-                <div v-if="e.detalle" class="ev__det">{{ e.detalle }}</div>
-              </div>
-              <div class="ev__cuando">{{ fechaHora(e.fecha) }}<button v-if="e.ot" class="ev__ot" @click="irAOt(e.ot)">OT {{ e.ot }}</button></div>
+            <li v-for="it in g.items" :key="it.ot ? 'ot' + it.ot : 'ev' + it.evento.fecha + it.evento.titulo" :class="it.tipo === 'ot' ? 'ev ev--ot ev--grupo' : `ev ev--${it.evento.tipo}`">
+              <template v-if="it.tipo === 'evento'">
+                <span class="ev__punto"><AppIcon :name="iconoDe(it.evento.tipo)" /></span>
+                <div class="ev__cuerpo">
+                  <div class="ev__tit">{{ it.evento.titulo }}</div>
+                  <div v-if="it.evento.detalle" class="ev__det">{{ it.evento.detalle }}</div>
+                </div>
+                <div class="ev__cuando">{{ fechaHora(it.evento.fecha) }}</div>
+              </template>
+              <template v-else>
+                <span class="ev__punto"><AppIcon name="clipboard" /></span>
+                <div class="ev__cuerpo">
+                  <button class="ev__cab" :aria-expanded="estaDesplegada(it.ot)" @click="alternar(it.ot)">
+                    <span class="ev__flecha">{{ estaDesplegada(it.ot) ? '▾' : '▸' }}</span>
+                    <strong>OT {{ it.ot }}</strong>
+                    <span v-if="it.estado" :class="['pill', it.estado === 'Finalizada' ? 'pill--ok' : 'pill--prog']">{{ it.estado }}</span>
+                    <span v-if="it.garantia" class="pill pill--warn">Garantía</span>
+                    <span v-if="it.retrabajo" class="pill pill--warn">Retrabajo</span>
+                    <span class="ev__rango">{{ fechaHora(it.inicio) }} → {{ it.fin ? fechaHora(it.fin) : 'en curso' }}</span>
+                  </button>
+                  <div v-if="it.descripcion" class="ev__det ev__desc">{{ it.descripcion }}</div>
+                  <div v-if="estaDesplegada(it.ot)" class="ev__abierto">
+                    <ol class="ev__sub">
+                      <li v-for="(e, i) in it.hitos" :key="'h' + i"><span class="ev__subpunto"><AppIcon :name="iconoDe(e.tipo)" /></span>
+                        <div><div class="ev__tit">{{ e.titulo }}</div><div v-if="e.detalle" class="ev__det">{{ e.detalle }}</div></div>
+                        <div class="ev__cuando">{{ fechaHora(e.fecha) }}</div></li>
+                    </ol>
+                    <template v-if="it.otros.length">
+                      <h5 class="ev__otros">Otros movimientos</h5>
+                      <ol class="ev__sub ev__sub--otros">
+                        <li v-for="(e, i) in it.otros" :key="'o' + i"><span class="ev__subpunto"><AppIcon :name="iconoDe(e.tipo)" /></span>
+                          <div><div class="ev__tit">{{ e.titulo }}</div><div v-if="e.detalle" class="ev__det">{{ e.detalle }}</div></div>
+                          <div class="ev__cuando">{{ fechaHora(e.fecha) }}</div></li>
+                      </ol>
+                    </template>
+                    <button class="ev__ot" @click="irAOt(it.ot)">Ver la OT completa</button>
+                  </div>
+                </div>
+              </template>
             </li>
           </ol>
         </div>
@@ -137,7 +168,7 @@ import { parseUtc } from '../utils/fechas'
 import BotonExportar from '../components/common/BotonExportar.vue'
 import { hojaAutomatica, hojaDeResumen } from '../utils/exportar.js'
 import { moneda, numero } from '../utils/formato'
-import { TIPOS_EVENTO, filtrarEventos, agruparPorMes, contarPorTipo } from '../utils/legajoUnidad'
+import { TIPOS_EVENTO, armarCronologia, agruparItemsPorMes } from '../utils/legajoUnidad'
 
 const route = useRoute()
 const { fetchJSON, API_BASE, getToken } = useApi()
@@ -148,7 +179,7 @@ const data = ref(null)
 const cargando = ref(true)
 const error = ref('')
 const tab = ref('cronologia')
-const filtro = ref([])
+const desplegadas = ref([])   // OT desplegadas en la cronología (por defecto todas colapsadas)
 const abierta = ref(null)
 
 const fecha = (v) => (parseUtc(v) ? parseUtc(v).toLocaleDateString('es-AR') : '—')
@@ -169,9 +200,10 @@ const hojasExport = computed(() => {
   ].filter(h => h.filas.length)
 })
 const contacto = computed(() => [data.value?.unidad.contacto_nombre, data.value?.unidad.contacto_apellido].filter(Boolean).join(' '))
-const conteo = computed(() => contarPorTipo(data.value?.cronologia || []))
-const tiposConDatos = computed(() => TIPOS_EVENTO.filter(t => conteo.value[t.clave]))
-const grupos = computed(() => agruparPorMes(filtrarEventos(data.value?.cronologia || [], filtro.value)))
+const meses = computed(() => agruparItemsPorMes(armarCronologia(data.value?.cronologia || [], data.value?.ordenes || [])))
+const estaDesplegada = (ot) => desplegadas.value.includes(ot)
+const alternar = (ot) => { desplegadas.value = estaDesplegada(ot) ? desplegadas.value.filter(x => x !== ot) : [...desplegadas.value, ot] }
+const abrirTodas = () => { desplegadas.value = (data.value?.ordenes || []).map(o => o.ot) }
 const pestanias = computed(() => [
   { clave: 'cronologia', texto: 'Cronología', n: data.value.cronologia.length },
   { clave: 'ots', texto: 'Órdenes de trabajo', n: data.value.ordenes.length },
@@ -180,7 +212,6 @@ const pestanias = computed(() => [
 ])
 const puedeVerDocs = computed(() => (authStore.usuario?.permisos || []).includes('ot_documento_ver'))
 
-const alternarFiltro = (t) => { filtro.value = filtro.value.includes(t) ? filtro.value.filter(x => x !== t) : [...filtro.value, t] }
 const irAOt = async (ot) => {
   tab.value = 'ots'; abierta.value = String(ot)
   await nextTick()
@@ -254,6 +285,20 @@ onMounted(async () => {
 .ev--documento .ev__punto { border-color: var(--violet); color: var(--violet); }
 .ev--repuesto .ev__punto { border-color: var(--amber); color: var(--amber); }
 .ev--tarea .ev__punto { border-color: var(--success); color: var(--success); }
+.lu__acc { display: flex; gap: 6px; justify-content: flex-end; margin-bottom: 6px; }
+.ev--grupo { grid-template-columns: 1fr; }
+.ev__cab { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; background: none; border: 0; padding: 0; color: inherit; font: inherit; cursor: pointer; text-align: left; }
+.ev__flecha { color: var(--muted); width: 12px; }
+.ev__rango { color: var(--muted); font-size: .84rem; }
+.ev__desc { margin: 2px 0 0 20px; }
+.ev__abierto { margin: 8px 0 0 20px; padding: 8px 12px; border-left: 2px solid var(--border-soft); display: grid; gap: 8px; }
+.ev__sub { list-style: none; margin: 0; padding: 0; display: grid; gap: 8px; }
+.ev__sub li { display: grid; grid-template-columns: 22px 1fr auto; gap: 8px; align-items: start; }
+.ev__subpunto { width: 20px; height: 20px; border-radius: 50%; border: 2px solid var(--border); display: grid; place-items: center; color: var(--muted); }
+.ev__subpunto svg { width: 11px; height: 11px; }
+.ev__abierto > .ev__ot { justify-self: start; }
+.ev__otros { margin: 4px 0 0; color: var(--muted); font-size: .8rem; text-transform: uppercase; letter-spacing: .04em; }
+.ev__sub--otros { opacity: .85; }
 .ev__tit { font-weight: 600; }
 .ev__det { font-size: .86rem; color: var(--text-soft); }
 .ev__cuando { font-size: .82rem; color: var(--muted); text-align: right; display: grid; gap: 2px; justify-items: end; }

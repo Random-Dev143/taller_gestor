@@ -81,7 +81,7 @@
       <ul>
         <li v-for="e in lt.esperas" :key="e.ot">
           <button class="tg__chipot" :style="{ '--c': colorOt(e.ot) }" @click="otAbierta = e.ot">{{ e.ot }}</button>
-          <span class="tg__e-patente">{{ e.patente }}</span>
+          <router-link class="tg__e-patente" :to="`/unidades/${encodeURIComponent(e.patente)}`" title="Abrir la ficha de la unidad">{{ e.patente }}</router-link>
           <span>{{ tipoTxt(e.tipo) }}</span>
           <span :class="{ 'tg__venc': e.vencida }">{{ e.fecha_estimada ? (e.vencida ? 'venció el ' : 'llega el ') + corta(e.fecha_estimada) : 'sin fecha estimada' }}</span>
           <span class="text-muted">{{ e.horas_pendientes }} h pendientes</span>

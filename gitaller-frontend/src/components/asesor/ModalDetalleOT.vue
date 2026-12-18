@@ -29,7 +29,7 @@
 
         <div v-if="data.ot !== '0000'" class="info-grid">
           <p><strong>Cliente:</strong> {{ data.cliente }}</p>
-          <p><strong>Patente:</strong> {{ data.patente }} <router-link v-can="'agenda_ver'" class="link-legajo" :to="`/unidades/${encodeURIComponent(data.patente)}?ot=${encodeURIComponent(data.ot)}`" @click="$emit('close')">Ver legajo de la unidad</router-link></p>
+          <p><strong>Patente:</strong> {{ data.patente }} <router-link class="btn btn-secondary btn-sm link-legajo" :to="`/unidades/${encodeURIComponent(data.patente)}?ot=${encodeURIComponent(data.ot)}`" @click="$emit('close')">Ficha de la unidad</router-link></p>
           <p :title="$unidadCompleta(data.unidad)"><strong>Unidad:</strong> {{ $modelo(data.unidad) }}</p>
           <p><strong>Asesor:</strong> {{ data.asesor_legajo }}</p>
           <p><strong>Garantía:</strong> {{ data.es_garantia ? 'Sí' : 'No' }}</p>
