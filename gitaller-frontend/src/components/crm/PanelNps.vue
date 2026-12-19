@@ -33,6 +33,10 @@
           </tbody>
         </table>
       </div>
+      <p v-if="d.descartadas && (d.descartadas.total || d.no_atendieron)" class="pn__aviso pn__aviso--sec">
+        En el período: <strong>{{ d.descartadas.total }}</strong> encuesta(s) descartada(s)<template v-if="d.descartadas.por_motivo.length"> ({{ d.descartadas.por_motivo.map(m => `${m.motivo}: ${m.n}`).join(', ') }})</template>
+        y <strong>{{ d.no_atendieron }}</strong> cliente(s) que no atendieron las 3 llamadas. Las descartadas no cuentan para la cobertura.
+      </p>
       <p v-if="d.pendientes_de_llamar" class="pn__aviso">Hay {{ d.pendientes_de_llamar }} encuesta(s) esperando la llamada. <router-link :to="{ query: { tab: 'llamadas' } }">Ir a llamadas</router-link></p>
 
       <div class="card pn__serie">
@@ -122,7 +126,7 @@ onMounted(cargar)
 const hojasExport = computed(() => !d.value ? [] : [
   { nombre: 'Resumen', columnas: [{ t: 'Indicador', v: 0 }, { t: 'Valor', v: 1 }], filas: [
     ['NPS', d.value.nps], ['Objetivo', d.value.objetivo], ['Respuestas', d.value.total], ['Promotores', d.value.promotores], ['Neutros', d.value.neutros],
-    ['Detractores', d.value.detractores], ['Promedio', d.value.promedio], ['Cobertura (%)', d.value.cobertura_pct], ['Pendientes de llamar', d.value.pendientes_de_llamar]] },
+    ['Detractores', d.value.detractores], ['Promedio', d.value.promedio], ['Cobertura (%)', d.value.cobertura_pct], ['Pendientes de llamar', d.value.pendientes_de_llamar], ['Descartadas', d.value.descartadas ? d.value.descartadas.total : 0], ['No atendieron (3 llamadas)', d.value.no_atendieron || 0]] },
   ...(d.value.por_pregunta && d.value.por_pregunta.respuestas ? [{ nombre: 'Por pregunta', columnas: [{ t: 'Pregunta', v: 0 }, { t: 'Nota media', v: 1, tipo: 'numero' }, { t: 'Promotores', v: 2, tipo: 'entero' }, { t: 'Neutros', v: 3, tipo: 'entero' }, { t: 'Detractores', v: 4, tipo: 'entero' }, { t: 'NPS', v: 5, tipo: 'numero' }],
     filas: [...PREGUNTAS_NPS.map((q) => { const x = d.value.por_pregunta[q.clave]; return [q.rotulo, x.promedio, x.promotores, x.neutros, x.detractores, x.nps] }), ['Promedio de las tres', d.value.por_pregunta.promedio_general, null, null, null, null]] }] : []),
   { nombre: 'Por mes', columnas: [{ t: 'Mes', v: 'mes' }, { t: 'Respuestas', v: 'total', tipo: 'entero' }, { t: 'Promotores', v: 'promotores', tipo: 'entero' }, { t: 'Neutros', v: 'neutros', tipo: 'entero' }, { t: 'Detractores', v: 'detractores', tipo: 'entero' }, { t: 'NPS', v: 'nps', tipo: 'numero' }], filas: d.value.meses },

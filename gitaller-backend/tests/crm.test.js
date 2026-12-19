@@ -196,7 +196,9 @@ describe('encuestas y NPS', () => {
         await post(`/api/ordenes/${OT}/controlar`, { jefe_legajo: 'ADMIN' }, { token });
         const s = await seguimientos(`tipo=encuesta&patente=${PAT}`);
         expect(s).toHaveLength(1);
-        expect(s[0]).toMatchObject({ ot: OT, fecha_objetivo: enDias(1) });
+        expect(s[0]).toMatchObject({ ot: OT });
+        expect(s[0].fecha_objetivo > enDias(0)).toBe(true);                      // el día hábil siguiente
+        expect(new Date(`${s[0].fecha_objetivo}T12:00:00`).getDay()).not.toBe(0);  // nunca un domingo
         seg = s[0];
     });
 

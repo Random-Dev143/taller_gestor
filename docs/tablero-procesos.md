@@ -17,6 +17,8 @@ comienza una tarea, controla la OT, carga la factura, entrega).
 | A facturar | Controlada (o con factura pero con pendientes). |
 | Listo para la entrega | Con N.º de factura y sin pendientes. **Entregar** la saca del tablero. |
 
+En el menú lateral (Taller) hay accesos directos a **Check de repuestos** y **Facturación**, que abren esas vistas del tablero.
+
 Sale del tablero: turno cancelado o sin asistencia, OT anulada, OT entregada, turno vencido hace más de 3 días sin OT.
 Las OT finalizadas antes de esta versión se consideran entregadas (el tablero arranca con lo que está en curso).
 
@@ -26,6 +28,13 @@ Las OT finalizadas antes de esta versión se consideran entregadas (el tablero a
 * Check de repuestos (Sí / No): `repuesto_confirmar`.
 * Diagnóstico hecho y Entregar: `tablero_gestionar`. Ver: `tablero_ver`.
 * N.º de factura y cuenta corriente (C/C) del cliente: `factura_cargar`.
+
+## Indicadores
+Pestaña **Indicadores** (menú Taller → *Indicadores de procesos*). Salen del historial del tablero, con período a elección (7, 30, 90 días o fechas) y exportación a Excel o PDF.
+Tiempos por etapa (repuestos, diagnóstico, espera, proceso, control, facturación, entrega), pausas por motivo, del turno a la entrega (general y por tipo),
+dónde se acumula el trabajo ahora, ingresos y entregas por semana, confirmación de repuestos, retrocesos y quién mueve el tablero.
+Los tiempos son corridos (reloj) y cuentan solo las etapas ya terminadas en el período.
+La **rueda** (botón *Indicadores*) activa o desactiva cada uno; es una preferencia por usuario y lo desactivado no se calcula.
 
 ## Auditoría
 `tablero_movimientos` guarda cada paso de cada tarjeta: fecha y hora, etapa de → a, quién, si fue automático o manual y la causa.

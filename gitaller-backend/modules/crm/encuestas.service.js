@@ -6,12 +6,15 @@
 const { run, all, get, withTransaction } = require('../../config/database');
 const configModulos = require('../../services/config-modulos');
 const f = require('./fechas');
+const { proximoDiaHabil } = require('./dias-habiles');
+const { MOTIVOS, calcularMotivo } = require('../../services/nps-motivos');
 
 async function crearParaOt(ot) {
     const o = await get(`SELECT o.ot, o.patente, o.asesor_legajo, COALESCE(o.anulada,0) AS anulada, u.cliente_id FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente WHERE o.ot = ?`, [ot]);
     if (!o || o.ot === '0000' || o.anulada) return null;
+    // La llamada es el día hábil siguiente al control (sin domingos ni feriados; el sábado según Configuración).
     const r = await run(`INSERT OR IGNORE INTO seguimientos (tipo, clave, cliente_id, patente, ot, fecha_objetivo, datos) VALUES ('encuesta', ?, ?, ?, ?, ?, ?)`,
-        [`encuesta:${ot}`, o.cliente_id, o.patente, ot, f.sumarDias(f.hoy(), 1), JSON.stringify({ asesor_legajo: o.asesor_legajo })]);
+        [`encuesta:${ot}`, o.cliente_id, o.patente, ot, await proximoDiaHabil(f.hoy()), JSON.stringify({ asesor_legajo: o.asesor_legajo })]);
     return r.changes ? { creada: true } : { creada: false };
 }
 
@@ -59,6 +62,36 @@ async function cargar(seguimientoId, { nota, notas, comentario, comentarios } = 
     return { status: 'Encuesta cargada', nota: n, promedio: detalle.promedio == null ? null : detalle.promedio, categoria: categoria(n) };
 }
 
+// ── Descartar una encuesta ──
+// Se descarta por las mismas causas que usa la planilla de NPS automático (services/nps-motivos). "Abierta" no aplica: la OT ya está controlada.
+const MOTIVOS_DESCARTE = MOTIVOS.filter((m) => m !== 'Abierta');
+
+async function motivoSugerido(seguimientoId) {
+    const s = await get(`SELECT ot FROM seguimientos WHERE id = ? AND tipo = 'encuesta'`, [seguimientoId]);
+    if (!s) throw f.falla(404, 'La encuesta no existe.');
+    const o = await get(`SELECT o.ot, o.es_garantia, o.es_no_iveco, o.fecha_cierre, o.anulada, o.motivo_descarte_manual, c.nombre AS cliente
+                         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id WHERE o.ot = ?`, [s.ot]);
+    if (!o) return { motivo: '', motivos: MOTIVOS_DESCARTE };
+    const tareas = (await all(`SELECT descripcion FROM actividades WHERE ot = ?`, [s.ot])).map((t) => t.descripcion);
+    const m = calcularMotivo({ orden: o, cliente: o.cliente, tareas });
+    return { motivo: MOTIVOS_DESCARTE.includes(m) ? m : '', motivos: MOTIVOS_DESCARTE };
+}
+
+async function descartar(seguimientoId, { motivo, nota } = {}, usuario = '') {
+    const s = await get(`SELECT * FROM seguimientos WHERE id = ? AND tipo = 'encuesta'`, [seguimientoId]);
+    if (!s) throw f.falla(404, 'La encuesta no existe.');
+    if (s.estado === 'cerrado') throw f.falla(409, 'Esta encuesta ya está cerrada.');
+    if (!MOTIVOS_DESCARTE.includes(motivo)) throw f.falla(400, `Elegí un motivo de descarte: ${MOTIVOS_DESCARTE.join(', ')}.`);
+    const detalle = f.texto(nota, 300);
+    if (motivo === 'Otros' && detalle.length < 3) throw f.falla(400, 'Con el motivo "Otros" contá en una línea por qué se descarta.');
+    await withTransaction(async () => {
+        await run(`INSERT INTO seguimiento_contactos (seguimiento_id, usuario, resultado, nota) VALUES (?, ?, 'descartada', ?)`, [s.id, usuario, `${motivo}${detalle ? ' — ' + detalle : ''}`]);
+        await run(`UPDATE seguimientos SET estado = 'cerrado', resultado = ?, nota = ?, cerrado_en = CURRENT_TIMESTAMP, cerrado_por = ? WHERE id = ?`,
+            [`Descartada: ${motivo}`, detalle || s.nota, usuario, s.id]);
+    });
+    return { status: 'Encuesta descartada', motivo };
+}
+
 const calcularNps = (p, n, d) => { const t = p + n + d; return t ? Math.round(1000 * (p - d) / t) / 10 : null; };
 
 async function resumen({ desde, hasta, asesor } = {}) {
@@ -74,8 +107,19 @@ async function resumen({ desde, hasta, asesor } = {}) {
 
     const g = forma(await get(`SELECT ${agg()} FROM encuestas_respuestas e WHERE ${where}`, p));
     const controladas = await get(`SELECT COUNT(*) AS n FROM ordenes o WHERE o.controlada = 1 AND o.ot != '0000' AND COALESCE(o.anulada,0) = 0
+                                   AND NOT EXISTS (SELECT 1 FROM seguimientos s WHERE s.tipo = 'encuesta' AND s.ot = o.ot AND s.estado = 'cerrado' AND s.resultado LIKE 'Descartada:%')
                                    AND date(o.fecha_cierre, 'localtime') >= ? AND date(o.fecha_cierre, 'localtime') <= ? ${asesor ? 'AND o.asesor_legajo = ?' : ''}`, asesor ? [ini, fin, asesor] : [ini, fin]);
     const pendientes = await get(`SELECT COUNT(*) AS n FROM seguimientos WHERE tipo = 'encuesta' AND estado = 'pendiente'`);
+    // Encuestas que se cerraron sin respuesta en el período: descartadas (con su causa) y clientes que no atendieron las 3 llamadas.
+    const cerradas = await all(`SELECT resultado, COUNT(*) AS n FROM seguimientos WHERE tipo = 'encuesta' AND estado = 'cerrado'
+                                AND (resultado LIKE 'Descartada:%' OR resultado LIKE 'No atendió%') AND date(cerrado_en, 'localtime') >= ? AND date(cerrado_en, 'localtime') <= ? GROUP BY resultado`, [ini, fin]);
+    const descartadas = { total: 0, por_motivo: [] };
+    let noAtendieron = 0;
+    for (const c of cerradas) {
+        if (c.resultado.startsWith('Descartada:')) { descartadas.total += c.n; descartadas.por_motivo.push({ motivo: c.resultado.slice(12), n: c.n }); }
+        else noAtendieron += c.n;
+    }
+    descartadas.por_motivo.sort((a, b) => b.n - a.n);
 
     const desdeSerie = f.sumarMeses(fin.slice(0, 8) + '01', -11);
     const meses = await all(`SELECT strftime('%Y-%m', e.fecha, 'localtime') AS mes, ${agg()} FROM encuestas_respuestas e
@@ -102,11 +146,11 @@ async function resumen({ desde, hasta, asesor } = {}) {
         desde: ini, hasta: fin, objetivo: cfg.nps_objetivo, ...g,
         cumple: g.nps == null ? null : g.nps >= cfg.nps_objetivo,
         controladas: controladas.n, cobertura_pct: controladas.n ? Math.round(1000 * g.total / controladas.n) / 10 : null,
-        pendientes_de_llamar: pendientes.n,
+        pendientes_de_llamar: pendientes.n, descartadas, no_atendieron: noAtendieron,
         meses: meses.map(m => ({ mes: m.mes, ...forma(m) })),
         por_asesor: porAsesor.map(a => ({ legajo: a.legajo, nombre: a.nombre, ...forma(a) })),
         detractores_recientes: detractores
     };
 }
 
-module.exports = { crearParaOt, cargar, resumen, categoria, calcularNps, promedio3, PREGUNTAS };
+module.exports = { crearParaOt, cargar, descartar, motivoSugerido, MOTIVOS_DESCARTE, resumen, categoria, calcularNps, promedio3, PREGUNTAS };

@@ -4,6 +4,7 @@ const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const t = require('./tablero.service');
 const correo = require('./correo.service');
+const indic = require('./indicadores.service');
 
 const ver = requireAuth(['tablero_ver', 'tablero_gestionar']);
 const gestionar = requireAuth(['tablero_gestionar']);
@@ -22,6 +23,8 @@ const manejar = (fn) => async (req, res) => {
 };
 const num = (v) => Number(v);
 
+router.get('/indicadores', ver, manejar(async (req, res) => res.json(await indic.indicadores(req.usuario, req.query))));
+router.put('/indicadores/preferencias', ver, manejar(async (req, res) => res.json(await indic.guardarPreferencias(req.usuario, (req.body || {}).activos))));
 router.get('/', ver, manejar(async (req, res) => res.json(await t.tablero())));
 router.get('/tarjetas/:id/historial', ver, manejar(async (req, res) => res.json(await t.historial(num(req.params.id)))));
 router.post('/tarjetas/:id/entregar', gestionar, manejar(async (req, res) => res.json(await t.entregar(num(req.params.id), req.usuario))));

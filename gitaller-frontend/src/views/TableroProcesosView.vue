@@ -12,7 +12,8 @@
       </div>
     </header>
 
-    <div v-if="cargando && !datos" class="loading-state"><div class="spinner"></div>Armando el tablero...</div>
+    <PanelIndicadores v-if="tab === 'indicadores'" />
+    <div v-else-if="cargando && !datos" class="loading-state"><div class="spinner"></div>Armando el tablero...</div>
     <p v-else-if="error" class="empty-state">{{ error }}</p>
 
     <!-- ═══ TABLERO ═══ -->
@@ -21,8 +22,10 @@
         <input v-model="q" type="search" class="form-control tp__buscar" placeholder="Buscar por turno, OT, cliente, patente o mecánico…" aria-label="Buscar en el tablero" />
         <span class="tp__ayuda">Se actualiza solo cada minuto.</span>
       </div>
-      <div class="tp__tablero">
-        <section v-for="e in datos.etapas" :key="e.clave" :class="['col', `col--${e.clave}`]">
+      <div v-for="b in bandas" :key="b.titulo" class="banda">
+      <h3 class="banda__tit">{{ b.titulo }}</h3>
+      <div class="tp__tablero" :style="{ gridTemplateColumns: b.cols }">
+        <section v-for="e in b.etapas" :key="e.clave" :class="['col', `col--${e.clave}`]">
           <header class="col__cab" :title="e.ayuda">
             <strong>{{ e.titulo }}</strong><span class="col__n">{{ columnas[e.clave].length }}</span>
           </header>
@@ -53,6 +56,7 @@
             <p v-if="!columnas[e.clave].length" class="col__vacia">—</p>
           </div>
         </section>
+      </div>
       </div>
     </template>
 
@@ -164,9 +168,11 @@
 
 <script setup>
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
+import PanelIndicadores from '../components/tablero/PanelIndicadores.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
 import { agruparPorEtapa, tiempoEnEtapa, titulo, filtrarTarjetas, MOVIMIENTO_TXT } from '../utils/tablero'
 import { parseUtc } from '../utils/fechas'
@@ -187,7 +193,13 @@ const fechaHora = (v) => {
   return d ? d.toLocaleString('es-AR', { day: 'numeric', month: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''
 }
 
-const tab = ref('tablero')
+const route = useRoute()
+const router = useRouter()
+const VISTAS = ['tablero', 'repuestos', 'facturas', 'indicadores']
+const tab = ref(VISTAS.includes(route.query.vista) ? route.query.vista : 'tablero')
+// La pestaña y el menú lateral van juntos: ?vista=repuestos | facturas (sin parámetro = tablero).
+watch(() => route.query.vista, (v) => { const n = VISTAS.includes(v) ? v : 'tablero'; if (n !== tab.value) tab.value = n })
+watch(tab, (t) => { if ((route.query.vista || 'tablero') !== t) router.replace({ path: route.path, query: t === 'tablero' ? {} : { vista: t } }) })
 const datos = ref(null)
 const cargando = ref(false)
 const error = ref('')
@@ -227,10 +239,22 @@ const grupos = (clave) => {
 const etapaTitulo = (c) => ((datos.value?.etapas || []).find(e => e.clave === c) || {}).titulo || c
 const pendRep = computed(() => (datos.value ? datos.value.tarjetas.filter(t => t.rep_pend > 0).length : 0))
 const sinFactura = computed(() => (datos.value ? datos.value.conteo.a_facturar : 0))
+// Dos franjas para que entre en pantalla: lo previo a la OT y lo que ya está en el taller.
+// Las columnas vacías se angostan y las que tienen tarjetas se reparten el ancho.
+const PREVIAS = ['turno', 'n3', 'n2', 'n1', 'hoy', 'repuestos', 'diagnostico']
+const bandas = computed(() => {
+  const et = datos.value ? datos.value.etapas : []
+  const arma = (titulo, lista) => ({
+    titulo, etapas: lista,
+    cols: lista.map(e => (columnas.value[e.clave] || []).length ? 'minmax(0, 1fr)' : 'minmax(0, .65fr)').join(' ')
+  })
+  return [arma('Antes de la OT', et.filter(e => PREVIAS.includes(e.clave))), arma('Con la OT en el taller', et.filter(e => !PREVIAS.includes(e.clave)))]
+})
 const pestanias = computed(() => [
   { clave: 'tablero', texto: 'Tablero', n: 0 },
   { clave: 'repuestos', texto: 'Repuestos', n: pendRep.value },
-  { clave: 'facturas', texto: 'Facturas', n: sinFactura.value }
+  { clave: 'facturas', texto: 'Facturas', n: sinFactura.value },
+  { clave: 'indicadores', texto: 'Indicadores', n: 0 }
 ])
 
 const cargar = async () => {
@@ -303,7 +327,7 @@ onBeforeUnmount(() => clearInterval(timer))
 .tp__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }
 .tp__titulo { margin: 0; }
 .tp__sub { margin: 4px 0 0; color: var(--muted); font-size: .85rem; max-width: 720px; }
-.tp__tabs { display: flex; gap: 4px; }
+.tp__tabs { display: flex; gap: 6px; flex-wrap: wrap; flex-basis: 100%; order: 3; }
 .tp__tab { background: var(--surface); border: 1px solid var(--border-soft); color: inherit; padding: 6px 14px; border-radius: 8px; cursor: pointer; font: inherit; }
 .tp__tab--on { border-color: var(--primary, #3b82f6); background: rgba(59, 130, 246, .12); }
 .tp__n { margin-left: 6px; background: var(--danger, #ef4444); color: #fff; border-radius: 10px; padding: 0 7px; font-size: .75rem; }
@@ -313,9 +337,11 @@ onBeforeUnmount(() => clearInterval(timer))
 .tp__solo { display: flex; gap: 6px; align-items: center; font-size: .85rem; cursor: pointer; }
 .tp__solo input { width: auto; }
 
-.tp__tablero { display: flex; gap: 10px; overflow-x: auto; padding-bottom: 10px; align-items: flex-start; }
-.col { flex: 0 0 218px; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; display: flex; flex-direction: column; max-height: calc(100vh - 230px); }
-.col__cab { display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); position: sticky; top: 0; }
+.banda__tit { margin: 4px 0 6px; font-size: .8rem; text-transform: uppercase; letter-spacing: .05em; color: var(--muted); }
+.tp__tablero { display: grid; gap: 8px; align-items: start; }
+.col { min-width: 0; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; display: flex; flex-direction: column; max-height: 46vh; }
+.col__cab strong { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; font-size: .85rem; }
+.col__cab { gap: 4px; display: flex; justify-content: space-between; align-items: center; padding: 8px 10px; border-bottom: 1px solid var(--border-soft); position: sticky; top: 0; }
 .col__n { background: var(--border-soft); border-radius: 10px; padding: 0 8px; font-size: .78rem; }
 .col__cuerpo { padding: 8px; display: grid; gap: 8px; overflow-y: auto; }
 .col__vacia { color: var(--muted); text-align: center; margin: 4px 0; }
@@ -329,7 +355,8 @@ onBeforeUnmount(() => clearInterval(timer))
 .tarj--gar { border-left: 3px solid #f59e0b; }
 .tarj__fila { display: flex; justify-content: space-between; gap: 8px; }
 .tarj__tiempo { color: var(--muted); font-size: .75rem; white-space: nowrap; }
-.tarj__cli { font-size: .84rem; }
+.tarj__cli { font-size: .84rem; overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.tarj { overflow-wrap: anywhere; }
 .tarj__uni, .tarj__sub { color: var(--muted); font-size: .78rem; }
 .tarj__chips { display: flex; flex-wrap: wrap; gap: 4px; margin-top: 2px; }
 .chip { font-size: .7rem; padding: 1px 7px; border-radius: 10px; background: var(--border-soft); }

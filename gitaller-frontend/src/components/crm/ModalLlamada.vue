@@ -32,13 +32,13 @@
           Antes venía seguido: {{ s.datos.visitas_previas }} visitas en el año previo<template v-if="s.datos.facturado">, {{ moneda(s.datos.facturado) }} facturados en total</template>.
           Preguntar qué pasó y si podemos ayudarlo.
         </li>
-        <li>Llamada prevista: {{ fechaCorta(s.fecha_objetivo) }}<template v-if="s.intentos"> · {{ s.intentos }} intento(s) sin respuesta</template></li>
+        <li>Llamada prevista: {{ fechaCorta(s.fecha_objetivo) }}<template v-if="s.intentos"> · {{ s.intentos }} intento(s) sin respuesta<template v-if="s.tipo === 'encuesta'"> (la 3.ª es la última)</template></template></li>
       </ul>
 
       <!-- Encuesta: tres tarjetas (marca, unidad, concesionario); al elegir la nota pasa a la siguiente.
            Si la nota es de detractor (1 a 6) la tarjeta pide el comentario antes de seguir. -->
       <template v-if="s.tipo === 'encuesta'">
-        <div v-if="paso < PREGUNTAS_NPS.length" class="ml__tarjeta" role="group" :aria-label="`Pregunta ${paso + 1} de ${PREGUNTAS_NPS.length}`">
+        <div v-if="paso < PREGUNTAS_NPS.length && !descartando" class="ml__tarjeta" role="group" :aria-label="`Pregunta ${paso + 1} de ${PREGUNTAS_NPS.length}`">
           <small class="sub">Pregunta {{ paso + 1 }} de {{ PREGUNTAS_NPS.length }} · nota de 1 a 10</small>
           <p class="ml__pregunta">{{ actual.texto }}</p>
           <div class="ml__notas" role="radiogroup" :aria-label="actual.texto">
@@ -53,7 +53,7 @@
             <button v-if="paso > 0" class="btn btn-ghost btn-sm" type="button" @click="paso--">← Anterior</button>
           </div>
         </div>
-        <div v-else class="ml__tarjeta">
+        <div v-else-if="!descartando" class="ml__tarjeta">
           <ul class="ml__resumen">
             <li v-for="(p, i) in PREGUNTAS_NPS" :key="p.clave"><span>{{ p.rotulo }}</span><strong :class="categoriaNps(notas[p.clave])">{{ notas[p.clave] }}</strong><button class="btn btn-ghost btn-sm" type="button" @click="paso = i">Cambiar</button></li>
           </ul>
@@ -64,10 +64,31 @@
           </div>
         </div>
         <p v-if="error" class="error-msg">{{ error }}</p>
-        <div class="ml__acc">
+        <div v-if="descartando" class="ml__tarjeta" role="group" aria-label="Descartar la encuesta">
+          <p class="ml__pregunta">¿Por qué se descarta?</p>
+          <div class="form-group">
+            <label for="ml-motivo">Causa (las mismas del NPS automático)</label>
+            <select id="ml-motivo" v-model="motivoDescarte" class="form-control">
+              <option value="" disabled>Elegí una causa…</option>
+              <option v-for="m in motivos" :key="m" :value="m">{{ m }}</option>
+            </select>
+            <small v-if="sugerido" class="sub">Según los datos de la OT sugerimos: <strong>{{ sugerido }}</strong>.</small>
+          </div>
+          <div class="form-group">
+            <label for="ml-detalle">Detalle {{ motivoDescarte === 'Otros' ? '(obligatorio)' : '(opcional)' }}</label>
+            <input id="ml-detalle" type="text" v-model="detalleDescarte" maxlength="300" />
+          </div>
+          <div class="ml__acc">
+            <button class="btn btn-primary" :disabled="enviando" @click="descartar">Descartar encuesta</button>
+            <button class="btn btn-ghost" :disabled="enviando" @click="descartando = false">Cancelar</button>
+          </div>
+        </div>
+        <p class="sub ml__reglas">Si no atiende, se vuelve a llamar el próximo día hábil. La 3.ª llamada es la última: queda como «No atendió».</p>
+        <div v-if="!descartando" class="ml__acc">
           <button v-if="paso >= PREGUNTAS_NPS.length" class="btn btn-primary" :disabled="enviando" @click="cargarEncuesta">Guardar respuesta</button>
-          <button class="btn btn-ghost" :disabled="enviando" @click="contacto('no_atiende')">No atiende</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="contacto('no_atiende')">No atiende ({{ (s.intentos || 0) + 1 }}.ª llamada de 3)</button>
           <button class="btn btn-ghost" :disabled="enviando" @click="contacto('rechazo')">No quiere responder</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="abrirDescarte">Descartar…</button>
         </div>
       </template>
 
@@ -134,8 +155,22 @@ const seguir = () => {
   paso.value++
 }
 const historial = ref([])
+const descartando = ref(false), motivos = ref([]), sugerido = ref(''), motivoDescarte = ref(''), detalleDescarte = ref('')
+const abrirDescarte = async () => {
+  error.value = ''; descartando.value = true
+  try {
+    const r = await fetchJSON(`/crm/encuestas/${s.id}/motivo-sugerido`)
+    motivos.value = r.motivos; sugerido.value = r.motivo
+    if (r.motivo && !motivoDescarte.value) motivoDescarte.value = r.motivo
+  } catch (err) { error.value = errMsg(err) }
+}
+const descartar = () => {
+  if (!motivoDescarte.value) { error.value = 'Elegí la causa del descarte.'; return }
+  if (motivoDescarte.value === 'Otros' && detalleDescarte.value.trim().length < 3) { error.value = 'Con «Otros» contá en una línea por qué se descarta.'; return }
+  enviar(`/crm/encuestas/${s.id}/descartar`, { motivo: motivoDescarte.value, nota: detalleDescarte.value }, 'Encuesta descartada')
+}
 const wa = computed(() => enlaceWhatsapp(s.telefono))
-const TXT = { agendo: 'Agendó turno', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere', no_corresponde: 'No corresponde', encuesta: 'Encuesta' }
+const TXT = { agendo: 'Agendó turno', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere', no_corresponde: 'No corresponde', encuesta: 'Encuesta', descartada: 'Encuesta descartada' }
 const textoResultado = (r) => TXT[r] || r
 const fechaHora = (v) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '')
 
@@ -183,6 +218,7 @@ const cargarEncuesta = () => {
 .ml__resumen strong.promotor { color: var(--ok, #15803d); }
 .ml__acc { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 8px; }
 .ml__turno { display: inline-block; margin-top: 8px; }
+.ml__reglas { margin: 8px 0 0; font-size: .8rem; }
 .ml__hist { margin-top: 16px; border-top: 1px solid var(--border-soft); padding-top: 8px; font-size: .82rem; }
 .ml__hist h3 { margin: 0 0 4px; font-size: .85rem; }
 .ml__hist ul { margin: 0; padding-left: 16px; display: grid; gap: 2px; }

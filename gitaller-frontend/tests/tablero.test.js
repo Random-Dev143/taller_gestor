@@ -43,3 +43,11 @@ test('el texto de un movimiento dice de dónde a dónde pasó', () => {
   assert.equal(MOVIMIENTO_TXT({ etapa_de: null, etapa_a: 'n3' }, etapas), 'Entra en N-3')
   assert.equal(MOVIMIENTO_TXT({ etapa_de: 'listo', etapa_a: 'cerrada', subestado: 'Entregada' }, etapas), 'Listo para la entrega → Sale del tablero (Entregada)')
 })
+
+test('formatoHoras: minutos, horas y días', async () => {
+  const { formatoHoras } = await import('../src/utils/tablero.js')
+  assert.equal(formatoHoras(null), '—')
+  assert.equal(formatoHoras(0.5), '30 min')
+  assert.equal(formatoHoras(3.44), '3,4 h')
+  assert.equal(formatoHoras(60), '2,5 d')
+})

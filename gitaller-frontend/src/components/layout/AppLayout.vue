@@ -86,7 +86,10 @@ const GRUPOS = [
   ] },
   { titulo: 'Taller', items: [
     { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
-    { to: '/tablero-procesos', icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
+    { to: '/tablero-procesos', path: '/tablero-procesos', vista: 'tablero', icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
+    { to: '/tablero-procesos?vista=repuestos', path: '/tablero-procesos', vista: 'repuestos', icon: 'box', texto: 'Check de repuestos', permisos: ['tablero_ver', 'tablero_gestionar', 'repuesto_confirmar'] },
+    { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', vista: 'facturas', icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'] },
+    { to: '/tablero-procesos?vista=indicadores', path: '/tablero-procesos', vista: 'indicadores', icon: 'trend', texto: 'Indicadores de procesos', permisos: ['tablero_ver', 'tablero_gestionar'] },
     { to: '/taller', icon: 'users', texto: 'Vista general', permisos: ['turno_ver', 'turno_gestionar'] },
     { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
     { to: '/repuestos', icon: 'box', texto: 'Repuestos', permisos: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'], badge: 'repuestos', modulo: 'repuestos' },
@@ -120,7 +123,7 @@ const puede = (lista) => lista.some(p => permisosUsuario.value.includes(p))
 const gruposVisibles = computed(() =>
   GRUPOS.map(g => ({ ...g, items: g.items.filter(i => puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value)) })).filter(g => g.items.length > 0))
 
-const esActivo = (it) => it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
+const esActivo = (it) => it.vista ? route.path === it.path && (route.query.vista || 'tablero') === it.vista : it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
 
 const iniciales = computed(() => {
   const n = authStore.usuario?.nombre_completo || authStore.usuario?.email || '?'

@@ -40,3 +40,12 @@ export const MOVIMIENTO_TXT = (m, etapas) => {
   const sub = m.subestado ? ` (${m.subestado})` : ''
   return m.etapa_de ? `${nombre(m.etapa_de)} → ${nombre(m.etapa_a)}${sub}` : `Entra en ${nombre(m.etapa_a)}${sub}`
 }
+
+// Horas → texto corto para los indicadores: "25 min", "3,4 h", "2,5 d".
+export function formatoHoras(h) {
+  if (h == null || Number.isNaN(h)) return '—'
+  const n = (x) => String(Math.round(x * 10) / 10).replace('.', ',')
+  if (h < 1) return `${Math.round(h * 60)} min`
+  if (h < 48) return `${n(h)} h`
+  return `${n(h / 24)} d`
+}

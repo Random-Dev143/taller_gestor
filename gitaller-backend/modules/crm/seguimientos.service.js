@@ -16,6 +16,7 @@ const TIPOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo'];
 const HORIZONTE_DIAS = 30;      // se generan las llamadas que caen dentro de este horizonte
 const VENCIDO_MAX_DIAS = 365;   // servicios vencidos hace más que esto ya son clientes perdidos (otro módulo)
 const MAX_INTENTOS = 3;
+const { proximoDiaHabil } = require('./dias-habiles');
 let ultimaSync = 0, enCurso = null;
 const generadoresExtra = [];    // otros módulos (clientes inactivos) se enganchan acá
 const registrarGenerador = (fn) => generadoresExtra.push(fn);
@@ -176,8 +177,13 @@ async function registrarContacto(id, { resultado, nota, fecha_nueva } = {}, usua
         fechaObjetivo = fecha_nueva; estado = 'pendiente';
     } else { // no_atiende
         intentos += 1;
-        if (intentos >= MAX_INTENTOS) { estado = 'cerrado'; cerrar = true; texto = `Sin respuesta tras ${intentos} intentos`; }
-        else { fechaObjetivo = f.sumarDias(f.hoy(), 1); estado = 'pendiente'; }
+        if (intentos >= MAX_INTENTOS) {
+            estado = 'cerrado'; cerrar = true;
+            texto = s.tipo === 'encuesta' ? `No atendió (${intentos} llamadas)` : `Sin respuesta tras ${intentos} intentos`;
+        } else {
+            // Encuestas: si no atiende, la próxima llamada es el siguiente día hábil (la 3.ª es la última). El resto de los seguimientos, al día siguiente.
+            fechaObjetivo = s.tipo === 'encuesta' ? await proximoDiaHabil(f.hoy()) : f.sumarDias(f.hoy(), 1); estado = 'pendiente';
+        }
     }
     await withTransaction(async () => {
         await run(`INSERT INTO seguimiento_contactos (seguimiento_id, usuario, resultado, nota) VALUES (?, ?, ?, ?)`, [id, usuario, resultado, detalle]);
