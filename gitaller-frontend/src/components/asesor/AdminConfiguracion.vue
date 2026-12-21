@@ -244,6 +244,9 @@
       </form>
     </section>
 
+    <!-- Actualizaciones -->
+    <ConfigActualizaciones />
+
     <!-- Seguridad -->
     <section class="card config-block">
       <header class="config-block__head">
@@ -284,6 +287,7 @@
 
 <script setup>
 import ConfigCorreoRepuestos from './ConfigCorreoRepuestos.vue'
+import ConfigActualizaciones from './ConfigActualizaciones.vue'
 import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { ref, onMounted, watch } from 'vue'
 import { useApi } from '../../composables/useApi'
