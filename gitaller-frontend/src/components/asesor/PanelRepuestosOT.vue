@@ -9,6 +9,7 @@
     <div v-if="formAbierto" class="rep__form card">
       <div class="rep__modo">
         <label><input type="radio" v-model="modo" value="Catalogo" /> Del catálogo</label>
+        <label title="Escribí qué necesitás; repuestos le pone el código"><input type="radio" v-model="modo" value="Criollo" /> Lo escribo yo (sin código)</label>
         <label><input type="radio" v-model="modo" value="Compra_Directa" /> Compra directa</label>
         <label><input type="radio" v-model="modo" value="Servicio_Tercero" /> Servicio de terceros</label>
       </div>
@@ -22,6 +23,10 @@
           </div>
           <button class="btn btn-ghost btn-sm" @click="elegida = null">Cambiar</button>
         </div>
+      </template>
+      <template v-else-if="modo === 'Criollo'">
+        <input v-model="f.descripcion_cargo" class="form-control" placeholder="Qué repuesto necesitás (ej. filtro de aceite del Daily 2019)" />
+        <p class="sub">No hace falta el número de parte: repuestos lo busca y le pone el código antes de entregarlo.</p>
       </template>
       <template v-else>
         <input v-model="f.descripcion_cargo" class="form-control" placeholder="Descripción (ej. Rectificación de tapa de cilindros)" />
@@ -61,6 +66,7 @@
             <td>
               <strong v-if="c.np_referencia" class="np">{{ c.np_referencia }}</strong> {{ c.descripcion_cargo }}
               <span v-if="c.es_garantia" class="etiqueta">Garantía</span>
+              <span v-if="sinCodigo(c)" class="etiqueta etiqueta--aviso" title="Repuestos todavía tiene que ponerle el código">Sin código</span>
               <span v-if="c.tipo_cargo !== 'Catalogo'" class="etiqueta">{{ c.tipo_cargo === 'Compra_Directa' ? 'Compra directa' : 'Terceros' }}</span>
               <div v-if="c.actividad_descripcion" class="sub">Tarea: {{ c.actividad_descripcion }}</div>
               <div v-if="c.nota" class="sub">«{{ c.nota }}»</div>
@@ -72,7 +78,8 @@
             <td class="sub">Pidió {{ c.solicitado_por }}<template v-if="c.confirmado_por"><br />Entregó {{ c.confirmado_por }}</template></td>
             <td class="rep__botones">
               <template v-if="puedeConfirmar && ['solicitado', 'parcial'].includes(c.estado)">
-                <button class="btn btn-success btn-sm" @click="abrirAccion('confirmar', c)">Entregar</button>
+                <button v-if="sinCodigo(c)" class="btn btn-primary btn-sm" @click="abrirAccion('codigo', c)">Poner código</button>
+                <button v-else class="btn btn-success btn-sm" @click="abrirAccion('confirmar', c)">Entregar</button>
                 <button class="btn btn-secondary btn-sm" @click="abrirAccion('rechazar', c)">Rechazar</button>
               </template>
               <button v-if="puedeAnular(c, { esSolicitante: c.solicitado_por_id === usuarioId, puedeConfirmar })" class="btn btn-ghost btn-sm" @click="abrirAccion('anular', c)">Anular</button>
@@ -98,7 +105,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 import { useToast, errMsg } from '../../composables/useToast'
 import { moneda } from '../../utils/formato'
 import { useModulos } from '../../composables/useModulos'
-import { estadoCargo, estimadoPendiente, puedeAnular } from '../../utils/repuestos'
+import { estadoCargo, estimadoPendiente, puedeAnular, sinCodigo } from '../../utils/repuestos'
 
 // Pedidos de repuestos de una OT. El asesor / jefe de taller PIDE; repuestos ENTREGA (descuenta el stock) o rechaza.
 const props = defineProps({
@@ -143,10 +150,12 @@ const pedir = async () => {
   error.value = ''
   const cantidad = num(f.value.cantidad)
   if (!(cantidad > 0)) { error.value = 'La cantidad tiene que ser mayor a 0.'; return }
-  const body = { tipo_cargo: modo.value, cantidad, nota: f.value.nota, es_garantia: !!f.value.es_garantia, actividad_id: f.value.actividad_id || undefined }
+  const body = { tipo_cargo: modo.value === 'Criollo' ? 'Catalogo' : modo.value, ...(modo.value === 'Criollo' ? { sin_codigo: true, descripcion_cargo: f.value.descripcion_cargo } : {}), cantidad, nota: f.value.nota, es_garantia: !!f.value.es_garantia, actividad_id: f.value.actividad_id || undefined }
   if (modo.value === 'Catalogo') {
     if (!elegida.value) { error.value = 'Buscá y elegí la pieza.'; return }
     body.catalogo_id = elegida.value.id
+  } else if (modo.value === 'Criollo') {
+    if (!f.value.descripcion_cargo.trim()) { error.value = 'Escribí qué repuesto necesitás.'; return }
   } else {
     if (!f.value.descripcion_cargo.trim()) { error.value = 'Falta la descripción.'; return }
     if (!Number.isFinite(num(f.value.costo)) || f.value.costo === '' || !Number.isFinite(num(f.value.venta)) || f.value.venta === '') { error.value = 'Indicá el costo y el precio de venta.'; return }
@@ -189,5 +198,6 @@ defineExpose({ recargar: cargar })
 .np { font-variant-numeric: tabular-nums; }
 .num { text-align: right; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .etiqueta { margin-left: 6px; padding: 1px 8px; border-radius: 999px; font-size: .72rem; font-weight: 650; background: var(--chip-bg); color: var(--text-soft); }
+.etiqueta--aviso { white-space: nowrap; background: var(--status-warn-bg); color: var(--status-warn-text); }
 .vacio { color: var(--muted); font-size: .9rem; }
 </style>

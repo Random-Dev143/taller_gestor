@@ -154,7 +154,9 @@ async function obtenerDetalle(ot) {
         -- en vez de solo el estado agregado de la tarea.
         (SELECT GROUP_CONCAT(l.nombre || '|' || am.estado || '|' || am.tiempo_real, ';;')
          FROM actividad_mecanicos am JOIN legajos l ON am.legajo_mecanico = l.legajo
-         WHERE am.actividad_id = a.id) AS equipo_detalle
+         WHERE am.actividad_id = a.id) AS equipo_detalle,
+        (SELECT codigo FROM srt_operaciones WHERE id = a.srt_id) AS srt_codigo,
+        (SELECT ut FROM srt_operaciones WHERE id = a.srt_id) AS srt_ut
         FROM actividades a 
         WHERE a.ot = ?
     `, [ot]);

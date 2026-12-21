@@ -2,10 +2,19 @@ const express = require('express');
 const router = express.Router();
 const { run, all, get } = require('../config/database');
 const upload = require('../middlewares/upload');
+const { requireAuth } = require('../middlewares/auth');
+const ausencias = require('../services/ausencias.service');
+
+const PUEDE_AUSENCIAS = requireAuth(['ausencia_justificar', 'legajo_gestionar']);
 
 router.get('/', async (req, res) => {
     res.json(await all(`SELECT legajo, nombre, rol, firma_path FROM legajos`));
 });
+
+// ── Ausencias programadas (vacaciones, licencias, francos): van antes de '/:legajo' para no ser tomadas como un legajo ──
+router.get('/ausencias', async (req, res) => res.json(await ausencias.listar({ legajo: req.query.legajo || null, desde: req.query.desde || null })));
+router.post('/:legajo/ausencias', PUEDE_AUSENCIAS, async (req, res) => res.json(await ausencias.cargar(req.params.legajo, req.body || {})));
+router.delete('/:legajo/ausencias', PUEDE_AUSENCIAS, async (req, res) => res.json(await ausencias.cancelar(req.params.legajo, req.query || {})));
 
 router.get('/:legajo', async (req, res) => {
     const row = await get(`SELECT * FROM legajos WHERE legajo = ?`, [req.params.legajo]);

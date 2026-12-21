@@ -45,6 +45,7 @@ router.get('/pendientes/resumen', ver, manejar(async (req, res) => res.json(awai
 router.get('/ot/:ot', ver, manejar(async (req, res) => res.json(await rep.listarPorOt(req.params.ot))));
 router.post('/ot/:ot/solicitar', solicitar, manejar(async (req, res) => res.json(await rep.solicitar(req.params.ot, req.body, req.usuario))));
 router.post('/cargos/:id/confirmar', confirmar, manejar(async (req, res) => res.json(await rep.confirmar(Number(req.params.id), req.body, req.usuario))));
+router.post('/cargos/:id/codigo', confirmar, manejar(async (req, res) => res.json(await rep.completarCodigo(Number(req.params.id), req.body, req.usuario))));
 router.post('/cargos/:id/rechazar', confirmar, manejar(async (req, res) => res.json(await rep.rechazar(Number(req.params.id), req.body, req.usuario))));
 router.post('/cargos/:id/anular', anular, manejar(async (req, res) => res.json(await rep.anular(Number(req.params.id), req.body, req.usuario))));
 

@@ -313,7 +313,7 @@ const confirmarAsignacion = async (datos) => {
     if (datos.id) {
       await fetchJSON(`/actividades/${datos.id}`, {
         method: 'PUT',
-        body: JSON.stringify({ legajos_mecanicos: datos.legajos_mecanicos, descripcion: datos.descripcion, tiempo_estimado: datos.tiempo_estimado, tiempo_real: datos.tiempo_real })
+        body: JSON.stringify({ legajos_mecanicos: datos.legajos_mecanicos, descripcion: datos.descripcion, tiempo_estimado: datos.tiempo_estimado, tiempo_real: datos.tiempo_real, clase_servicio: datos.clase_servicio, srt_id: datos.srt_id || undefined, es_servicio: datos.es_servicio })
       })
       toast.success('Tarea actualizada')
     } else {

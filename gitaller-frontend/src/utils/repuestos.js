@@ -13,6 +13,9 @@ export const estadoCargo = (estado) => ESTADOS_CARGO[estado] || { texto: String(
 // Cantidad que todavía falta entregar de un pedido.
 export const faltante = (c) => Math.max(0, Math.round(((Number(c.cantidad) || 0) - (Number(c.cantidad_entregada) || 0)) * 1000) / 1000)
 
+// Pedido escrito "en criollo": todavía no tiene la pieza del catálogo; repuestos le pone el código.
+export const sinCodigo = (c) => c.tipo_cargo === 'Catalogo' && !c.catalogo_id && ['solicitado', 'parcial'].includes(c.estado)
+
 // Valor estimado de lo que falta entregar (con el precio de lista actual de la pieza).
 export const estimadoPendiente = (c) => Math.round(faltante(c) * (Number(c.precio_venta_unitario) || 0) * 100) / 100
 

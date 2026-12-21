@@ -290,7 +290,7 @@ async function eliminarTiempo(id) {
     return { status: 'Tiempo eliminado' };
 }
 
-async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado, tiempo_real, fecha_inicio, fecha_fin, clase_servicio }) {
+async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado, tiempo_real, fecha_inicio, fecha_fin, clase_servicio, srt_id, es_servicio }) {
     await withTransaction(async () => {
         const actividad = await get(`SELECT ot FROM actividades WHERE id = ?`, [id]);
         if (!actividad) throw new Error('Actividad no encontrada');
@@ -303,6 +303,14 @@ async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado,
              WHERE id = ?`,
             [descripcion, tiempo_estimado, fecha_inicio, fecha_fin, id]
         );
+        // Completar el SRT después: la tarea se crea "en criollo" para que el mecánico arranque y la operación
+        // del catálogo se vincula más tarde (o se corrige). El tiempo y la descripción los decide quien edita.
+        if (srt_id !== undefined && srt_id !== null && srt_id !== '') {
+            const op = await get(`SELECT id FROM srt_operaciones WHERE id = ?`, [Number(srt_id)]);
+            if (!op) { const e = new Error('La operación SRT no existe.'); e.status = 400; throw e; }
+            await run(`UPDATE actividades SET srt_id = ? WHERE id = ?`, [op.id, id]);
+            if (es_servicio !== undefined) await run(`UPDATE srt_operaciones SET es_servicio = ? WHERE id = ?`, [es_servicio ? 1 : 0, op.id]);
+        }
         if (clase_servicio !== undefined && clase_servicio !== null && clase_servicio !== '') {
             const actual = await get(`SELECT srt_id FROM actividades WHERE id = ?`, [id]);
             const { clase } = await resolverClase(clase_servicio, actual && actual.srt_id);

@@ -278,7 +278,7 @@ const abrirFila = (ot) => { if (can('ot_ver_detalle')) emit('view-detail', ot.ot
 .cell-estado .tag + .tag { margin-left: 6px; }
 .cell-estado select + .tag, .cell-estado .status-tag + .tag { margin-left: 0; display: inline-flex; }
 .tag-espera { display: inline-flex; align-items: center; gap: 4px; margin-top: 4px; font-size: 0.74rem; }
-.tag-espera--vencida { background: var(--warn-bg, #fef3c7); color: var(--warn, #92400e); font-weight: 600; }
+.tag-espera--vencida { background: var(--status-warn-bg); color: var(--status-warn-text); font-weight: 600; }
 .estado-select { min-height: 30px; padding: 3px 8px; font-size: 0.82rem; width: auto; max-width: 172px; }
 
 .tag {

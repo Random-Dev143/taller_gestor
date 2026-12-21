@@ -77,3 +77,23 @@ describe('encuesta: descartar', () => {
         expect(r.data.motivos).not.toContain('Abierta');
     });
 });
+
+describe('encuestas de otra marca', () => {
+    test('se listan las pendientes de OT marcadas como otra marca y se descartan todas juntas', async () => {
+        const ot = `8${sufijo}${++n}`;
+        expect((await post('/api/ordenes', { ot, cliente: `CLI MARCA ${sufijo}`, patente: `OM${sufijo.slice(-3)}${n}`, unidad: 'Otra', asesor_legajo: 'ADMIN', es_no_iveco: true }, { token })).status).toBe(200);
+        expect((await post(`/api/ordenes/${ot}/controlar`, { jefe_legajo: 'ADMIN' }, { token })).status).toBe(200);
+        const normal = await nuevaEncuesta();
+        const lista = (await get('/api/crm/encuestas/otra-marca', { token })).data;
+        expect(lista.map((x) => x.ot)).toContain(ot);
+        expect(lista.map((x) => x.ot)).not.toContain(normal.ot);
+        const r = await post('/api/crm/encuestas/descartar-otra-marca', {}, { token });
+        expect(r.status).toBe(200);
+        expect(r.data.descartadas).toBeGreaterThanOrEqual(1);
+        const cerradas = (await get('/api/crm/seguimientos?tipo=encuesta&estado=cerrado&forzar=1', { token })).data.find((x) => x.ot === ot);
+        expect(cerradas.resultado).toBe('Descartada: Otra marca');
+        expect((await get('/api/crm/encuestas/otra-marca', { token })).data.map((x) => x.ot)).not.toContain(ot);
+        expect((await get('/api/crm/seguimientos?tipo=encuesta&estado=pendiente&forzar=1', { token })).data.some((x) => x.id === normal.id)).toBe(true);   // la normal sigue pendiente
+        expect((await post('/api/crm/encuestas/descartar-otra-marca', {}, { token })).data.descartadas).toBe(0);
+    });
+});

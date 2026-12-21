@@ -41,6 +41,8 @@ router.get('/proximos-servicios', manejar(async (req) => {
 
 // Encuestas / NPS
 router.get('/nps', manejar((req) => encuestas.resumen(req.query)));
+router.get('/encuestas/otra-marca', manejar(() => encuestas.pendientesOtraMarca()));
+router.post('/encuestas/descartar-otra-marca', GESTIONA, manejar((req) => encuestas.descartarOtraMarca(quien(req))));
 router.get('/encuestas/:id/motivo-sugerido', manejar((req) => encuestas.motivoSugerido(Number(req.params.id))));
 router.post('/encuestas/:id/descartar', GESTIONA, manejar((req) => encuestas.descartar(Number(req.params.id), req.body || {}, quien(req))));
 router.post('/encuestas/:id/respuesta', GESTIONA, manejar((req) => encuestas.cargar(Number(req.params.id), req.body || {}, quien(req))));

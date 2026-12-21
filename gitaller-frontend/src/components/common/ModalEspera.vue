@@ -57,8 +57,8 @@ const confirmar = () => {
 </script>
 
 <style scoped>
-.ot-num { font-weight: 500; color: var(--text-muted, #6b7280); margin-left: 6px; }
-.ayuda { font-size: 0.85rem; color: var(--text-muted, #6b7280); margin: 0 0 12px; }
+.ot-num { font-weight: 500; color: var(--muted); margin-left: 6px; }
+.ayuda { font-size: 0.85rem; color: var(--muted); margin: 0 0 12px; }
 .form-group { margin-bottom: 12px; }
 .acciones { display: flex; justify-content: flex-end; gap: 8px; margin-top: 14px; }
 .error-msg { color: var(--danger, #b91c1c); font-size: 0.85rem; }

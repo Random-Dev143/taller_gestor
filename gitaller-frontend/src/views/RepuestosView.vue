@@ -33,12 +33,14 @@
                 <div v-if="c.ubicacion_fisica" class="sub">📍 {{ c.ubicacion_fisica }}</div>
                 <div v-if="c.nota" class="sub">«{{ c.nota }}»</div>
                 <span v-if="c.estado === 'parcial'" class="status-tag status-warn">Entrega parcial</span>
+                <span v-if="sinCodigo(c)" class="status-tag status-warn" title="Lo pidieron escrito a mano: falta elegir la pieza del catálogo">Sin código</span>
               </td>
               <td class="num">{{ faltante(c) }}</td>
               <td v-if="controlStock" class="num" :class="hayStockPara(c) ? '' : 'rv__sin'">{{ c.tipo_cargo === 'Catalogo' ? c.stock_actual : '—' }}</td>
               <td class="sub">{{ c.solicitado_por }}<br />{{ fechaHora(c.fecha_cargo) }}</td>
               <td class="rv__acc">
-                <button class="btn btn-success btn-sm" @click="abrir('confirmar', c)">Entregar</button>
+                <button v-if="sinCodigo(c)" class="btn btn-primary btn-sm" @click="abrir('codigo', c)">Poner código</button>
+                <button v-else class="btn btn-success btn-sm" @click="abrir('confirmar', c)">Entregar</button>
                 <button class="btn btn-secondary btn-sm" @click="abrir('rechazar', c)">Rechazar</button>
               </td>
             </tr>
@@ -183,7 +185,7 @@ import { useToast, errMsg } from '../composables/useToast'
 import { useResumen } from '../composables/useResumen'
 import { moneda } from '../utils/formato'
 import BotonExportar from '../components/common/BotonExportar.vue'
-import { faltante, hayStockPara } from '../utils/repuestos'
+import { faltante, hayStockPara, sinCodigo } from '../utils/repuestos'
 import { useModulos } from '../composables/useModulos'
 
 const { fetchJSON } = useApi()

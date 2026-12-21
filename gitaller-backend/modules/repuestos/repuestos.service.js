@@ -230,6 +230,8 @@ async function solicitar(ot, d = {}, usuario) {
     // Modo directo: lo que registra el asesor/jefe queda confirmado en el mismo paso (todo o nada).
     return withTransaction(async () => {
         const nuevo = await insertarPedido(ot, d, usuario);
+        // Un pedido en texto libre todavía no tiene pieza: repuestos le pone el código y recién ahí se entrega.
+        if (!nuevo.catalogo_id && nuevo.tipo_cargo === 'Catalogo') return nuevo;
         return confirmarDentro(nuevo.id, {}, usuario, cfg.repuestos_control_stock);
     });
 }
@@ -252,7 +254,12 @@ async function insertarPedido(ot, d, usuario) {
     }
     const w = quien(usuario);
     let fila;
-    if (tipo === 'Catalogo') {
+    if (tipo === 'Catalogo' && d.sin_codigo) {
+        // "En criollo": el asesor o el jefe escribe lo que necesita y repuestos completa el código (completarCodigo).
+        const desc = String(d.descripcion_cargo || '').trim();
+        if (!desc) throw err(400, 'Escribí qué repuesto necesitás.');
+        fila = { catalogo_id: null, np: null, desc, precio: 0, costo: 0 };
+    } else if (tipo === 'Catalogo') {
         const p = await get(`SELECT * FROM catalogo_repuestos WHERE id = ?`, [Number(d.catalogo_id)]);
         if (!p) throw err(400, 'Elegí una pieza del catálogo.');
         if (p.estado !== 'Activo') throw err(409, 'La pieza está inactiva.');
@@ -283,6 +290,7 @@ async function confirmarDentro(cargoId, d, usuario, controlStock) {
     {
         const c = await obtenerCargo(cargoId);
         if (!['solicitado', 'parcial'].includes(c.estado)) throw err(409, `El pedido está ${c.estado}: ya no se puede confirmar.`);
+        if (c.tipo_cargo === 'Catalogo' && !c.catalogo_id) throw err(409, 'Al pedido le falta el código de la pieza: completalo antes de entregar.');
         const pendiente = r3(c.cantidad - c.cantidad_entregada);
         const entregar = d.cantidad === undefined || d.cantidad === null || d.cantidad === '' ? pendiente : num(d.cantidad);
         if (!(entregar > 0)) throw err(400, 'La cantidad a entregar tiene que ser mayor a 0.');
@@ -322,6 +330,28 @@ async function confirmarDentro(cargoId, d, usuario, controlStock) {
         await recalcularMontosOT(c.ot);
         return obtenerCargo(cargoId);
     }
+}
+
+// Repuestos: le pone la pieza del catálogo a un pedido que llegó en texto libre ("en criollo"). Lo escrito queda en la nota.
+async function completarCodigo(cargoId, d = {}, usuario) {
+    exigirUsuario(usuario);
+    return withTransaction(async () => {
+        const c = await obtenerCargo(cargoId);
+        if (c.tipo_cargo !== 'Catalogo' || c.catalogo_id) throw err(409, 'Este pedido ya tiene su código.');
+        if (c.estado !== 'solicitado') throw err(409, `El pedido está ${c.estado}: ya no se puede completar.`);
+        const p = await get(`SELECT * FROM catalogo_repuestos WHERE id = ?`, [Number(d.catalogo_id)]);
+        if (!p) throw err(400, 'Elegí la pieza del catálogo.');
+        if (p.estado !== 'Activo') throw err(409, 'La pieza está inactiva.');
+        let cantidad = c.cantidad;
+        if (d.cantidad !== undefined && d.cantidad !== null && d.cantidad !== '') {
+            cantidad = num(d.cantidad);
+            if (!(cantidad > 0)) throw err(400, 'La cantidad tiene que ser mayor a 0.');
+        }
+        const nota = [`Pedido original: «${c.descripcion_cargo}»`, c.nota].filter(Boolean).join(' · ');
+        await run(`UPDATE ot_cargos SET catalogo_id = ?, np_referencia = ?, descripcion_cargo = ?, precio_venta_unitario = ?, cantidad = ?, nota = ? WHERE id = ?`,
+            [p.id, p.np, p.descripcion, p.precio_venta_actual, cantidad, nota, cargoId]);
+        return obtenerCargo(cargoId);
+    });
 }
 
 // Repuestos: no lo entrega. Un pedido sin entregar pasa a 'rechazado'; si ya se entregó una parte, se cierra el faltante.
@@ -408,5 +438,5 @@ async function resumenPendientes() {
 
 module.exports = {
     buscar, obtenerPieza, crearPieza, actualizarPieza, ingresar, ajustarNegativo, kardex, stockBajo,
-    solicitar, confirmar, rechazar, anular, listarPorOt, pendientes, resumenPendientes, recalcularMontosOT
+    solicitar, confirmar, completarCodigo, rechazar, anular, listarPorOt, pendientes, resumenPendientes, recalcularMontosOT
 };

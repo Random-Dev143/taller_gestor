@@ -11,10 +11,15 @@
             <option v-for="m in mecanicos" :key="m.legajo" :value="m.legajo">{{ m.nombre }}</option>
           </select>
         </div>
-        <div v-if="!isEdit && puedeVerSrt" class="form-group">
-          <label>Operación SRT (opcional)</label>
+        <div v-if="puedeVerSrt" class="form-group">
+          <label>Operación SRT {{ isEdit ? '(se puede completar ahora o después)' : '(opcional)' }}</label>
+          <p v-if="isEdit && srtActual && !srtElegida" class="srt-actual">Vinculada: <strong>{{ srtActual }}</strong>. Buscá otra para cambiarla.</p>
           <BuscadorSrt @elegir="aplicarSrt" />
-          <small v-if="srtElegida" class="text-muted">Se completaron la descripción y el tiempo ({{ srtElegida.ut }} UT = {{ srtElegida.horas }} h). Podés ajustarlos.</small>
+          <small v-if="srtElegida && !isEdit" class="text-muted">Se completaron la descripción y el tiempo ({{ srtElegida.ut }} UT = {{ srtElegida.horas }} h). Podés ajustarlos.</small>
+          <template v-if="srtElegida && isEdit">
+            <label class="check-line"><input type="checkbox" v-model="usarTiempoSrt" /> Poner el tiempo estimado del SRT ({{ srtElegida.ut }} UT = {{ srtElegida.horas }} h)</label>
+            <label class="check-line"><input type="checkbox" v-model="usarDescripcionSrt" /> Reemplazar la descripción por la del SRT</label>
+          </template>
         </div>
         <div class="form-group">
           <label for="clase-serv">Clase de servicio</label>
@@ -90,10 +95,17 @@ const isEdit = computed(() => !!props.actividadEdit)
 const authStore = useAuthStore()
 const puedeVerSrt = computed(() => (authStore.usuario?.permisos || []).some(p => ['srt_ver', 'srt_cargar', 'srt_gestionar'].includes(p)))
 const srtElegida = ref(null)
+const usarTiempoSrt = ref(true)
+const usarDescripcionSrt = ref(false)
+const srtActual = computed(() => props.actividadEdit?.srt_codigo || '')
 const aplicarSrt = (op) => {
   srtElegida.value = op
-  form.value.descripcion = textoOperacionSrt(op)
-  form.value.tiempo_estimado = Math.max(op.horas, 0.1)
+  // Al crear, la operación completa descripción y tiempo. Al editar (completar el SRT de una tarea que ya existe)
+  // se respeta lo escrito y se ofrece, con tildes, usar el tiempo o la descripción del SRT.
+  if (!isEdit.value) {
+    form.value.descripcion = textoOperacionSrt(op)
+    form.value.tiempo_estimado = Math.max(op.horas, 0.1)
+  }
   form.value.srt_id = op.id
   if (op.clase_servicio) form.value.clase_servicio = op.clase_servicio   // clase aprendida de la vez anterior
   form.value.es_servicio = !!op.es_servicio
@@ -119,7 +131,9 @@ onMounted(() => {
       tiempo_real: tiempoRealMostrado,
       fecha_inicio: utcAInputLocal(props.actividadEdit.fecha_inicio),
       fecha_fin: utcAInputLocal(props.actividadEdit.fecha_fin),
-      clase_servicio: props.actividadEdit.clase_servicio || 'ligero'
+      clase_servicio: props.actividadEdit.clase_servicio || 'ligero',
+      srt_id: null,
+      es_servicio: undefined
     }
   }
 })
@@ -132,6 +146,10 @@ const parseNum = (val) => {
 }
 
 const submitAsignacion = () => {
+  if (isEdit.value && srtElegida.value) {
+    if (usarTiempoSrt.value) form.value.tiempo_estimado = Math.max(srtElegida.value.horas, 0.1)
+    if (usarDescripcionSrt.value) form.value.descripcion = textoOperacionSrt(srtElegida.value)
+  }
   const payload = {
     ...form.value,
     tiempo_estimado: parseNum(form.value.tiempo_estimado),
@@ -154,6 +172,7 @@ const submitAsignacion = () => {
 </script>
 
 <style scoped>
+.srt-actual { margin: 0 0 6px; font-size: .86rem; color: var(--text-soft); }
 .form-group { margin-bottom: 15px; }
 .form-group label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; color: var(--text-soft); }
 .tipo-tarea-toggle { display: flex; flex-direction: column; gap: 8px; }

@@ -21,6 +21,18 @@
       </div>
     </div>
 
+    <div v-if="otraMarca.length && (tipo === '' || tipo === 'encuesta')" v-can="'crm_gestionar'" class="pl__marca" role="status">
+      <span><strong>{{ otraMarca.length }}</strong> encuesta(s) pendiente(s) de unidades de otra marca ({{ resumenMarca }}).</span>
+      <template v-if="!confirmandoMarca">
+        <button class="btn btn-secondary btn-sm" @click="confirmandoMarca = true">Descartarlas…</button>
+      </template>
+      <template v-else>
+        <span>¿Descartar las {{ otraMarca.length }} con la causa «Otra marca»?</span>
+        <button class="btn btn-primary btn-sm" :disabled="descartandoMarca" @click="descartarOtraMarca">Sí, descartar</button>
+        <button class="btn btn-ghost btn-sm" :disabled="descartandoMarca" @click="confirmandoMarca = false">No</button>
+      </template>
+    </div>
+
     <div v-if="cargando && !cal" class="loading-state"><div class="spinner"></div>Armando la lista de llamadas...</div>
     <p v-else-if="error" class="empty-state">{{ error }}</p>
 
@@ -90,6 +102,19 @@ const cal = ref(null), lista = ref([]), resumen = ref(null)
 const cargando = ref(false), error = ref('')
 const abierta = ref(null)
 let primera = true
+const otraMarca = ref([]), confirmandoMarca = ref(false), descartandoMarca = ref(false)
+const resumenMarca = computed(() => { const l = otraMarca.value.slice(0, 3).map(x => `OT ${x.ot}`).join(', '); return otraMarca.value.length > 3 ? `${l}…` : l })
+const cargarOtraMarca = async () => { try { otraMarca.value = await fetchJSON('/crm/encuestas/otra-marca') } catch (_) { otraMarca.value = [] } }
+const descartarOtraMarca = async () => {
+  descartandoMarca.value = true
+  try {
+    const r = await fetchJSON('/crm/encuestas/descartar-otra-marca', { method: 'POST', body: JSON.stringify({}) })
+    toast.success(`${r.descartadas} encuesta(s) descartada(s)`)
+    confirmandoMarca.value = false
+    await cargar()
+  } catch (err) { toast.error(errMsg(err)) }
+  finally { descartandoMarca.value = false }
+}
 
 const filtros = computed(() => {
   const n = (t) => ((resumen.value?.por_tipo || []).find(x => x.tipo === t) || {}).para_hoy || 0
@@ -125,6 +150,7 @@ const cargar = async () => {
     if (modo.value === 'calendario' || !lista.value.length) cal.value = await fetchJSON(`/crm/calendario?desde=${desde.value}${base.replace('&forzar=1', '')}`)
     lista.value = await fetchJSON(`/crm/seguimientos?estado=pendiente${base.replace('&forzar=1', '')}`)
     primera = false
+    cargarOtraMarca()
     emit('cambio', resumen.value)
   } catch (err) { error.value = 'No se pudo cargar: ' + errMsg(err); toast.error(error.value) }
   finally { cargando.value = false }
@@ -138,6 +164,7 @@ onMounted(cargar)
 .chip { border: 1px solid var(--border); background: var(--surface); cursor: pointer; padding: 4px 12px; font: inherit; font-size: .82rem; font-weight: 500; }
 .chip.on { background: var(--primary, #2563eb); border-color: var(--primary, #2563eb); color: #fff; }
 .pl { display: grid; gap: 12px; }
+.pl__marca { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; padding: 8px 12px; margin: 8px 0; border: 1px solid var(--border-soft); border-left: 4px solid #f59e0b; border-radius: 8px; background: rgba(245, 158, 11, .08); font-size: .88rem; }
 .pl__barra { display: flex; justify-content: space-between; gap: 12px; flex-wrap: wrap; align-items: center; }
 .pl__chips { display: flex; gap: 6px; flex-wrap: wrap; }
 .pl__nav { display: flex; gap: 6px; align-items: center; flex-wrap: wrap; }

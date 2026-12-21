@@ -66,6 +66,16 @@
         <button class="close-btn" @click="imp = null">&times;</button>
         <h2>Importar operaciones SRT</h2>
         <p class="sub">Pegá las filas desde Excel (o un CSV con punto y coma): <strong>código · descripción · UT</strong> y, si querés, un grupo. Las que ya existen no se modifican.</p>
+        <div class="sv__pdf">
+          <label class="btn btn-outline btn-sm">
+            <input type="file" accept="application/pdf,.pdf" multiple hidden :disabled="imp.leyendo" @change="leerPdfs" />
+            {{ imp.leyendo ? 'Leyendo…' : 'Cargar desde PDF…' }}
+          </label>
+          <span class="sub">Podés elegir uno o varios PDF «Tiempo de reparación estándar»: se completa la lista de abajo para que la revises antes de importar.</span>
+        </div>
+        <p v-if="imp.avisosPdf?.length" class="sv__error">
+          <template v-for="a in imp.avisosPdf.slice(0, 6)" :key="a"> · {{ a }}</template>
+        </p>
         <textarea v-model="imp.texto" rows="9" class="form-control" placeholder="2954 01 102&#9;Preparación Estación EASY&#9;2,5"></textarea>
         <p v-if="leidas.filas.length || leidas.errores.length" class="sub">
           Se van a importar <strong>{{ leidas.filas.length }}</strong> operación(es).
@@ -87,6 +97,7 @@ import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import { utAHoras, utAMinutos, parsearOperacionesSrt } from '../utils/repuestos'
+import { leerLineasPdf, parsearPdfSrt } from '../utils/srtPdf'
 import { useModulos } from '../composables/useModulos'
 import BotonExportar from '../components/common/BotonExportar.vue'
 
@@ -143,8 +154,25 @@ const guardar = async () => {
 
 // ── Importar ──
 const imp = ref(null)
-const abrirImportar = () => { imp.value = { texto: '', resultado: null, error: '', enviando: false } }
+const abrirImportar = () => { imp.value = { texto: '', resultado: null, error: '', enviando: false, leyendo: false, avisosPdf: [] } }
 const leidas = computed(() => imp.value ? parsearOperacionesSrt(imp.value.texto) : { filas: [], errores: [] })
+const leerPdfs = async (ev) => {
+  const archivos = Array.from(ev.target.files || []); ev.target.value = ''
+  if (!archivos.length) return
+  imp.value.leyendo = true; imp.value.error = ''; imp.value.avisosPdf = []; imp.value.resultado = null
+  const filas = []
+  for (const a of archivos) {
+    try {
+      const r = parsearPdfSrt(await leerLineasPdf(a))
+      filas.push(...r.filas)
+      if (!r.filas.length) imp.value.avisosPdf.push(`${a.name}: no se encontraron operaciones (¿es el PDF de tiempos de reparación?).`)
+      r.errores.forEach(e => imp.value.avisosPdf.push(`${a.name}: ${e.error}`))
+    } catch (e) { imp.value.avisosPdf.push(`${a.name}: no se pudo leer el archivo.`) }
+  }
+  const texto = filas.map(f => [f.codigo, f.descripcion, String(f.ut), f.grupo || ''].join('\t')).join('\n')
+  imp.value.texto = [imp.value.texto.trim(), texto].filter(Boolean).join('\n')
+  imp.value.leyendo = false
+}
 const importar = async () => {
   imp.value.error = ''; imp.value.enviando = true
   try { imp.value.resultado = await fetchJSON('/srt/importar', { method: 'POST', body: JSON.stringify({ filas: leidas.value.filas }) }); imp.value.texto = ''; if (q.value.trim()) buscar() }
@@ -162,6 +190,7 @@ const importar = async () => {
 .sv__hint { padding: 12px 4px; }
 .sv__fila { display: flex; gap: 10px; }
 .sv__fila > .form-group { flex: 1; }
+.sv__pdf { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .sv__baja td { opacity: .55; }
 .sv__error { color: var(--danger-solid); font-size: .88rem; }
 .sv__ok { color: var(--success-solid); font-size: .9rem; font-weight: 600; }

@@ -493,3 +493,50 @@ describe('configuración del módulo: apagado, directo y sin control de stock', 
         expect(await stockDe(p.id)).toBe(0);
     });
 });
+
+describe('pedido en criollo (sin código) y código completado por repuestos', () => {
+    beforeAll(async () => { await ajustes({ repuestos_modo: 'con_confirmacion', repuestos_control_stock: true }); });
+
+    test('se pide en texto libre, no se puede entregar sin código y repuestos lo completa', async () => {
+        const ot = await crearOt();
+        const r = await solicitar(ot, { tipo_cargo: 'Catalogo', sin_codigo: true, descripcion_cargo: 'filtro de aceite del Daily', cantidad: 2, nota: 'urgente' });
+        expect(r.status).toBe(200);
+        expect(r.data).toMatchObject({ estado: 'solicitado', catalogo_id: null, descripcion_cargo: 'filtro de aceite del Daily' });
+        // sin descripción no vale
+        expect((await solicitar(ot, { tipo_cargo: 'Catalogo', sin_codigo: true, descripcion_cargo: '  ', cantidad: 1 })).status).toBe(400);
+        // entregar sin código: bloqueado
+        const e = await confirmar(r.data.id);
+        expect(e.status).toBe(409);
+        expect(e.data.error).toMatch(/c[oó]digo/i);
+        // quien pidió no puede completarlo (es de repuestos)
+        const p = await pieza({ descripcion: 'Filtro aceite Daily', costo_actual: 100 });
+        expect((await post(`/api/repuestos/cargos/${r.data.id}/codigo`, { catalogo_id: p.id }, { token: asesor })).status).toBe(403);
+        await ingreso(p.id, { cantidad: 5, costo_unitario: 100 });
+        const c = await post(`/api/repuestos/cargos/${r.data.id}/codigo`, { catalogo_id: p.id, cantidad: 3 }, { token: panol });
+        expect(c.status).toBe(200);
+        expect(c.data).toMatchObject({ catalogo_id: p.id, np_referencia: p.np, cantidad: 3, descripcion_cargo: 'Filtro aceite Daily' });
+        expect(c.data.nota).toContain('filtro de aceite del Daily');
+        // ya con código no se vuelve a completar, y ahora sí se entrega
+        expect((await post(`/api/repuestos/cargos/${r.data.id}/codigo`, { catalogo_id: p.id }, { token: panol })).status).toBe(409);
+        const ok = await confirmar(r.data.id);
+        expect(ok.status).toBe(200);
+        expect(ok.data.estado).toBe('entregado');
+        expect(await stockDe(p.id)).toBe(2);
+    });
+
+    test('en modo directo el pedido sin código queda pendiente (no se entrega solo) y se puede pedir bien con código', async () => {
+        const cargador = await usuarioConRol('Directo Crio', ['repuesto_ver', 'repuesto_solicitar'], 'Dario Directo');
+        await ajustes({ repuestos_modo: 'directo', repuestos_control_stock: false });
+        try {
+            const ot = await crearOt();
+            const r = await solicitar(ot, { tipo_cargo: 'Catalogo', sin_codigo: true, descripcion_cargo: 'pastillas de freno', cantidad: 1 }, cargador);
+            expect(r.status).toBe(200);
+            expect(r.data.estado).toBe('solicitado');
+            const p = await pieza({ costo_actual: 10 });
+            const bien = await solicitar(ot, { catalogo_id: p.id, cantidad: 1 }, cargador);
+            expect(bien.data.estado).toBe('entregado');
+            const cola = (await get('/api/repuestos/pendientes', { token: panol })).data;
+            expect(cola.some(c => c.id === r.data.id && !c.catalogo_id)).toBe(true);
+        } finally { await ajustes({ repuestos_modo: 'con_confirmacion', repuestos_control_stock: true }); }
+    });
+});

@@ -80,7 +80,11 @@
                       </div>
                       <span v-else>{{ a.nombre_mecanico || a.legajo_mecanico }}</span>
                     </td>
-                    <td>{{ a.descripcion }}</td>
+                    <td>
+                      {{ a.descripcion }}
+                      <span v-if="a.srt_codigo" class="badge-sm" :title="`Operación SRT vinculada (${a.srt_ut} UT)`">SRT {{ a.srt_codigo }}</span>
+                      <button v-else-if="esJefe" v-can="'tarea_gestionar_todas'" class="badge-sm badge-sin-srt" type="button" title="Vincular la operación del SRT a esta tarea" @click="$emit('editar-actividad', a)">Sin SRT · completar</button>
+                    </td>
                     <td>
                       <span class="badge-sm">{{ a.estado }}</span>
                       <span v-if="data.ot === '0000' && a.es_rutina" class="badge-sm badge-rutina" title="Rutina: siempre disponible, no se cierra"><AppIcon name="refresh" /></span>
@@ -415,10 +419,11 @@ const guardarTiempo = async (t, actId) => {
 </script>
 
 <style scoped>
-.aviso-espera { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--border, #d1d5db); border-left: 4px solid var(--accent, #2563eb); border-radius: 6px; background: var(--surface-2, transparent); }
-.aviso-espera--vencida { border-left-color: var(--warn, #d97706); background: var(--warn-bg, #fef3c7); }
+.aviso-espera { display: flex; gap: 12px; align-items: flex-start; padding: 10px 12px; margin: 8px 0 12px; border: 1px solid var(--border, #d1d5db); border-left: 4px solid var(--primary); border-radius: 6px; background: var(--surface-2, var(--surface)); }
+.aviso-espera--vencida { border-left-color: var(--warning); background: var(--status-warn-bg); color: var(--status-warn-text); }
 .aviso-espera__txt { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.aviso-espera__txt small { color: var(--text-muted, #6b7280); }
+.aviso-espera__txt small { color: var(--muted); }
+.badge-sin-srt { cursor: pointer; border: 1px dashed var(--border); background: transparent; color: var(--muted); margin-left: 6px; }
 .aviso-espera__acc { display: flex; gap: 6px; flex-wrap: wrap; }
 .link-legajo { margin-left: 8px; font-size: .85rem; font-weight: 600; color: var(--primary-text); text-decoration: underline; }
 .modal-overlay { position: fixed; top: 0; left: 0; width: 100%; height: 100%; background: var(--overlay); z-index: 1000; display: flex; justify-content: center; align-items: center; padding: 20px; }

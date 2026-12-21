@@ -527,8 +527,9 @@ onUnmounted(() => {
 
 <style scoped>
 .avisos-espera { display: flex; flex-direction: column; gap: 6px; margin: 0 0 12px; }
-.aviso-espera-m { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--warn, #d97706); border-left-width: 4px; border-radius: 6px; background: var(--warn-bg, #fef3c7); color: var(--text, inherit); }
+.aviso-espera-m { display: flex; align-items: center; gap: 10px; padding: 10px 12px; border: 1px solid var(--warning); border-left-width: 4px; border-radius: 6px; background: var(--status-warn-bg); color: var(--status-warn-text); }
 .aviso-espera-m span { flex: 1; }
+.aviso-espera-m .act-btn { color: var(--text); background: var(--surface); border: 1px solid var(--border); }
 /* ════════════════════════════════════════════════════════════════
    Layout: pantalla completa, sin scroll de página.
    [NavBar]  [Barra de tarea en curso]  [Lista de OT | Detalle (scroll)]

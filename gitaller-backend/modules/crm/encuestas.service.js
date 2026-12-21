@@ -92,6 +92,22 @@ async function descartar(seguimientoId, { motivo, nota } = {}, usuario = '') {
     return { status: 'Encuesta descartada', motivo };
 }
 
+// Encuestas pendientes de unidades de otra marca (la OT está marcada así): se pueden descartar todas juntas.
+async function pendientesOtraMarca() {
+    const filas = await all(`SELECT s.id, s.ot, s.patente, c.nombre AS cliente FROM seguimientos s
+                             JOIN ordenes o ON o.ot = s.ot LEFT JOIN clientes c ON c.id = s.cliente_id
+                             WHERE s.tipo = 'encuesta' AND s.estado = 'pendiente' AND COALESCE(o.es_no_iveco, 0) = 1 AND COALESCE(o.anulada, 0) = 0 ORDER BY s.fecha_objetivo, s.id`);
+    const out = [];
+    for (const x of filas) if ((await motivoSugerido(x.id)).motivo === 'Otra marca') out.push(x);   // mismo criterio que el NPS automático
+    return out;
+}
+
+async function descartarOtraMarca(usuario = '') {
+    const lista = await pendientesOtraMarca();
+    for (const x of lista) await descartar(x.id, { motivo: 'Otra marca', nota: 'Descartada en lote: unidad de otra marca' }, usuario);
+    return { status: lista.length ? 'Encuestas descartadas' : 'No había encuestas de otra marca', descartadas: lista.length };
+}
+
 const calcularNps = (p, n, d) => { const t = p + n + d; return t ? Math.round(1000 * (p - d) / t) / 10 : null; };
 
 async function resumen({ desde, hasta, asesor } = {}) {
@@ -153,4 +169,4 @@ async function resumen({ desde, hasta, asesor } = {}) {
     };
 }
 
-module.exports = { crearParaOt, cargar, descartar, motivoSugerido, MOTIVOS_DESCARTE, resumen, categoria, calcularNps, promedio3, PREGUNTAS };
+module.exports = { crearParaOt, cargar, descartar, pendientesOtraMarca, descartarOtraMarca, motivoSugerido, MOTIVOS_DESCARTE, resumen, categoria, calcularNps, promedio3, PREGUNTAS };
