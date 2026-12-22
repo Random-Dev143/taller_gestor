@@ -3,10 +3,13 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const t = require('./tablero.service');
+const compras = require('./compras.service');
+const claims = require('./claims.service');
 const correo = require('./correo.service');
 const indic = require('./indicadores.service');
 
 const ver = requireAuth(['tablero_ver', 'tablero_gestionar']);
+const verFacturacion = requireAuth(['tablero_ver', 'tablero_gestionar', 'factura_cargar']);
 const gestionar = requireAuth(['tablero_gestionar']);
 const cargarRepuestos = requireAuth(['turno_gestionar', 'repuesto_solicitar', 'repuesto_confirmar']);
 const verRepuestosTurno = requireAuth(['turno_gestionar', 'turno_ver', 'repuesto_solicitar', 'repuesto_confirmar', 'tablero_ver', 'tablero_gestionar']);
@@ -44,6 +47,14 @@ router.post('/turnos/:id/diagnostico', gestionar, manejar(async (req, res) => re
 
 // Facturas (vista OT · cliente · CUIT · c/c · factura)
 router.get('/facturas', ver, manejar(async (req, res) => res.json(await t.vistaFacturas(req.query))));
+router.get('/facturas/:ot/detalle', verFacturacion, manejar(async (req, res) => res.json(await compras.detalle(req.params.ot))));
+router.put('/facturas/:ot/importes', facturar, manejar(async (req, res) => res.json(await compras.guardarImportes(req.params.ot, req.body, req.usuario))));
+router.put('/facturas/:ot/claim', facturar, manejar(async (req, res) => res.json(await claims.asignar(req.params.ot, (req.body || {}).numero, req.usuario))));
+router.get('/claims', verFacturacion, manejar(async (req, res) => res.json(await claims.listar(req.query.q))));
+router.post('/facturas/:ot/compras', facturar, manejar(async (req, res) => res.json(await compras.crear(req.params.ot, req.body, req.usuario))));
+router.put('/compras/:id', facturar, manejar(async (req, res) => res.json(await compras.actualizar(num(req.params.id), req.body, req.usuario))));
+router.delete('/compras/:id', facturar, manejar(async (req, res) => res.json(await compras.anular(num(req.params.id), (req.body || {}).motivo, req.usuario))));
+router.get('/compras/proveedores', verFacturacion, manejar(async (req, res) => res.json(await compras.proveedores(req.query.q))));
 router.post('/facturas/:ot', facturar, manejar(async (req, res) => res.json(await t.cargarFactura(req.params.ot, req.body, req.usuario))));
 router.delete('/facturas/:ot', facturar, manejar(async (req, res) => res.json(await t.quitarFactura(req.params.ot, req.usuario))));
 router.put('/clientes/:id/cuenta-corriente', facturar, manejar(async (req, res) => res.json(await t.cuentaCorriente(num(req.params.id), req.body, req.usuario))));

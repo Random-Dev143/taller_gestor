@@ -401,7 +401,9 @@ async function marcarDiagnostico(turnoId, { hecho, nota } = {}, usuario) {
 async function vistaFacturas({ q, estado } = {}) {
     const filas = await all(`
         SELECT o.ot, o.estado_actual, c.id AS cliente_id, c.nombre AS cliente, c.cuit, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
-               o.patente, f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
+               o.patente, COALESCE(o.es_garantia, 0) AS es_garantia,
+               (SELECT g.numero FROM ot_garantia_claim x JOIN garantia_claims g ON g.id = x.claim_id WHERE x.ot = o.ot) AS claim_numero,
+               f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
                f.fact_mano_obra, f.fact_repuestos, f.fact_cargos_directos, f.fact_descuento, f.monto_neto
         FROM ordenes o JOIN unidades u ON u.patente = o.patente JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
@@ -412,13 +414,13 @@ async function vistaFacturas({ q, estado } = {}) {
     // Montos sin IVA. Si ya se facturó, vale lo que quedó guardado al facturar; si no, lo que tiene la OT hoy.
     const montos = await desglose(filas.map(f => f.ot));
     let r = filas.map(f => {
-        const hoy = montos.get(f.ot) || { mano_obra: 0, repuestos: 0, cargos_directos: 0, descuento: 0, total: 0 };
+        const hoy = montos.get(f.ot) || { mano_obra: 0, repuestos: 0, cargos_directos: 0, descuento: 0, total: 0, garantia: { total: 0 } };
         const guardado = f.monto_neto !== null && f.monto_neto !== undefined;
         const m = guardado
             ? { mano_obra: f.fact_mano_obra ?? hoy.mano_obra, repuestos: f.fact_repuestos ?? hoy.repuestos, cargos_directos: f.fact_cargos_directos ?? hoy.cargos_directos, descuento: f.fact_descuento ?? 0, total: f.monto_neto }
             : hoy;
         const { fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, ...resto } = f;
-        return { ...resto, cuenta_corriente: !!f.cuenta_corriente, factura_nro: f.factura_nro || '', facturada: !!f.factura_nro, entregada: !!f.entregada_en,
+        return { ...resto, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: !!f.cuenta_corriente, factura_nro: f.factura_nro || '', facturada: !!f.factura_nro, entregada: !!f.entregada_en,
                  monto_mano_obra: m.mano_obra, monto_repuestos: m.repuestos, monto_cargos_directos: m.cargos_directos, monto_descuento: m.descuento, monto_total: m.total };
     });
     if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada);

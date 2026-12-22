@@ -84,11 +84,17 @@
           <span class="stat-value">{{ store.financiero.resumen.total_ot }}</span>
           <DeltaBadge :valor="deltaOts" invertido />
         </div>
-        <div class="stat-card" v-if="marcaNombre">
-          <span class="stat-label">OT {{ marcaNombre }}</span>
+        <div class="stat-card">
+          <span class="stat-label">{{ marcaNombre ? `OT ${marcaNombre}` : 'OT de la marca' }}</span>
           <span class="stat-value">{{ store.financiero.resumen.total_iveco }}</span>
           <span class="stat-sub">{{ pctSobreTotalOts(store.financiero.resumen.total_iveco) }}% del total — incluye garantía</span>
           <DeltaBadge :valor="deltaOtsIveco" invertido />
+        </div>
+        <div class="stat-card">
+          <span class="stat-label">{{ marcaNombre ? `OT otras marcas (no ${marcaNombre})` : 'OT otras marcas' }}</span>
+          <span class="stat-value">{{ store.financiero.resumen.total_no_iveco || 0 }}</span>
+          <span class="stat-sub">{{ pctSobreTotalOts(store.financiero.resumen.total_no_iveco) }}% del total</span>
+          <DeltaBadge :valor="deltaOtsOtrasMarcas" invertido />
         </div>
         <div class="stat-card">
           <span class="stat-label">OT Garantía</span>
@@ -462,6 +468,7 @@ const deltaFacturacion = computed(() => calcularDelta(store.financiero?.resumen.
 const deltaTicket = computed(() => calcularDelta(store.financiero?.resumen.facturacion_promedio, store.financiero?.resumen_anterior.facturacion_promedio))
 const deltaOts = computed(() => calcularDelta(store.financiero?.resumen.total_ot, store.financiero?.resumen_anterior.total_ot))
 const deltaOtsIveco = computed(() => calcularDelta(store.financiero?.resumen.total_iveco, store.financiero?.resumen_anterior.total_iveco))
+const deltaOtsOtrasMarcas = computed(() => calcularDelta(store.financiero?.resumen.total_no_iveco, store.financiero?.resumen_anterior.total_no_iveco))
 const deltaOtsGarantia = computed(() => calcularDelta(store.financiero?.resumen.total_garantia, store.financiero?.resumen_anterior.total_garantia))
 
 // Eficiencia/Eficacia ya son porcentajes (mismo día / total), así que la

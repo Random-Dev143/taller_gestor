@@ -215,7 +215,10 @@ async function recalcularMontosOT(ot) {
     if (!o) return null;
     const s = await get(`SELECT COALESCE(SUM(CASE WHEN es_garantia = 0 THEN venta_total END), 0) AS normal, COALESCE(SUM(CASE WHEN es_garantia = 1 THEN venta_total END), 0) AS garantia
                          FROM ot_cargos WHERE ot = ? AND estado IN ('parcial', 'entregado')`, [ot]);
-    const nuevoNormal = r2(s.normal), nuevoGarantia = r2(s.garantia);
+    // Las compras cargadas desde Facturación (ot_compras) también suman al monto de repuestos: las de garantía al monto de garantía.
+    const k = await get(`SELECT COALESCE(SUM(CASE WHEN c.es_garantia = 0 THEN i.venta_total END), 0) AS normal, COALESCE(SUM(CASE WHEN c.es_garantia = 1 THEN i.venta_total END), 0) AS garantia
+                         FROM ot_compra_items i JOIN ot_compras c ON c.id = i.compra_id WHERE c.ot = ? AND c.anulada_en IS NULL`, [ot]);
+    const nuevoNormal = r2(s.normal + k.normal), nuevoGarantia = r2(s.garantia + k.garantia);
     const monto = r2(Math.max(0, (o.monto_repuestos || 0) - (o.monto_cargos_aplicado || 0) + nuevoNormal));
     const montoG = r2(Math.max(0, (o.monto_repuestos_garantia || 0) - (o.monto_cargos_garantia_aplicado || 0) + nuevoGarantia));
     await run(`UPDATE ordenes SET monto_repuestos = ?, monto_repuestos_garantia = ?, monto_cargos_aplicado = ?, monto_cargos_garantia_aplicado = ? WHERE ot = ?`, [monto, montoG, nuevoNormal, nuevoGarantia, ot]);

@@ -8,6 +8,9 @@ const os = require('os');
 const path = require('path');
 const { execFileSync } = require('child_process');
 
+// El proceso aparte crea la base y corre todas las migraciones: con toda la suite en paralelo puede tardar bastante más que en solitario.
+jest.setTimeout(90000);
+
 test('al volver del almuerzo solo se reanuda a quien el sistema pausó, no a su compañero de tarea', () => {
     const script = `
         const { get, run, all } = require('./config/database');
@@ -18,6 +21,8 @@ test('al volver del almuerzo solo se reanuda a quien el sistema pausó, no a su 
             const cli = (await get("SELECT id FROM clientes WHERE nombre = 'CLI CRON'")).id;
             await run("INSERT INTO unidades (patente, unidad, cliente_id) VALUES ('CR111AA', 'Daily', ?)", [cli]);
             for (const l of ['M1', 'M2', 'M3']) await run("INSERT OR IGNORE INTO legajos (legajo, nombre, rol) VALUES (?, ?, 'mecanico')", [l, 'Mec ' + l]);
+            // El legajo ADMIN lo crea el arranque del servidor de forma asíncrona: acá no se espera, se asegura.
+            await run("INSERT OR IGNORE INTO legajos (legajo, nombre, rol) VALUES ('ADMIN', 'Admin', 'jefe')");
             await run("INSERT INTO ordenes (ot, patente, asesor_legajo, fecha_apertura) VALUES ('9001', 'CR111AA', 'ADMIN', date('now'))");
             await run("INSERT INTO actividades (ot, descripcion, tiempo_estimado, legajo_mecanico) VALUES ('9001', 'tarea en equipo', 2, 'M1')");
             const act = (await get("SELECT id FROM actividades WHERE ot = '9001'")).id;
@@ -36,11 +41,12 @@ test('al volver del almuerzo solo se reanuda a quien el sistema pausó, no a su 
             console.log('RESULTADO:' + JSON.stringify({ alAlmuerzo, alVolver, abiertas }));
             process.exit(0);
         })().catch(e => { console.error(e); process.exit(1); });`;
-    const out = execFileSync(process.execPath, ['-e', script], {
+    let out;
+    try { out = execFileSync(process.execPath, ['-e', script], {
         cwd: path.join(__dirname, '..'),
         env: { ...process.env, APPDATA: fs.mkdtempSync(path.join(os.tmpdir(), 'cron-')), JWT_SECRET: 'x'.repeat(40) },
-        encoding: 'utf8', timeout: 30000
-    });
+        encoding: 'utf8', timeout: 80000, stdio: ['ignore', 'pipe', 'pipe']
+    }); } catch (e) { throw new Error(`El proceso de prueba falló (${e.signal || e.status}): ${String(e.stderr || '').slice(-1500)}`); }
     const r = JSON.parse(out.split('RESULTADO:')[1].trim());
     expect(r.alAlmuerzo).toEqual({ M1: 'Pausada', M2: 'Pausada', M3: 'Asignada' });
     expect(r.alVolver).toEqual({ M1: 'En Curso', M2: 'Pausada', M3: 'Asignada' });

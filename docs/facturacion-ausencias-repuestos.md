@@ -34,3 +34,22 @@ Para clientes que piden presupuesto antes de tener turno u OT (migración 037; u
   (o la unidad) no existe, se crea en Clientes y unidades con lo ingresado; si existe, solo se completan los datos que estaban vacíos.
 - Clientes y unidades guarda también domicilio, Ing. Brutos y condición de venta del cliente (migración 038), tanto al crear/editar
   el cliente ahí como al cargar un presupuesto. El buscador del presupuesto los trae y completa solos.
+
+## Importes y cargos directos desde Facturación
+En Facturación (Tablero de procesos), cada OT tiene el botón **Cargar importes** (ya no hace falta pasar por OT → Modificar):
+- **Mano de obra y repuestos:** se cargan acá, sin IVA.
+- **Cargos directos = compras.** Cada compra lleva tipo (repuesto directo, trabajo de terceros, trabajos varios u otros; en "Otros" la
+  descripción es obligatoria), empresa/proveedor, CUIT, dónde se compró, comprobante (opcional) y descripción. Una compra tiene una lista de
+  ítems (cantidad, detalle, precio de compra y precio de venta, por unidad). Se pueden editar y quitar (con motivo). El buscador de empresa
+  completa CUIT y lugar con los proveedores ya usados. Migración 039.
+- Las compras suman al total como cargos directos (en informes y gráficos con el resto) y muestran costo y margen.
+- Una OT con factura cargada no se modifica: primero se quita la factura.
+- Arreglo: al entrar directo a la pestaña Facturación (menú lateral) la lista no se cargaba hasta cambiar de pestaña.
+
+## Garantía y claims
+- Lo que es garantía se carga como garantía: en una OT de garantía, Cargar importes tiene dos bloques, **A cargo del cliente** y **Garantía**
+  (mano de obra y repuestos de cada uno), y cada compra se puede marcar "Es garantía". Lo de garantía no entra en el total que se le factura al cliente.
+- La garantía se reclama a la marca en un **claim con número**. Un claim agrupa varias garantías (varias OT): al cargar el N.º de claim
+  en una OT, si el claim ya existe la OT se suma a él y si no, se crea. El modal muestra las otras OT del claim y su total.
+- La pestaña de facturas muestra en cada OT de garantía su claim (o "Sin claim") y el importe de garantía aparte; el botón **Claims de garantía**
+  lista todos los claims con sus OT e importes. Migración 040. Los informes siguen sumando cliente + garantía en el total, como antes.

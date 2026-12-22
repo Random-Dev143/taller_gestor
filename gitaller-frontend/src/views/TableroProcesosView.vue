@@ -99,6 +99,7 @@
       <div class="tp__barra">
         <input v-model="qFac" type="search" class="form-control tp__buscar" placeholder="Buscar OT, cliente, CUIT, patente o N.º de factura…" @input="cargarFacturas" />
         <label class="tp__solo"><input v-model="soloSinFactura" type="checkbox" @change="cargarFacturas" /> Solo sin factura</label>
+        <button class="btn btn-ghost btn-sm" @click="verClaims = true">Claims de garantía</button>
       </div>
       <p v-if="facturas.length" class="fac__resumen">
         Por facturar (sin IVA): <strong>{{ moneda(facturas.filter(f => !f.facturada).reduce((t, f) => t + f.monto_total, 0)) }}</strong>
@@ -110,7 +111,9 @@
         <thead><tr><th>OT</th><th>Cliente</th><th>CUIT</th><th class="c">C/C</th><th class="r" title="Sin IVA">Mano de obra</th><th class="r" title="Sin IVA">Repuestos</th><th class="r" title="Compras directas y servicios de terceros, sin IVA">Cargos directos</th><th class="r" title="Sin IVA">Total</th><th>Factura N.º</th></tr></thead>
         <tbody>
           <tr v-for="f in facturas" :key="f.ot">
-            <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span></div></td>
+            <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span></div>
+              <div v-if="f.es_garantia" class="sub"><span class="fac__gar">Garantía</span> {{ f.claim_numero ? `Claim ${f.claim_numero}` : 'Sin claim' }}</div>
+              <button v-if="puedeFacturar" class="btn btn-ghost btn-sm fac__imp" @click="importesOt = f.ot">{{ f.factura_nro ? 'Ver importes' : 'Cargar importes' }}</button></td>
             <td>{{ f.cliente }}</td>
             <td>{{ f.cuit || '—' }}</td>
             <td class="c">
@@ -120,7 +123,7 @@
             <td class="r num">{{ moneda(f.monto_mano_obra) }}</td>
             <td class="r num">{{ moneda(f.monto_repuestos) }}</td>
             <td class="r num">{{ moneda(f.monto_cargos_directos) }}</td>
-            <td class="r num"><strong>{{ moneda(f.monto_total) }}</strong><div v-if="f.monto_descuento" class="sub">dto. {{ moneda(f.monto_descuento) }}</div></td>
+            <td class="r num"><strong>{{ moneda(f.monto_total) }}</strong><div v-if="f.monto_descuento" class="sub">dto. {{ moneda(f.monto_descuento) }}</div><div v-if="f.monto_garantia" class="sub">+ garantía {{ moneda(f.monto_garantia) }}</div></td>
             <td>
               <form v-if="puedeFacturar && !f.entregada" class="fac" @submit.prevent="guardarFactura(f)">
                 <input v-model="borrador[f.ot]" class="form-control" :placeholder="f.factura_nro || 'A-0001-00001234'" maxlength="40" :aria-label="`Factura de la OT ${f.ot}`" />
@@ -173,6 +176,8 @@
     </aside></Teleport>
 
     <ModalDetalleOT v-if="otAbierta" :ot-id="String(otAbierta)" @close="otAbierta = null; cargar()" />
+    <ModalClaims v-if="verClaims" @close="verClaims = false" />
+    <ModalImportesOT v-if="importesOt" :ot="importesOt" @close="importesOt = null" @cambio="cargarFacturas" />
   </div>
 </template>
 
@@ -184,6 +189,8 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import PanelIndicadores from '../components/tablero/PanelIndicadores.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import ModalImportesOT from '../components/tablero/ModalImportesOT.vue'
+import ModalClaims from '../components/tablero/ModalClaims.vue'
 import { agruparPorEtapa, tiempoEnEtapa, titulo, filtrarTarjetas, MOVIMIENTO_TXT } from '../utils/tablero'
 import { parseUtc } from '../utils/fechas'
 
@@ -226,6 +233,8 @@ const soloPend = ref(true)
 const abiertos = ref(new Set())
 const facturas = ref([])
 const borradorMonto = ref({})
+const importesOt = ref(null)
+const verClaims = ref(false)
 const nroDe = (f) => (borrador.value[f.ot] || '').trim() || f.factura_nro || ''
 // Se puede guardar con un N.º nuevo o, con el mismo N.º, cambiando el monto.
 const puedeGuardarFactura = (f) => !!nroDe(f) && (nroDe(f) !== f.factura_nro || (borradorMonto.value[f.ot] || '').trim() !== '')
@@ -330,6 +339,9 @@ watch(tab, (t) => { if (t === 'repuestos') cargarRepuestos(); if (t === 'factura
 let timer = null
 onMounted(async () => {
   cargar()
+  // Si se entra directo a una pestaña (por ejemplo desde el menú Facturación), su lista se carga al abrir.
+  if (tab.value === 'repuestos') cargarRepuestos()
+  if (tab.value === 'facturas') cargarFacturas()
   try { correoActivo.value = !!(await fetchJSON('/tablero/correo')).activo } catch (_) { /* solo el administrador lo ve */ }
   timer = setInterval(() => { if (!otAbierta.value) refrescarTodo() }, 60000)
 })
@@ -400,6 +412,8 @@ span.si-no { cursor: default; display: inline-block; }
 .si-no--si { background: rgba(34, 197, 94, .2); color: #4ade80; }
 .si-no--no { background: rgba(239, 68, 68, .18); color: #f87171; }
 .fac { display: flex; gap: 6px; }
+.fac__imp { margin-top: 4px; }
+.fac__gar { background: var(--status-warn-bg); color: var(--status-warn-text); border-radius: 999px; padding: 0 8px; font-weight: 600; font-size: .75rem; }
 .fac input { max-width: 190px; }
 .fac .fac__monto { max-width: 150px; }
 .fac__resumen { margin: 0 0 10px; font-size: .9rem; }
