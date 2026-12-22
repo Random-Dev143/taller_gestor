@@ -83,7 +83,10 @@ describe('estadísticas de motivos y tareas', () => {
         expect(d.tareas.total).toBeGreaterThanOrEqual(30);
         expect(d.tareas.top_texto_libre.length).toBeLessThanOrEqual(12);
         expect(d.tareas.top_texto_libre.some(t => t.texto === `cambio de pastillas ${sufijo}`)).toBe(true);
-        const largo = await get(`/api/informes/mensual/motivos?desde=2024-01-01&hasta=2026-12-31`, { token });
-        expect(largo.status).toBe(400);
+        // Hasta 10 años se puede consultar; más de eso se rechaza.
+        const largo = await get(`/api/informes/mensual/motivos?desde=2017-01-01&hasta=2026-12-31&fresco=1`, { token });
+        expect(largo.status).toBe(200);
+        expect(largo.data.total_ot).toBeGreaterThan(0);
+        expect((await get(`/api/informes/mensual/motivos?desde=2015-01-01&hasta=2026-12-31`, { token })).status).toBe(400);
     });
 });

@@ -10,7 +10,7 @@ Versión 0.2.4 (parche abierto). Migraciones **041** y **042**.
 - Frontend: `SelectorTiposServicio.vue` (botones por categoría) en Nueva OT, Editar OT y Generar OT desde turno.
 
 ## Informes → Motivos y tareas (`GET /api/informes/mensual/motivos`)
-Permiso `informe_operativo`. Parámetros `mes` o `desde/hasta` (máximo 366 días, 400 si se pasa) y `fresco=1` para saltar el caché.
+Permiso `informe_operativo`. Parámetros `mes` o `desde/hasta` (máximo 10 años (3.660 días), 400 si se pasa; los períodos de más de un año se guardan 15 min en caché y el recorrido cede el turno al servidor cada 4.000 OT) y `fresco=1` para saltar el caché.
 - Motivo principal por OT (retrabajo → garantía → tipo), por tipo (con horas y días promedio), combinaciones, servicio + reparación, con turno / mostrador, garantías, retrabajos.
 - Tareas: por clase, por grupo y operación del catálogo (SRT), y tareas escritas a mano más repetidas.
 - Modelos, kilometraje al ingreso, clientes y unidades que más vuelven, evolución de 6 meses.

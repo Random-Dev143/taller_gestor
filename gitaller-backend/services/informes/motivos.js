@@ -5,15 +5,18 @@
 //   · tareas (actividades): clase, operación SRT y grupo, y las tareas escritas a mano más repetidas
 //   · modelo de unidad, kilometraje, clientes y unidades que más vuelven
 // Cuidado con los recursos (la PC del taller no es un servidor):
-//   · el período se limita a 366 días y una sola lectura por OT trae las columnas necesarias; el resto se agrega en memoria;
+//   · el período se limita a 10 años (3.660 días) y una sola lectura por OT trae las columnas necesarias; el resto se agrega en memoria;
 //   · las tareas se agrupan en SQL con índices (ordenes.fecha_apertura → actividades.ot) y listas con tope (LIMIT);
 //   · el resultado se guarda 2 minutos en memoria (misma consulta = sin tocar la base).
 const { allLectura: all } = require('../../db/connection');
 const tipos = require('../tipos-servicio');
 const crmFechas = require('../../modules/crm/fechas');
 
-const MAX_DIAS = 366;
+const MAX_DIAS = 3660;   // 10 años
 const TTL_MS = 2 * 60 * 1000;
+const TTL_LARGO_MS = 15 * 60 * 1000;   // los períodos de más de un año cambian poco y cuestan más: se reutilizan 15 minutos
+const DIAS_LARGO = 366;
+const LOTE = 4000;                       // cada tantas OT el recorrido le cede el turno al servidor (no se queda trabado en un período largo)
 const cache = new Map();
 
 const TOP = 12;
@@ -36,9 +39,10 @@ function motivoPrincipal(o, cats) {
 async function calcular(inicio, fin, marca = '', { fresco = false } = {}) {
     const rango = `${inicio}|${fin}`;
     const dias = Math.round((new Date(fin + 'T00:00:00Z') - new Date(inicio + 'T00:00:00Z')) / 86400000);
-    if (!(dias > 0) || dias > MAX_DIAS) throw Object.assign(new Error('El período debe ser de 1 a 366 días.'), { status: 400 });
+    if (!(dias > 0) || dias > MAX_DIAS) throw Object.assign(new Error('El período debe ser de 1 a 3.660 días (10 años).'), { status: 400 });
+    const largo = dias > DIAS_LARGO;
     const hit = cache.get(rango);
-    if (!fresco && hit && Date.now() - hit.t < TTL_MS) return hit.datos;
+    if (!fresco && hit && Date.now() - hit.t < (largo ? TTL_LARGO_MS : TTL_MS)) return hit.datos;
 
     // 1) Una fila por OT del período (con modelo y si vino con turno).
     const ots = await all(
@@ -59,7 +63,9 @@ async function calcular(inicio, fin, marca = '', { fresco = false } = {}) {
     const origen = { turno: 0, sin_turno: 0, garantia: 0, retrabajo: 0, otra_marca: 0 };
     let sinTipo = 0, servicioMasReparacion = 0;
 
+    let n = 0;
     for (const o of ots) {
+        if (++n % LOTE === 0) await new Promise(r => setImmediate(r));   // deja pasar a las demás peticiones
         const lista = tiposDe.get(o.ot) || [];
         const cats = new Set(lista.map(tipos.categoriaDe));
         if (!lista.length) sinTipo++;

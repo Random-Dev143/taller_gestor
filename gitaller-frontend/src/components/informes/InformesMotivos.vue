@@ -138,7 +138,7 @@
       <details class="definiciones">
         <summary>Cómo se calculan estas cifras</summary>
         <ul>
-          <li><strong>Período:</strong> OT abiertas entre las fechas elegidas (máximo 366 días), sin las anuladas ni las tareas internas.</li>
+          <li><strong>Período:</strong> OT abiertas entre las fechas elegidas (máximo 10 años; los períodos de más de un año pueden tardar unos segundos), sin las anuladas ni las tareas internas.</li>
           <li><strong>Motivo principal:</strong> retrabajo, si no garantía y, si no, el tipo de servicio (pre-entrega, servicios programados, reparaciones, chapa y pintura, otros). Sin tipo cargado queda "Sin clasificar".</li>
           <li><strong>Horas y días promedio:</strong> promedio de las OT que tienen ese tipo (si la OT tiene dos tipos, cuenta en ambos).</li>
           <li><strong>Resultados guardados:</strong> el cálculo se reutiliza por 2 minutos para no recargar la computadora; "Actualizar" lo recalcula.</li>

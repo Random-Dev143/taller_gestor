@@ -20,6 +20,8 @@ function parseFechas(req) {
     }
 
     const diasRango = Math.round((new Date(fin + 'T00:00:00Z') - new Date(inicio + 'T00:00:00Z')) / 86400000);
+    // Los informes se pueden pedir hasta por 10 años; nada más largo (ni invertido) para no recorrer la base entera por error.
+    if (!(diasRango > 0) || diasRango > 3660) throw Object.assign(new Error('El período debe ser de 1 a 3.660 días (10 años).'), { status: 400 });
     const inicioAnterior = new Date(new Date(inicio + 'T00:00:00Z').getTime() - diasRango * 86400000).toISOString().split('T')[0];
 
     return { inicio, fin, inicioAnterior, finAnterior: inicio, textoRango };

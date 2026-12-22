@@ -2,7 +2,7 @@
 const { get, post, put, loginAdmin } = require('./helpers/api');
 
 let token;
-const RANGO = 'desde=2020-01-01&hasta=2030-01-01';
+const RANGO = 'desde=2020-01-01&hasta=2029-12-31';   // el máximo permitido es de 10 años
 
 beforeAll(async () => {
     token = await loginAdmin();
@@ -194,5 +194,16 @@ describe('Informe financiero: Eficiencia/Eficacia y definición estricta de gara
         expect(data.resumen.total_ot).toBe(0);
         expect(data.resumen.eficiencia_pct).toBeNull();
         expect(data.servicios_en_plazo.pct).toBeNull();
+    });
+});
+
+describe('tope de período de los informes (10 años)', () => {
+    test('hasta 10 años responde y más de 10 años o invertido da 400', async () => {
+        const token = await loginAdmin();
+        for (const ruta of ['financiero', 'operativo', 'taller']) {
+            expect((await get(`/api/informes/mensual/${ruta}?desde=2017-01-01&hasta=2026-12-31`, { token })).status).toBe(200);
+            expect((await get(`/api/informes/mensual/${ruta}?desde=2010-01-01&hasta=2026-12-31`, { token })).status).toBe(400);
+            expect((await get(`/api/informes/mensual/${ruta}?desde=2026-12-31&hasta=2026-01-01`, { token })).status).toBe(400);
+        }
     });
 });
