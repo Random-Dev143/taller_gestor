@@ -1,6 +1,8 @@
 const express = require('express');
 const router = express.Router();
-const { getFinanciero, getOperativo, getTaller } = require('../services/informes.service');
+const { getFinanciero, getOperativo, getTaller, motivos } = require('../services/informes.service');
+const configModulos = require('../services/config-modulos');
+const { requireAuth } = require('../middlewares/auth');
 
 // Función auxiliar para parsear las fechas de las peticiones
 function parseFechas(req) {
@@ -39,6 +41,13 @@ router.get('/mensual/taller', async (req, res) => {
     res.json(await getTaller(inicio, fin, req.query.filtro_cuellos));
 });
 
+
+// Motivos de ingreso y tareas realizadas (Informes → Motivos y tareas). Consulta liviana con caché corto.
+router.get('/mensual/motivos', requireAuth(['informe_operativo']), async (req, res) => {
+    const { inicio, fin } = parseFechas(req);
+    const cfg = await configModulos.leer();
+    res.json(await motivos.calcular(inicio, fin, cfg.marca_nombre || '', { fresco: req.query.fresco === '1' }));
+});
 
 // RUTA LEGACY (Mantiene vivo al Frontend actual)
 router.get('/mensual', async (req, res) => {

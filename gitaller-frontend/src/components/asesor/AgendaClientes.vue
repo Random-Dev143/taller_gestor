@@ -6,7 +6,7 @@
         <AppIcon name="search" />
         <input type="text" v-model="busqueda" placeholder="Buscar por patente, cliente o unidad" class="form-control" aria-label="Buscar en la agenda" />
       </div>
-      <BotonExportar titulo="Clientes y unidades" :subtitulo="busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : ''" :columnas="colsExport" :filas="filasExport" />
+      <BotonExportar titulo="Clientes y unidades" :subtitulo="busqueda.trim() ? `Búsqueda: ${busqueda.trim()}` : ''" :columnas="colsExport" :obtener="obtenerExport" />
       <button class="btn btn-secondary btn-sm" @click="cargarAgenda"><AppIcon name="refresh" /> Actualizar</button>
       <button class="btn btn-outline btn-sm" v-can="'agenda_importar'" @click="mostrarImportar = true"><AppIcon name="download" /> Importar planillas</button>
     </div>
@@ -125,16 +125,15 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted, watch } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount, watch } from 'vue'
 import { useAgenda } from '../../composables/useAgenda'
 import ImportarPlanillasModal from './ImportarPlanillasModal.vue'
 import BotonExportar from '../common/BotonExportar.vue'
 
-const { unidadesRaw, loading, cargarAgenda, crearCliente, guardarEdicion } = useAgenda()
+const { unidadesRaw, loading, busqueda, pagina, totalClientes, POR_PAGINA, cargarAgenda, obtenerTodo, crearCliente, guardarEdicion } = useAgenda()
 
 const mostrarImportar = ref(false)
 
-const busqueda = ref('')
 const enviando = ref(false)
 const form = ref({ patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '', domicilio: '', ing_brutos: '', cond_venta: '' })
 const editandoId = ref(null)
@@ -167,37 +166,30 @@ const clientesAgrupados = computed(() => {
   return Array.from(map.values()).sort((a, b) => a.nombre.localeCompare(b.nombre))
 })
 
-// Filtramos clientes y expandimos automáticamente si hay búsqueda
-const clientesFiltrados = computed(() => {
-  const q = busqueda.value.toLowerCase()
-  if (!q) return clientesAgrupados.value
-  
-  return clientesAgrupados.value.filter(g => {
-    const matchCliente = g.nombre.toLowerCase().includes(q)
-    const matchUnidad = g.unidades.some(u => 
-      u.patente.toLowerCase().includes(q) || 
-      u.unidad.toLowerCase().includes(q) ||
-      (u.contacto_nombre && u.contacto_nombre.toLowerCase().includes(q)) ||
-      (u.contacto_apellido && u.contacto_apellido.toLowerCase().includes(q))
-    )
-    return matchCliente || matchUnidad
-  })
-})
+// El servidor ya filtró y paginó: acá solo se agrupan las unidades de la página por cliente.
+const clientesFiltrados = clientesAgrupados
+const totalPaginas = computed(() => Math.max(1, Math.ceil(totalClientes.value / POR_PAGINA)))
+const irAPagina = (n) => { pagina.value = Math.min(Math.max(1, n), totalPaginas.value); cargarAgenda() }
 
-// Una fila por unidad, con los datos del cliente al lado (lo que se ve en la agenda, aplanado).
-const filasExport = computed(() => clientesFiltrados.value.flatMap(g => g.unidades.map(u => ({ ...u, _cliente: g.nombre }))))
+// Exportar trae TODO lo que coincide con la búsqueda (no solo la página que se ve): una fila por unidad con los datos del cliente al lado.
+const obtenerExport = async () => (await obtenerTodo()).map(u => ({ ...u, _cliente: u.cliente }))
 const colsExport = [
   { t: 'Cliente', v: '_cliente' }, { t: 'CUIT', v: 'cliente_cuit' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' },
   { t: 'Contacto', v: (u) => [u.contacto_nombre, u.contacto_apellido].filter(Boolean).join(' ') }, { t: 'Teléfono', v: 'telefono' }, { t: 'Correo', v: 'correo' }
 ]
 
-watch(busqueda, (val) => {
-  if (val.trim().length > 0) {
-    const newSet = new Set(expandedClients.value)
-    clientesFiltrados.value.forEach(g => newSet.add(g.id))
-    expandedClients.value = newSet
-  }
+// La búsqueda se manda al servidor con una espera de 300 ms (para no pedir en cada tecla) y arranca en la primera página.
+let esperaBusqueda = null
+watch(busqueda, () => {
+  clearTimeout(esperaBusqueda)
+  esperaBusqueda = setTimeout(async () => {
+    pagina.value = 1
+    await cargarAgenda()
+    // Con búsqueda se abren los clientes que coinciden.
+    if (busqueda.value.trim().length > 0) expandedClients.value = new Set(clientesFiltrados.value.map(g => g.id))
+  }, 300)
 })
+onBeforeUnmount(() => clearTimeout(esperaBusqueda))
 
 const enviarNuevoCliente = async () => {
   enviando.value = true

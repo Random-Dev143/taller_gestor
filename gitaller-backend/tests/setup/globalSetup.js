@@ -96,6 +96,11 @@ module.exports = async function globalSetup() {
     const baseURL = `http://127.0.0.1:${PORT}`;
     await esperarServidor(baseURL);
     await esperarAdminListo(baseURL);
+    // La mayoría de los tests crea OT sin tipo de servicio: se apaga la exigencia (tests/tipo-servicio-obligatorio.test.js la prueba encendida).
+    {
+        const login = await (await fetch(`${baseURL}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'admin@gitaller.com', password: 'gitaller123' }) })).json();
+        await fetch(`${baseURL}/api/configuracion/modulos`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` }, body: JSON.stringify({ tipo_servicio_obligatorio: false }) });
+    }
 
     fs.writeFileSync(STATE_FILE, JSON.stringify({
         pid: child.pid,

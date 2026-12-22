@@ -163,6 +163,11 @@ function iniciarCron() {
             // deduplicación por hora de las pausas, por eso va antes de ambos.
             await verificarInformeAutomatico();
 
+            // Mantenimiento de la base: solo con el taller cerrado y a lo sumo una vez por día (ver services/mantenimiento.js).
+            // Falla en silencio hacia el log: nunca debe frenar las pausas/backups de más abajo.
+            try { await require('../services/mantenimiento').ejecutar(); }
+            catch (e) { console.error('[SISTEMA] Error en el mantenimiento de la base:', e.message); }
+
             const ahora = new Date();
             const horaActual = ahora.getHours();
             const timeKey = `${ahora.getFullYear()}-${ahora.getMonth()}-${ahora.getDate()}-${horaActual}`;

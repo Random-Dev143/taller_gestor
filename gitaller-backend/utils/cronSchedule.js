@@ -62,4 +62,16 @@ function decidirAccionCron(fecha, config) {
     return null;
 }
 
-module.exports = { decidirAccionCron };
+// Pura: ¿el taller está cerrado en este momento? (mismos campos de `configuracion` que usa el cron).
+function fueraDeHorario(fecha, c) {
+    const dia = fecha.getDay(), h = fecha.getHours() + fecha.getMinutes() / 60;
+    if (dia === 0) return true;
+    if (!c) return false;                       // sin configuración no se arriesga: se asume horario laboral
+    if (dia === 6) {
+        if (!Number(c.trabaja_sabados)) return true;
+        return h < Number(c.sabado_hora_apertura) || h >= Number(c.sabado_hora_cierre);
+    }
+    return h < Number(c.hora_apertura) || h >= Number(c.hora_cierre);
+}
+
+module.exports = { decidirAccionCron, fueraDeHorario };

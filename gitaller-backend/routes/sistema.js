@@ -41,4 +41,25 @@ router.post('/checkpoint-seguro', requireAuth([]), async (req, res) => {
     }
 });
 
+// GET /api/sistema/diagnostico — estado de la base, mantenimiento y tiempos de las peticiones (solo quien gestiona usuarios).
+router.get('/diagnostico', requireAuth(['usuario_gestionar']), async (req, res) => {
+    try {
+        const d = require('../services/diagnostico');
+        res.json({ ...(await d.estado()), peticiones: d.peticiones() });
+    } catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /api/sistema/mantenimiento — corre ahora el mantenimiento (optimize + chequeo + análisis; compacta solo si hace falta).
+// Es el mismo que corre solo fuera del horario laboral; esto es para hacerlo a mano, así que puede tardar unos segundos.
+router.post('/mantenimiento', requireAuth(['usuario_gestionar']), async (req, res) => {
+    try { res.json(await require('../services/mantenimiento').ejecutar({ forzar: true })); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /api/sistema/diagnostico/reiniciar — pone en cero la medición de peticiones (para medir una prueba puntual).
+router.post('/diagnostico/reiniciar', requireAuth(['usuario_gestionar']), (req, res) => {
+    require('../services/diagnostico').reiniciarMedicion();
+    res.json({ ok: true });
+});
+
 module.exports = router;

@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const { all } = require('../config/database');
 
+// Avisos en vivo para la pantalla pública: solo el contador de OT (ningún dato), para que recargue cuando haya algo nuevo.
+router.get('/stream', (req, res) => require('../services/cambios-stream').conectar(req, res, { publico: true }));
+
 router.get('/', async (req, res) => {
     res.json(await all(`
         SELECT o.ot, u.unidad, o.patente, o.estado_actual, o.fecha_apertura, o.fecha_cierre, c.nombre AS cliente,
@@ -15,6 +18,9 @@ router.get('/', async (req, res) => {
         JOIN unidades u ON o.patente = u.patente
         JOIN clientes c ON u.cliente_id = c.id
         WHERE o.ot != '0000' AND COALESCE(o.anulada,0) = 0
+          -- La pantalla solo muestra las OT abiertas y las cerradas hoy. Se piden las cerradas en los últimos 2 días
+          -- (margen por zona horaria; la pantalla aplica el filtro exacto) en vez de todo el historial.
+          AND (o.estado_actual != 'Finalizada' OR o.fecha_cierre >= datetime('now', '-2 days'))
         ORDER BY CAST(o.ot AS INTEGER) DESC, o.fecha_apertura DESC
     `));
 });

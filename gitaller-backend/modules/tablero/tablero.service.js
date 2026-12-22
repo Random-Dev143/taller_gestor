@@ -7,6 +7,7 @@ const { run, all, get, withTransaction } = require('../../config/database');
 const { getFeriadosSet } = require('../../services/feriados.service');
 const correo = require('./correo.service');
 const { desglose } = require('../../services/montos-ot');
+const cambios = require('../../services/cambios');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => String(v == null ? '' : v).trim();
@@ -160,10 +161,24 @@ function sincronizar(opciones = {}) {
     return paso;
 }
 
+// Última pasada: qué contadores de cambios tenían los datos al empezar y qué tarjetas salieron (ver tablero()).
+let ultimo = null;
+const TEMAS_TABLERO = ['ot', 'turnos', 'repuestos'];
+const RED_DE_SEGURIDAD_MS = 10 * 60 * 1000;
+
 async function sincronizarYa({ usuario = 'sistema', origen = 'auto', causa = '' } = {}) {
+    // La clave se toma ANTES de leer: si algo cambia mientras se calcula, la próxima lectura vuelve a calcular.
+    const clave = await cambios.clave(TEMAS_TABLERO, ymd(hoyLocal()));
     const tarjetas = await reunir();
-    const existentes = await all(`SELECT * FROM tablero_tarjetas`);
+    // Solo las tarjetas abiertas (el historial de cerradas crece con los años y no hace falta leerlo entero)…
+    const existentes = await all(`SELECT * FROM tablero_tarjetas WHERE cerrada_en IS NULL`);
     const porClave = new Map(existentes.map(t => [t.clave, t]));
+    // …y, por clave, las cerradas que vuelven a estar vigentes (se reabren).
+    const sinTarjeta = tarjetas.map(c => c.clave).filter(k => !porClave.has(k));
+    for (let i = 0; i < sinTarjeta.length; i += 400) {
+        const lote = sinTarjeta.slice(i, i + 400);
+        for (const t of await all(`SELECT * FROM tablero_tarjetas WHERE clave IN (${lote.map(() => '?').join(',')})`, lote)) porClave.set(t.clave, t);
+    }
     const vigentes = new Set();
     const causaTxt = txt(causa).slice(0, 160);
 
@@ -202,6 +217,7 @@ async function sincronizarYa({ usuario = 'sistema', origen = 'auto', causa = '' 
             await mov(ex.id, ex.etapa, 'cerrada', motivo, `${causaTxt ? causaTxt + ' · ' : ''}${motivo}`);
         }
     }
+    ultimo = { clave, tarjetas, t: Date.now() };
     return tarjetas;
 }
 
@@ -254,7 +270,11 @@ function iniciarPeriodico() {
 
 // ─── Lecturas ─────────────────────────────────────────────────────────
 async function tablero() {
-    const tarjetas = await sincronizar({ causa: 'Consulta del tablero' });
+    // Los cambios ya ponen el tablero al día solos (alFinalizarCambio y cada 10 min), así que mirar el tablero no recalcula todo:
+    // si no cambió ningún dato que influya (contadores de la migración 042), el día es el mismo y la última pasada es reciente, se reutiliza.
+    const clave = await cambios.clave(TEMAS_TABLERO, ymd(hoyLocal()));
+    const vigente = ultimo && ultimo.clave === clave && Date.now() - ultimo.t < RED_DE_SEGURIDAD_MS;
+    const tarjetas = vigente ? ultimo.tarjetas : await sincronizar({ causa: 'Consulta del tablero' });
     const filas = await all(`SELECT id, clave, etapa_desde, creada_en FROM tablero_tarjetas WHERE cerrada_en IS NULL`);
     const meta = new Map(filas.map(f => [f.clave, f]));
     const salida = tarjetas.map((c) => {

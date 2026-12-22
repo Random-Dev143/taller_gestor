@@ -98,3 +98,40 @@ test('la unidad interna del sistema INT000 no puede cambiar de patente, pero sí
     expect(ok.status).toBe(200);
     expect(ok.data.patente).toBe('INT000');
 });
+
+describe('agenda paginada y con búsqueda en el servidor', () => {
+    const sfx = Date.now().toString().slice(-5);
+    let tk;
+    beforeAll(async () => {
+        tk = await loginAdmin();
+        for (let i = 0; i < 5; i++) {
+            expect((await post('/api/unidades', { patente: `PG${sfx}${i}`, cliente: `ZZ PAGINA ${sfx} ${i}`, unidad: i % 2 ? 'STRALIS 440' : 'DAILY 70C16' }, { token: tk })).status).toBe(200);
+        }
+        // Un cliente con dos unidades: tiene que venir completo aunque solo coincida una.
+        expect((await post('/api/unidades', { patente: `PH${sfx}0`, cliente: `ZZ PAGINA ${sfx} 0`, unidad: 'TECTOR 240' }, { token: tk })).status).toBe(200);
+    });
+
+    test('pagina por cliente y no parte a un cliente entre páginas', async () => {
+        const a = (await get(`/api/unidades?q=ZZ PAGINA ${sfx}&pagina=1&por_pagina=2`, { token: tk })).data;
+        expect(a).toMatchObject({ total: 5, pagina: 1, por_pagina: 2 });
+        expect(new Set(a.unidades.map(u => u.cliente_id)).size).toBe(2);
+        const b = (await get(`/api/unidades?q=ZZ PAGINA ${sfx}&pagina=3&por_pagina=2`, { token: tk })).data;
+        expect(new Set(b.unidades.map(u => u.cliente_id)).size).toBe(1);
+        const todo = (await get(`/api/unidades?q=ZZ PAGINA ${sfx}&por_pagina=0`, { token: tk })).data;
+        expect(todo.unidades).toHaveLength(6);
+    });
+
+    test('busca por patente, por unidad y trae todas las unidades del cliente que coincide', async () => {
+        const r = (await get(`/api/unidades?q=PH${sfx}0&pagina=1`, { token: tk })).data;
+        expect(r.total).toBe(1);
+        expect(r.unidades.map(u => u.patente).sort()).toEqual([`PG${sfx}0`, `PH${sfx}0`]);
+        expect((await get(`/api/unidades?q=tector&pagina=1`, { token: tk })).data.total).toBeGreaterThanOrEqual(1);
+        expect((await get(`/api/unidades?q=%25&pagina=1`, { token: tk })).data.total).toBe(0);   // el % es un texto, no un comodín
+    });
+
+    test('sin parámetros devuelve la lista completa como siempre', async () => {
+        const r = (await get('/api/unidades', { token: tk })).data;
+        expect(Array.isArray(r)).toBe(true);
+        expect(r.length).toBeGreaterThanOrEqual(6);
+    });
+});

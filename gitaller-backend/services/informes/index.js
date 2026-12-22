@@ -3,4 +3,6 @@ const { getFinanciero } = require('./financiero');
 const { getOperativo } = require('./operativo');
 const { getTaller } = require('./taller');
 
-module.exports = { getFinanciero, getOperativo, getTaller };
+const motivos = require('./motivos');
+
+module.exports = { motivos, getFinanciero, getOperativo, getTaller };

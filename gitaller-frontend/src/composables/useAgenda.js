@@ -13,11 +13,21 @@ export function useAgenda() {
 
   const unidadesRaw = ref([])
   const loading = ref(true)
+  // La búsqueda y la paginación las hace el servidor (por cliente): no se baja toda la agenda.
+  const busqueda = ref('')
+  const pagina = ref(1)
+  const totalClientes = ref(0)
+  const POR_PAGINA = 30
+  const consulta = (extra) => `/unidades?q=${encodeURIComponent(busqueda.value.trim())}${extra}`
 
   const cargarAgenda = async () => {
     loading.value = true
     try {
-      unidadesRaw.value = await fetchJSON('/unidades')
+      const r = await fetchJSON(consulta(`&pagina=${pagina.value}&por_pagina=${POR_PAGINA}`))
+      unidadesRaw.value = r.unidades
+      totalClientes.value = r.total
+      // Si se borró la última página (por ejemplo al cambiar de cliente una unidad), se vuelve a la anterior.
+      if (!r.unidades.length && pagina.value > 1) { pagina.value -= 1; return await cargarAgenda() }
     } catch (err) {
       toast.error(errMsg(err))
     } finally {
@@ -52,5 +62,8 @@ export function useAgenda() {
     }
   }
 
-  return { unidadesRaw, loading, cargarAgenda, crearCliente, guardarEdicion }
+  // Todo lo que coincide con la búsqueda (para exportar), sin paginar.
+  const obtenerTodo = async () => (await fetchJSON(consulta('&por_pagina=0'))).unidades
+
+  return { unidadesRaw, loading, busqueda, pagina, totalClientes, POR_PAGINA, cargarAgenda, obtenerTodo, crearCliente, guardarEdicion }
 }

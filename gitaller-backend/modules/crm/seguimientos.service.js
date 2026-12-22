@@ -10,6 +10,7 @@
 const { run, all, get, withTransaction } = require('../../config/database');
 const configModulos = require('../../services/config-modulos');
 const proximo = require('./proximo-servicio.service');
+const cambios = require('../../services/cambios');
 const f = require('./fechas');
 
 const TIPOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo'];
@@ -17,7 +18,10 @@ const HORIZONTE_DIAS = 30;      // se generan las llamadas que caen dentro de es
 const VENCIDO_MAX_DIAS = 365;   // servicios vencidos hace más que esto ya son clientes perdidos (otro módulo)
 const MAX_INTENTOS = 3;
 const { proximoDiaHabil } = require('./dias-habiles');
-let ultimaSync = 0, enCurso = null;
+let ultimaSync = 0, enCurso = null, ultimaClave = null;
+const RED_DE_SEGURIDAD_MS = 15 * 60 * 1000;   // por si algo no pasa por la base (se recalcula igual cada 15 min)
+const MIN_ENTRE_CALCULOS_MS = 30 * 1000;      // en horas de mucho movimiento, como máximo un recálculo cada 30 s
+let pasadaDiferida = null;
 const generadoresExtra = [];    // otros módulos (clientes inactivos) se enganchan acá
 const registrarGenerador = (fn) => generadoresExtra.push(fn);
 
@@ -82,7 +86,18 @@ async function reconciliarAgenda(hoy) {
 
 async function sincronizar({ forzar = false } = {}) {
     if (enCurso) return enCurso;
-    if (!forzar && Date.now() - ultimaSync < 60000) return;
+    // Solo se recalcula si cambió algo que influye (OT, tareas, unidades, turnos, configuración: contadores de la migración 042),
+    // si cambió el día o si pasaron 15 minutos. Antes se recalculaba toda la flota cada minuto aunque no hubiera cambiado nada.
+    const claveActual = await cambios.clave(['servicios', 'turnos'], f.hoy());
+    const desde = Date.now() - ultimaSync, cambio = claveActual !== ultimaClave;
+    if (!forzar && !(cambio && desde >= MIN_ENTRE_CALCULOS_MS) && desde < RED_DE_SEGURIDAD_MS) {
+        // Cambió algo pero hace poco que se calculó: se deja programada una pasada para cuando se cumpla el mínimo.
+        if (cambio && !pasadaDiferida) {
+            pasadaDiferida = setTimeout(() => { pasadaDiferida = null; sincronizar().catch(() => {}); }, MIN_ENTRE_CALCULOS_MS - desde + 50);
+            pasadaDiferida.unref();
+        }
+        return;
+    }
     enCurso = (async () => {
         try {
             const cfg = await configModulos.leer(), hoy = f.hoy();
@@ -91,6 +106,7 @@ async function sincronizar({ forzar = false } = {}) {
             for (const g of generadoresExtra) await g(cfg, hoy);
             await reconciliarAgenda(hoy);
             ultimaSync = Date.now();
+            ultimaClave = claveActual;
         } finally { enCurso = null; }
     })();
     return enCurso;

@@ -9,6 +9,14 @@
 const { run, all, get, cambiarEstado, recalcularTiempoEmpleado, withTransaction } = require('../../config/database');
 const esperasService = require('../../services/ot-esperas.service');
 const tiposServicio = require('../../services/tipos-servicio');
+const otTipos = require('../../services/ot-tipos-servicio');
+const configModulos = require('../../services/config-modulos');
+
+// Configuración → "Exigir tipo de servicio": la OT tiene que tener al menos un tipo (alimenta estadísticas y próximo service).
+async function exigirTipo(lista) {
+    if (lista.length) return;
+    if ((await configModulos.leer()).tipo_servicio_obligatorio) throw Object.assign(new Error('Elegí al menos un tipo de servicio para la OT.'), { status: 400 });
+}
 const proximoServicio = require('../crm/proximo-servicio.service');
 const encuestasCrm = require('../crm/encuestas.service');
 const crmFechas = require('../crm/fechas');
@@ -172,12 +180,14 @@ async function obtenerDetalle(ot) {
     // una sola lista, sin forma de saber a quién correspondía cada fila.
     const tiempos_actividad = await all(`SELECT ta.*, l.nombre AS nombre_mecanico FROM tiempos_actividad ta JOIN actividades a ON ta.actividad_id = a.id LEFT JOIN legajos l ON ta.legajo_mecanico = l.legajo WHERE a.ot = ?`, [ot]);
 
-    return { ...orden, turno_id: turnoOrigen ? turnoOrigen.id : null, turno_codigo: turnoOrigen ? turnoOrigen.codigo : null, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad, espera };
+    const tipos_servicio = await otTipos.deLaOt(ot);
+    return { ...orden, tipos_servicio, turno_id: turnoOrigen ? turnoOrigen.id : null, turno_codigo: turnoOrigen ? turnoOrigen.codigo : null, asignaciones, actividades, explicacion, aportes, historial, tiempos_actividad, espera };
 }
 
 async function crear(body) {
     const { ot, cliente, patente, unidad, kilometraje, asesor_legajo, fecha_apertura, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo, es_retrabajo, ot_retrabajo_origen } = body;
-    const tipoServicio = tiposServicio.validar(body.tipo_servicio);
+    const listaTipos = otTipos.desdeCuerpo(body) || [];
+    await exigirTipo(listaTipos);
     const horasMotor = crmFechas.soloKm(body.horas_motor);
 
     const montoDescuentoSeguro = Number(monto_descuento) > 0 ? Number(monto_descuento) : 0;
@@ -220,8 +230,10 @@ async function crear(body) {
             [ot, patente, kilometraje || '', asesor_legajo, fechaAperturaSegura, es_garantia ? 1 : 0, es_no_iveco ? 1 : 0, tiempo_asignado_horas || 0, tiempo_facturado_horas || 0, monto_repuestos || 0, monto_mano_obra || 0, monto_repuestos_garantia || 0, monto_mano_obra_garantia || 0, montoDescuentoSeguro, (descuento_motivo || '').trim(), descuentoEstado, es_retrabajo ? 1 : 0, origenRetrabajo]
         );
         await run(`INSERT INTO estados_historial (ot, estado, ts_desde) VALUES (?, 'En Espera', CURRENT_TIMESTAMP)`, [ot]);
-        if (tipoServicio || horasMotor) await run(`UPDATE ordenes SET tipo_servicio = ?, horas_motor = ? WHERE ot = ?`, [tipoServicio || null, horasMotor, ot]);
-        if (tiposServicio.esPreEntrega(tipoServicio)) await proximoServicio.registrarPreEntrega(patente, fechaAperturaSegura, tipoServicio);
+        if (horasMotor) await run(`UPDATE ordenes SET horas_motor = ? WHERE ot = ?`, [horasMotor, ot]);
+        if (listaTipos.length) await otTipos.guardar(ot, listaTipos);
+        const preEntrega = listaTipos.find(t => tiposServicio.esPreEntrega(t));
+        if (preEntrega) await proximoServicio.registrarPreEntrega(patente, fechaAperturaSegura, preEntrega);
     });
 
     return { status: 'OT creada', ot };
@@ -230,7 +242,8 @@ async function crear(body) {
 async function actualizar(ot, body) {
     const { cliente, patente, unidad, kilometraje, fecha_apertura, fecha_cierre, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo } = body;
 
-    const tipoServicio = body.tipo_servicio !== undefined ? tiposServicio.validar(body.tipo_servicio) : undefined;
+    const listaTipos = otTipos.desdeCuerpo(body);
+    if (listaTipos !== undefined) await exigirTipo(listaTipos);
     const seEnviaDescuento = monto_descuento !== undefined;
     const montoDescuentoSeguro = seEnviaDescuento ? (Number(monto_descuento) > 0 ? Number(monto_descuento) : 0) : null;
     if (seEnviaDescuento && montoDescuentoSeguro > 0 && !(descuento_motivo && descuento_motivo.trim())) {
@@ -271,11 +284,12 @@ async function actualizar(ot, body) {
             `UPDATE ordenes SET patente = COALESCE(?, patente), kilometraje = COALESCE(?, kilometraje), fecha_apertura = COALESCE(?, fecha_apertura), fecha_cierre = COALESCE(?, fecha_cierre), es_garantia = COALESCE(?, es_garantia), es_no_iveco = COALESCE(?, es_no_iveco), tiempo_asignado_horas = COALESCE(?, tiempo_asignado_horas), tiempo_facturado_horas = COALESCE(?, tiempo_facturado_horas), monto_repuestos = COALESCE(?, monto_repuestos), monto_mano_obra = COALESCE(?, monto_mano_obra), monto_repuestos_garantia = COALESCE(?, monto_repuestos_garantia), monto_mano_obra_garantia = COALESCE(?, monto_mano_obra_garantia), monto_descuento = COALESCE(?, monto_descuento), descuento_motivo = COALESCE(?, descuento_motivo), descuento_estado = COALESCE(?, descuento_estado), descuento_autorizado_por = CASE WHEN ? = 1 THEN NULL ELSE descuento_autorizado_por END, descuento_autorizado_en = CASE WHEN ? = 1 THEN NULL ELSE descuento_autorizado_en END WHERE ot = ?`,
             [patente, kilometraje, fecha_apertura, fecha_cierre, es_garantia !== undefined ? (es_garantia ? 1 : 0) : null, es_no_iveco !== undefined ? (es_no_iveco ? 1 : 0) : null, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, seEnviaDescuento ? montoDescuentoSeguro : null, seEnviaDescuento ? (descuento_motivo || '').trim() : null, descuentoEstadoNuevo, limpiarAutorizacion ? 1 : 0, limpiarAutorizacion ? 1 : 0, ot]
         );
-        if (tipoServicio !== undefined) {
-            await run(`UPDATE ordenes SET tipo_servicio = ? WHERE ot = ?`, [tipoServicio || null, ot]);
-            if (tiposServicio.esPreEntrega(tipoServicio)) {
+        if (listaTipos !== undefined) {
+            await otTipos.guardar(ot, listaTipos);
+            const preEntrega = listaTipos.find(t => tiposServicio.esPreEntrega(t));
+            if (preEntrega) {
                 const o = await get(`SELECT patente, fecha_apertura FROM ordenes WHERE ot = ?`, [ot]);
-                if (o) await proximoServicio.registrarPreEntrega(o.patente, o.fecha_apertura, tipoServicio);
+                if (o) await proximoServicio.registrarPreEntrega(o.patente, o.fecha_apertura, preEntrega);
             }
         }
         if (body.horas_motor !== undefined) await run(`UPDATE ordenes SET horas_motor = ? WHERE ot = ?`, [crmFechas.soloKm(body.horas_motor), ot]);

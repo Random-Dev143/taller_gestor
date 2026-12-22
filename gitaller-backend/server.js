@@ -134,12 +134,22 @@ app.get('/status', (req, res) => {
 // Fase 1 · Identidad y auditoría: guardia de OT controladas/selladas + bitácora de todo cambio.
 {
     const { guardia, auditar } = require('./modules/auditoria/auditoria.middleware');
+    app.use('/api', require('./services/cambios-stream').alEscribir);   // tras cada escritura avisa a las pantallas abiertas
+    app.use('/api', require('./services/diagnostico').medir);   // cronometra las peticiones en memoria (pantalla Diagnóstico)
     app.use('/api', guardia, auditar);
     app.use('/api', require('./modules/tablero/tablero.service').alFinalizarCambio);   // el tablero se pone al día tras cada cambio
     app.use('/api/cumplimiento', require('./modules/auditoria/cumplimiento.routes'));
 }
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tablero', require('./modules/tablero/tablero.routes'));
+// Avisos en vivo (SSE): la pantalla abre UNA conexión y recibe los contadores cuando cambian. Se autentica con el header Authorization
+// (nunca con el token en la URL: las URL quedan en los logs). Si la sesión vence, el servidor cierra y el navegador vuelve a entrar.
+app.get('/api/cambios/stream', requireAuth(), (req, res) => {
+    const exp = (() => { try { return (require('jsonwebtoken').decode(String(req.headers.authorization || '').slice(7)) || {}).exp || 0; } catch { return 0; } })();
+    require('./services/cambios-stream').conectar(req, res, { vence: exp ? exp * 1000 : 0 });
+});
+// ¿Hay algo nuevo? Contadores por tema (ver migración 042): unos pocos bytes. Las pantallas piden los datos pesados solo si cambian.
+app.get('/api/cambios', requireAuth(), async (req, res) => res.json(await require('./services/cambios').versiones()));
 app.use('/api/sala', limiterSala, require('./routes/sala')); // Sala blindada con su propio limitador
 app.use('/api/configuracion', require('./routes/configuracion'));
 

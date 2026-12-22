@@ -77,8 +77,35 @@ router.get('/cliente/:clienteId', async (req, res) => {
     res.json(unidades);
 });
 
+const COLUMNAS_UNIDAD = `u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.domicilio AS cliente_domicilio, c.ing_brutos AS cliente_ing_brutos, c.cond_venta AS cliente_cond_venta`;
+
+// Agenda de clientes y unidades. Con `pagina` responde PAGINADO POR CLIENTE (un cliente no se parte entre páginas) y con búsqueda
+// en el servidor (`q`: cliente, patente, unidad o contacto): { total, pagina, por_pagina, unidades } con todas las unidades de los
+// clientes de esa página. `por_pagina=0` trae todo lo que coincide (para exportar). Sin `pagina` devuelve la lista completa (compatibilidad).
 router.get('/', async (req, res) => {
-    res.json(await all(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.domicilio AS cliente_domicilio, c.ing_brutos AS cliente_ing_brutos, c.cond_venta AS cliente_cond_venta FROM unidades u JOIN clientes c ON u.cliente_id = c.id ORDER BY u.id DESC`));
+    if (req.query.pagina === undefined && req.query.q === undefined) {
+        return res.json(await all(`SELECT ${COLUMNAS_UNIDAD} FROM unidades u JOIN clientes c ON u.cliente_id = c.id ORDER BY u.id DESC`));
+    }
+    const pagina = Math.max(1, parseInt(req.query.pagina, 10) || 1);
+    const pedido = parseInt(req.query.por_pagina, 10);
+    const todo = pedido === 0;
+    const porPagina = todo ? 0 : Math.min(200, Math.max(1, pedido || 30));
+    const q = String(req.query.q || '').trim().slice(0, 80);
+    const like = `%${q.replace(/[%_]/g, m => '\\' + m)}%`;
+    const donde = q
+        ? `EXISTS (SELECT 1 FROM unidades u WHERE u.cliente_id = c.id) AND (c.nombre LIKE ? ESCAPE '\\' OR EXISTS (SELECT 1 FROM unidades u WHERE u.cliente_id = c.id
+             AND (u.patente LIKE ? ESCAPE '\\' OR u.unidad LIKE ? ESCAPE '\\' OR u.contacto_nombre LIKE ? ESCAPE '\\' OR u.contacto_apellido LIKE ? ESCAPE '\\')))`
+        : `EXISTS (SELECT 1 FROM unidades u WHERE u.cliente_id = c.id)`;
+    const params = q ? [like, like, like, like, like] : [];
+    const total = (await get(`SELECT COUNT(*) AS n FROM clientes c WHERE ${donde}`, params)).n;
+    const clientes = await all(`SELECT c.id FROM clientes c WHERE ${donde} ORDER BY c.nombre COLLATE NOCASE ${todo ? '' : 'LIMIT ? OFFSET ?'}`,
+        todo ? params : [...params, porPagina, (pagina - 1) * porPagina]);
+    const unidades = [];
+    for (let i = 0; i < clientes.length; i += 400) {
+        const ids = clientes.slice(i, i + 400).map(c => c.id);
+        unidades.push(...await all(`SELECT ${COLUMNAS_UNIDAD} FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.cliente_id IN (${ids.map(() => '?').join(',')}) ORDER BY u.id DESC`, ids));
+    }
+    res.json({ total, pagina: todo ? 1 : pagina, por_pagina: porPagina, unidades });
 });
 
 // Legajo completo de la unidad: cronología, OT con su detalle, documentos y repuestos usados.

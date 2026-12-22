@@ -291,6 +291,7 @@ async function generarOt(id, body, usuario) {
         ot_retrabajo_origen: body.ot_retrabajo_origen,
         es_no_iveco: !!body.es_no_iveco,
         tipo_servicio: body.tipo_servicio,
+        tipos_servicio: body.tipos_servicio,
         horas_motor: body.horas_motor,
         tiempo_asignado_horas: turno.horas_estimadas || 0
     });

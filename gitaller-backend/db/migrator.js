@@ -24,8 +24,16 @@ function cargarMigraciones() {
 // registradas en schema_migrations para no volver a evaluarlas en el próximo boot.
 async function migrar() {
     await run('PRAGMA foreign_keys = ON');
-    await run('PRAGMA journal_mode = WAL');
+    const modo = await get('PRAGMA journal_mode = WAL');
     await run('PRAGMA busy_timeout = 5000');
+    // Ajustes de rendimiento que NO tocan la integridad de los datos:
+    //  - cache_size: 16 MB de caché de páginas (antes ~2 MB), para que las consultas repetidas no relean el disco.
+    //  - temp_store: los ordenamientos temporales se hacen en memoria en vez de crear archivos temporales.
+    //  - synchronous=NORMAL (solo con WAL confirmado): menos esperas de disco en cada escritura. La base NUNCA queda corrupta; ante un
+    //    corte de luz en el peor caso se pierden los últimos segundos de cambios confirmados. Para volver al modo más estricto: 'FULL'.
+    await run('PRAGMA cache_size = -16000');
+    await run('PRAGMA temp_store = MEMORY');
+    if (String((modo && modo.journal_mode) || '').toLowerCase() === 'wal') await run('PRAGMA synchronous = NORMAL');
 
     await ensureMigrationsTable();
     const aplicadas = new Set((await all(`SELECT id FROM schema_migrations`)).map(r => r.id));

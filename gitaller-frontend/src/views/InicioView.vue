@@ -131,6 +131,7 @@ import { moneda, porcentaje, variacion } from '../utils/formato'
 import { parseUtc } from '../utils/fechas'
 import { modeloUnidad } from '../utils/unidad'
 import KpiCard from '../components/common/KpiCard.vue'
+import { useAlCambiar } from '../composables/useCambios'
 
 const { fetchJSON } = useApi()
 const toast = useToast()
@@ -201,9 +202,8 @@ const cargar = async () => {
   finally { cargando.value = false }
 }
 
-let timer = null
-onMounted(() => { cargar(); timer = setInterval(cargar, 60000) })
-onBeforeUnmount(() => clearInterval(timer))
+onMounted(cargar)
+useAlCambiar(['ot', 'turnos', 'crm', 'servicios'], cargar)
 </script>
 
 <style scoped>

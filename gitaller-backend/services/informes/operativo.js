@@ -1,5 +1,5 @@
 'use strict';
-const { all } = require('../../config/database');
+const { allLectura: all } = require('../../db/connection');
 const { getFeriadosSet } = require('../feriados.service');
 
 // Horarios laborales centralizados: antes estaban hardcodeados en 3 lugares

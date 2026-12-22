@@ -70,6 +70,14 @@ test('la garantía se carga como garantía y va a un claim que agrupa varias OT'
     }
     await post('/api/ordenes', { ot: normal, cliente: `CLI GAR ${s}`, patente: `G${normal}`, unidad: 'Daily', asesor_legajo: 'ADMIN' }, { token });
 
+    // Los importes de garantía salen del claim: sin número de claim no se cargan, y no queda nada guardado a medias.
+    const nro = `CL-${s}`;
+    const sinClaim = await put(`/api/tablero/facturas/${ots[0]}/importes`, { mano_obra: 100, repuestos: 50, garantia: { mano_obra: 1000, repuestos: 400 } }, { token });
+    expect(sinClaim.status).toBe(409);
+    expect((await get(`/api/tablero/facturas/${ots[0]}/detalle`, { token })).data.importes).toMatchObject({ mano_obra: 0, repuestos: 0 });
+    expect((await post(`/api/tablero/facturas/${ots[0]}/compras`, { es_garantia: true, categoria: 'repuesto_directo', proveedor_nombre: 'X SA', items: [{ cantidad: 1, detalle: 'Pieza', costo_unitario: 10, venta_unitario: 20 }] }, { token })).status).toBe(409);
+    expect((await put(`/api/tablero/facturas/${ots[0]}/claim`, { numero: nro }, { token })).status).toBe(200);
+
     // Cliente y garantía se guardan por separado; la compra de garantía va al monto de garantía.
     expect((await put(`/api/tablero/facturas/${ots[0]}/importes`, { mano_obra: 100, repuestos: 50, garantia: { mano_obra: 1000, repuestos: 400 } }, { token })).status).toBe(200);
     const c = await post(`/api/tablero/facturas/${ots[0]}/compras`, compra({ es_garantia: true }), { token });       // venta 860, costo 600
@@ -86,19 +94,20 @@ test('la garantía se carga como garantía y va a un claim que agrupa varias OT'
     expect((await put(`/api/tablero/facturas/${ots[0]}/importes`, { mano_obra: 100, repuestos: 50, garantia: { mano_obra: 1100, repuestos: 400 } }, { token })).data.garantia).toMatchObject({ mano_obra: 1100, repuestos: 400, cargos_directos: 860 });
 
     // Claim: se crea con el número y se le suman más OT.
-    const nro = `CL-${s}`;
     expect((await put(`/api/tablero/facturas/${ots[0]}/claim`, { numero: nro }, { token })).data.claim.numero).toBe(nro);
-    await put(`/api/tablero/facturas/${ots[1]}/importes`, { mano_obra: 0, repuestos: 0, garantia: { mano_obra: 500, repuestos: 0 } }, { token });
     const r = await put(`/api/tablero/facturas/${ots[1]}/claim`, { numero: nro.toLowerCase() }, { token });             // mismo claim aunque cambie la capitalización
+    await put(`/api/tablero/facturas/${ots[1]}/importes`, { mano_obra: 0, repuestos: 0, garantia: { mano_obra: 500, repuestos: 0 } }, { token });
     expect(r.data.claim.ordenes.map(o => o.ot).sort()).toEqual(ots);
-    expect(r.data.claim.total).toBe(2360 + 500);
+    expect((await get(`/api/tablero/claims?q=${nro}`, { token })).data[0].total).toBe(2360 + 500);
     expect((await put(`/api/tablero/facturas/${normal}/claim`, { numero: nro }, { token })).status).toBe(400);           // solo garantías
     const lista = (await get(`/api/tablero/claims?q=${nro}`, { token })).data;
     expect(lista).toHaveLength(1);
     expect(lista[0].ordenes).toHaveLength(2);
     const fila = (await get(`/api/tablero/facturas?q=${ots[0]}`, { token })).data.find(f => f.ot === ots[0]);
     expect(fila).toMatchObject({ es_garantia: true, claim_numero: nro, monto_total: 150, monto_garantia: 2360 });
-    // Sacar una OT del claim.
+    // Sacar una OT del claim: no se puede mientras tenga importes de garantía.
+    expect((await put(`/api/tablero/facturas/${ots[1]}/claim`, { numero: '' }, { token })).status).toBe(409);
+    await put(`/api/tablero/facturas/${ots[1]}/importes`, { mano_obra: 0, repuestos: 0, garantia: { mano_obra: 0, repuestos: 0 } }, { token });
     expect((await put(`/api/tablero/facturas/${ots[1]}/claim`, { numero: '' }, { token })).data.claim).toBeNull();
     expect((await get(`/api/tablero/claims?q=${nro}`, { token })).data[0].ordenes).toHaveLength(1);
 });

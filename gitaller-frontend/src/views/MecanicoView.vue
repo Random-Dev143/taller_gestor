@@ -193,6 +193,7 @@ import { formatoHoras, horasVivas, redondear1 } from '../utils/horas'
 import { ref, onMounted, onUnmounted, computed } from 'vue'
 import { useRouter } from 'vue-router'
 import { useApi } from '../composables/useApi'
+import { alCambiar } from '../composables/useCambios'
 import { useToast, errMsg } from '../composables/useToast'
 import NavBar from '../components/common/NavBar.vue'
 import ModalPausarTarea from '../components/mecanico/ModalPausarTarea.vue'
@@ -224,7 +225,7 @@ const tareaActiva = ref(null)
 const ahora = ref(Date.now())
 const ultimaActualizacion = ref(null)
 let relojInterval = null
-let autoRefreshInterval = null
+let pararCambios = null
 
 const segundosDesdeActualizacion = computed(() => {
   if (!ultimaActualizacion.value) return 0
@@ -515,13 +516,14 @@ onMounted(() => {
   // Auto-refresh silencioso: como varios mecánicos pueden compartir la misma
   // tarea, esto evita que alguien tome decisiones sobre datos desactualizados
   // sin tener que recargar la página a mano.
-  autoRefreshInterval = setInterval(() => { cargarTareas(true) }, 45000)
+  // Ahora se actualiza cuando hay algo nuevo en las OT (más rápido que cada 45 s y sin pedidos de más); de respaldo, cada 2 minutos.
+  pararCambios = alCambiar(['ot'], () => cargarTareas(true), { respaldoMs: 2 * 60 * 1000 })
 })
 
 onUnmounted(() => {
   mediaEscritorio.removeEventListener('change', alCambiarPantalla)
   if (relojInterval) clearInterval(relojInterval)
-  if (autoRefreshInterval) clearInterval(autoRefreshInterval)
+  if (pararCambios) pararCambios()
 })
 </script>
 

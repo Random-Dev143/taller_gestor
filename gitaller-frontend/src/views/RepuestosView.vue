@@ -180,6 +180,7 @@
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import ModalAccionRepuesto from '../components/asesor/ModalAccionRepuesto.vue'
 import { useApi } from '../composables/useApi'
+import { useAlCambiar } from '../composables/useCambios'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import { useResumen } from '../composables/useResumen'
@@ -303,9 +304,9 @@ const abrirKardex = async (pieza) => {
   try { kardex.value = { pieza, filas: await fetchJSON(`/repuestos/piezas/${pieza.id}/kardex?limite=200`) } } catch (e) { toast.error(errMsg(e)) }
 }
 
-let refresco = null
-onMounted(() => { cargarPedidos(); cargarBajos(); refresco = setInterval(cargarPedidos, 30000) })
-onBeforeUnmount(() => { clearInterval(refresco); clearTimeout(timer) })
+onMounted(() => { cargarPedidos(); cargarBajos() })
+useAlCambiar(['repuestos'], cargarPedidos)
+onBeforeUnmount(() => { clearTimeout(timer) })
 </script>
 
 <style scoped>

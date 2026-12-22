@@ -1,5 +1,5 @@
 'use strict';
-const { all, get } = require('../../config/database');
+const { allLectura: all, getLectura: get } = require('../../db/connection');
 const serviciosLigeros = require('./servicios-ligeros');
 const { SQL_DIRECTOS_EN_REPUESTOS, SQL_COSTO_DIRECTOS } = require('../montos-ot');
 

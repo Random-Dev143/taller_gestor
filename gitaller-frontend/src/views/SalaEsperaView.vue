@@ -39,8 +39,9 @@
 <script setup>
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../composables/useApi'
+import { leerSSE } from '../utils/sse'
 
-const { fetchJSON } = useApi()
+const { fetchJSON, API_BASE } = useApi()
 const ots = ref([])
 const ultimaActualizacion = ref('—')
 
@@ -219,9 +220,37 @@ const calcularETA = (ot) => {
   return calcularFechaFinHabil(horasRestantes > 0 ? horasRestantes : 0)
 }
 
+// Avisos en vivo: la sala abre una conexión pública que solo trae el contador de OT y recarga cuando cambia.
+// Si no se puede abrir (o se corta), vuelve a consultar cada 30 s como antes; con la conexión abierta queda un respaldo de 5 min
+// (la fecha estimada de salida depende de la hora).
+let ctlSala = null, salaEnVivo = false, versionOT = null, reintentoSala = null, esperaSala = 15000
+const abrirAvisos = async () => {
+  if (ctlSala) return
+  const ctl = ctlSala = new AbortController()
+  try {
+    await leerSSE(`${API_BASE}/sala/stream`, {
+      signal: ctl.signal,
+      onAbrir: () => { salaEnVivo = true; esperaSala = 15000; ponerReloj() },
+      onEvento: (nombre, d) => {
+        if (nombre !== 'cambios') return
+        if (versionOT !== null && d.ot !== versionOT) cargarSala()
+        versionOT = d.ot
+      }
+    })
+  } catch { /* se sigue consultando por reloj */ }
+  if (ctlSala !== ctl) return
+  ctlSala = null; salaEnVivo = false; ponerReloj()
+  reintentoSala = setTimeout(abrirAvisos, esperaSala); esperaSala = Math.min(esperaSala * 2, 300000)
+}
+const ponerReloj = () => {
+  clearInterval(fetchInterval)
+  fetchInterval = setInterval(cargarSala, salaEnVivo ? 300000 : 30000)
+}
+
 onMounted(() => {
   cargarSala()
-  fetchInterval = setInterval(cargarSala, 30000)
+  ponerReloj()
+  abrirAvisos()
 
   if (gridWrapper.value) {
     resizeObserver = new ResizeObserver(calcularGrilla)
@@ -232,6 +261,8 @@ onMounted(() => {
 
 onUnmounted(() => {
   clearInterval(fetchInterval)
+  clearTimeout(reintentoSala)
+  if (ctlSala) { const c = ctlSala; ctlSala = null; c.abort() }
   clearInterval(carouselInterval)
   if (resizeObserver && gridWrapper.value) {
     resizeObserver.unobserve(gridWrapper.value)

@@ -92,6 +92,7 @@ async function detalle(ot) {
 async function crear(ot, body, usuario) {
     const o = await otEditable(ot);
     const c = leerCompra(body || {}, o);
+    if (c.es_garantia) await claims.exigirClaim(ot);
     const id = await withTransaction(async () => {
         const r = await run(`INSERT INTO ot_compras (ot, es_garantia, categoria, proveedor_nombre, proveedor_cuit, lugar_compra, comprobante, descripcion, creado_por) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [ot, c.es_garantia, c.categoria, c.proveedor_nombre, c.proveedor_cuit, c.lugar_compra, c.comprobante, c.descripcion, nombreUsuario(usuario)]);
@@ -113,6 +114,7 @@ async function actualizar(id, body, usuario) {
     const actual = await obtenerCompra(id);
     const o = await otEditable(actual.ot);
     const c = leerCompra(body || {}, o);
+    if (c.es_garantia) await claims.exigirClaim(actual.ot);
     await withTransaction(async () => {
         await run(`UPDATE ot_compras SET es_garantia=?, categoria=?, proveedor_nombre=?, proveedor_cuit=?, lugar_compra=?, comprobante=?, descripcion=?, actualizado_en=CURRENT_TIMESTAMP WHERE id=?`,
             [c.es_garantia, c.categoria, c.proveedor_nombre, c.proveedor_cuit, c.lugar_compra, c.comprobante, c.descripcion, id]);
@@ -145,12 +147,18 @@ async function guardarImportes(ot, body, usuario) {
     };
     const b = body || {};
     const d = (await desglose([ot])).get(ot);
-    // Los cargos directos viven dentro del monto de repuestos de su lado: se les suman a lo tipeado.
-    await run(`UPDATE ordenes SET monto_mano_obra = ?, monto_repuestos = ? WHERE ot = ?`, [leer(b.mano_obra, 'Mano de obra'), r2(leer(b.repuestos, 'Repuestos') + d.cargos_directos), ot]);
+    // Primero se valida todo (incluido el claim) y recién después se guarda: nunca queda cargado solo un lado.
+    const mc = leer(b.mano_obra, 'Mano de obra'), rc = leer(b.repuestos, 'Repuestos');
+    let garantia = null;
     if (b.garantia !== undefined && b.garantia !== null) {
         if (!o.es_garantia) throw fail(400, 'La OT no es de garantía: no tiene importes de garantía.');
-        await run(`UPDATE ordenes SET monto_mano_obra_garantia = ?, monto_repuestos_garantia = ? WHERE ot = ?`,
-            [leer(b.garantia.mano_obra, 'Mano de obra de garantía'), r2(leer(b.garantia.repuestos, 'Repuestos de garantía') + d.garantia.cargos_directos), ot]);
+        garantia = { mano_obra: leer(b.garantia.mano_obra, 'Mano de obra de garantía'), repuestos: leer(b.garantia.repuestos, 'Repuestos de garantía') };
+        if (garantia.mano_obra > 0 || garantia.repuestos > 0) await claims.exigirClaim(ot);   // los importes de garantía salen del claim
+    }
+    // Los cargos directos viven dentro del monto de repuestos de su lado: se les suman a lo tipeado.
+    await run(`UPDATE ordenes SET monto_mano_obra = ?, monto_repuestos = ? WHERE ot = ?`, [mc, r2(rc + d.cargos_directos), ot]);
+    if (garantia) {
+        await run(`UPDATE ordenes SET monto_mano_obra_garantia = ?, monto_repuestos_garantia = ? WHERE ot = ?`, [garantia.mano_obra, r2(garantia.repuestos + d.garantia.cargos_directos), ot]);
     }
     return { status: 'Importes guardados', ...(await detalle(ot)).importes };
 }

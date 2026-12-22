@@ -22,12 +22,9 @@
             <label>Kilometraje</label>
             <input type="text" v-model="form.kilometraje" placeholder="Ej: 45000" />
           </div>
-          <div class="form-group">
-            <label>Tipo de servicio</label>
-            <select v-model="form.tipo_servicio">
-              <option value="">Sin especificar</option>
-              <option v-for="t in tiposServicio" :key="t.valor" :value="t.valor">{{ t.texto }}</option>
-            </select>
+          <div class="form-group" style="grid-column: 1 / -1">
+            <label>Tipo de servicio<span v-if="tipoServicioObligatorio"> *</span></label>
+            <SelectorTiposServicio v-model="form.tipos_servicio" :marca="marcaNombre" :obligatorio="tipoServicioObligatorio" />
           </div>
           <div class="form-group">
             <label>Horas de motor</label>
@@ -167,20 +164,19 @@
 <script setup>
 import { ref, computed, watch } from 'vue'
 import { useModulos } from '../../composables/useModulos'
-import { opcionesTipoServicio } from '../../utils/tiposServicio.js'
+import SelectorTiposServicio from './SelectorTiposServicio.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 
 const emit = defineEmits(['ot-creada'])
-const { marcaNombre } = useModulos()
-const tiposServicio = computed(() => opcionesTipoServicio(marcaNombre.value))
+const { marcaNombre, tipoServicioObligatorio } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 
 const formatCurrency = (val) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS' }).format(val || 0)
 
 const formBase = {
-  ot: '', patente: '', cliente: '', unidad: '', kilometraje: '', tipo_servicio: '', horas_motor: '',
+  ot: '', patente: '', cliente: '', unidad: '', kilometraje: '', tipos_servicio: [], horas_motor: '',
   asesor_legajo: '', fecha_apertura: '', tiempo_asignado_horas: 0,
   tiempo_facturado_horas: 0, es_garantia: 0, es_no_iveco: 0, es_retrabajo: 0, ot_retrabajo_origen: '',
   monto_repuestos: 0, monto_mano_obra: 0, monto_repuestos_garantia: 0, monto_mano_obra_garantia: 0
@@ -264,6 +260,10 @@ watch(() => form.value.patente, (p) => {
 })
 
 const crearOT = async () => {
+  if (tipoServicioObligatorio.value && !form.value.tipos_servicio.length) {
+    toast.error('Elegí al menos un tipo de servicio')
+    return
+  }
   if (tieneBonificacion.value && !descuentoMotivo.value.trim()) {
     toast.error('Indicá el motivo de la bonificación/descuento')
     return

@@ -7,7 +7,7 @@
 //   · Una tarea sin ningún "comenzar" registrado (p. ej. cerrada por el jefe) no se puede medir y no cuenta.
 //   · "Terminó" = último fin de sesión de trabajo de la tarea, que debe caer en [inicio, fin).
 // Índices que usa: idx_actividades_ot_clase y idx_tiempos_actividad_act (migración 027).
-const { get } = require('../../config/database');
+const { getLectura: get } = require('../../db/connection');
 const configModulos = require('../../services/config-modulos');
 
 const NOMBRE_NEUTRO = 'Servicios en plazo';

@@ -54,4 +54,36 @@ const withTransaction = async (callback) => {
     }
 };
 
-module.exports = { db, run, all, get, withTransaction, DB_PATH, appFolder };
+// ─── Conexión de SOLO LECTURA para informes y estadísticas ──────────
+// Con la base en modo WAL, un lector no bloquea al escritor (ni al revés): un informe pesado que corre en esta conexión no frena
+// a quien está cargando una OT. Se abre recién en el primer uso (para que el archivo y el modo WAL ya existan) y, si por algo no
+// se puede abrir, las consultas siguen por la conexión principal: nunca deja de funcionar, solo pierde el paralelismo.
+let dbLectura = null;
+let lecturaFallida = false;
+const abrirLectura = () => new Promise((resolve) => {
+    const c = new sqlite3.Database(DB_PATH, sqlite3.OPEN_READONLY, (err) => {
+        if (err) { lecturaFallida = true; console.warn('⚠️ No se pudo abrir la conexión de solo lectura; los informes usan la principal:', err.message); return resolve(null); }
+        c.configure('busyTimeout', 5000);
+        c.run('PRAGMA query_only = ON', () => c.run('PRAGMA cache_size = -16000', () => resolve(c)));
+    });
+});
+const lectura = async () => {
+    if (dbLectura) return dbLectura;
+    if (lecturaFallida) return null;
+    dbLectura = await abrirLectura();
+    return dbLectura;
+};
+// Mismas firmas que all/get, pero por la conexión de lectura (con respaldo a la principal).
+const allLectura = async (sql, params = []) => {
+    const c = await lectura();
+    if (!c) return all(sql, params);
+    return new Promise((resolve, reject) => c.all(sql, params, (err, rows) => (err ? reject(err) : resolve(rows))));
+};
+const getLectura = async (sql, params = []) => {
+    const c = await lectura();
+    if (!c) return get(sql, params);
+    return new Promise((resolve, reject) => c.get(sql, params, (err, row) => (err ? reject(err) : resolve(row))));
+};
+const cerrarLectura = () => new Promise((resolve) => { if (!dbLectura) return resolve(); const c = dbLectura; dbLectura = null; c.close(() => resolve()); });
+
+module.exports = { db, run, all, get, withTransaction, allLectura, getLectura, cerrarLectura, DB_PATH, appFolder };

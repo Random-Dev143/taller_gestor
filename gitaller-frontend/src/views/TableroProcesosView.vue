@@ -185,6 +185,7 @@
 import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../composables/useApi'
+import { useAlCambiar } from '../composables/useCambios'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
 import PanelIndicadores from '../components/tablero/PanelIndicadores.vue'
@@ -336,16 +337,15 @@ const guardarFactura = (f) => accion(async () => {
 
 watch(tab, (t) => { if (t === 'repuestos') cargarRepuestos(); if (t === 'facturas') cargarFacturas() })
 
-let timer = null
 onMounted(async () => {
   cargar()
   // Si se entra directo a una pestaña (por ejemplo desde el menú Facturación), su lista se carga al abrir.
   if (tab.value === 'repuestos') cargarRepuestos()
   if (tab.value === 'facturas') cargarFacturas()
   try { correoActivo.value = !!(await fetchJSON('/tablero/correo')).activo } catch (_) { /* solo el administrador lo ve */ }
-  timer = setInterval(() => { if (!otAbierta.value) refrescarTodo() }, 60000)
 })
-onBeforeUnmount(() => clearInterval(timer))
+// Se actualiza cuando hay algo nuevo (OT, turnos o repuestos), no por reloj.
+useAlCambiar(['ot', 'turnos', 'repuestos'], () => { if (!otAbierta.value) return refrescarTodo() })
 </script>
 
 <style scoped>

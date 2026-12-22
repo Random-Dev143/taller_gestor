@@ -21,7 +21,7 @@
             </div>
             <button class="btn btn-success" :disabled="guardando || claimNro.trim() === (d.claim ? d.claim.numero : '')">{{ claimNro.trim() ? 'Guardar claim' : 'Quitar del claim' }}</button>
           </form>
-          <p v-if="!d.claim" class="aviso aviso--suave">Esta OT todavía no tiene número de claim.</p>
+          <p v-if="!d.claim" class="aviso">Esta OT todavía no tiene número de claim: sin él no se pueden cargar importes de garantía.</p>
           <div v-else class="claim">
             <p class="sub">Claim <strong>{{ d.claim.numero }}</strong>: {{ d.claim.ordenes.length }} {{ d.claim.ordenes.length === 1 ? 'garantía' : 'garantías' }} · total <strong>{{ moneda(d.claim.total) }}</strong> sin IVA</p>
             <table class="tabla">
@@ -40,9 +40,10 @@
         </section>
         <section v-if="d.es_garantia" class="bloque bloque--gar">
           <h3>Garantía <small class="sub">(va al claim, no se le factura al cliente)</small></h3>
+          <p v-if="!d.claim" class="aviso">Los importes de garantía salen del claim: asigná primero el número de claim (arriba) para poder cargarlos.</p>
           <div class="fila2">
-            <label class="campo">Mano de obra $<input v-model="manoG" class="form-control" inputmode="decimal" :disabled="!d.editable" /></label>
-            <label class="campo">Repuestos $<input v-model="repG" class="form-control" inputmode="decimal" :disabled="!d.editable" /></label>
+            <label class="campo">Mano de obra $<input v-model="manoG" class="form-control" inputmode="decimal" :disabled="!d.editable || !d.claim" /></label>
+            <label class="campo">Repuestos $<input v-model="repG" class="form-control" inputmode="decimal" :disabled="!d.editable || !d.claim" /></label>
           </div>
         </section>
         <div v-if="d.editable" class="fila2 guardar"><button class="btn btn-success" :disabled="guardando || !cambioImportes" @click="guardarImportes">Guardar importes</button></div>
@@ -95,7 +96,7 @@
         <p v-if="error" class="error">{{ error }}</p>
       </template>
 
-      <ModalCompra v-if="editando" :ot="ot" :compra="editando.compra || null" :categorias="d.categorias" :es-garantia-ot="d.es_garantia" @close="editando = null" @guardado="compraGuardada" />
+      <ModalCompra v-if="editando" :ot="ot" :compra="editando.compra || null" :categorias="d.categorias" :es-garantia-ot="d.es_garantia" :tiene-claim="!!d.claim" @close="editando = null" @guardado="compraGuardada" />
     </div>
   </div>
 </template>

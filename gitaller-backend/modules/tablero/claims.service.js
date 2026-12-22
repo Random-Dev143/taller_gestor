@@ -30,12 +30,21 @@ async function delaOt(ot) {
     return { ...c, ordenes, total: r2(ordenes.reduce((t, o) => t + o.total, 0)) };
 }
 
+// Los importes de garantía salen del claim: sin número de claim no se cargan montos de garantía.
+async function exigirClaim(ot) {
+    if (!(await get(`SELECT 1 AS ok FROM ot_garantia_claim WHERE ot = ?`, [ot]))) throw fail(409, 'Asigná primero el número de claim de la garantía: los importes de garantía se cargan contra un claim.');
+}
+
 // Pone la OT en el claim con ese número (lo crea si no existe). Número vacío = sacar la OT de su claim.
 async function asignar(ot, numero, usuario) {
     const o = await get(`SELECT ot, COALESCE(es_garantia,0) AS es_garantia, COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
     if (!o) throw fail(404, 'La OT no existe.');
     const n = txt(numero);
-    if (!n) { await run(`DELETE FROM ot_garantia_claim WHERE ot = ?`, [ot]); return { status: 'La OT salió del claim', claim: null }; }
+    if (!n) {
+        const imp = await get(`SELECT COALESCE(monto_mano_obra_garantia,0) + COALESCE(monto_repuestos_garantia,0) AS m,
+                                      (SELECT COUNT(*) FROM ot_compras c WHERE c.ot = o.ot AND c.es_garantia = 1 AND c.anulada_en IS NULL) AS compras FROM ordenes o WHERE o.ot = ?`, [ot]);
+        if (imp && (imp.m > 0 || imp.compras > 0)) throw fail(409, 'La OT tiene importes de garantía cargados: no puede quedar sin claim. Cambiá el número de claim o anulá primero esos importes.');
+        await run(`DELETE FROM ot_garantia_claim WHERE ot = ?`, [ot]); return { status: 'La OT salió del claim', claim: null }; }
     if (!o.es_garantia) throw fail(400, 'La OT no es de garantía: solo las OT de garantía van en un claim.');
     if (o.anulada) throw fail(409, 'La OT está anulada.');
     if (n.length > 40) throw fail(400, 'El número de claim es demasiado largo (hasta 40 caracteres).');
@@ -55,4 +64,4 @@ async function listar(q) {
     return claims;
 }
 
-module.exports = { delaOt, asignar, listar };
+module.exports = { delaOt, asignar, listar, exigirClaim };

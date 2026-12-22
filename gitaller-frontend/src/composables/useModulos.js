@@ -13,6 +13,7 @@ export function useModulos() {
     conConfirmacion: computed(() => m.value.conConfirmacion),
     controlStock: computed(() => m.value.controlStock),
     marcaNombre: computed(() => m.value.marcaNombre),
+    tipoServicioObligatorio: computed(() => m.value.tipoServicioObligatorio),
     nombreMetrica: computed(() => m.value.nombreMetrica)
   }
 }

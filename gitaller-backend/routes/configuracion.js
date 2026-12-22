@@ -75,6 +75,9 @@ router.put('/modulos', requireAuth(['usuario_gestionar']), async (req, res) => {
     if (b.repuestos_control_stock !== undefined) {
         sets.push('repuestos_control_stock = ?'); params.push(b.repuestos_control_stock === true || b.repuestos_control_stock === 1 || b.repuestos_control_stock === '1' ? 1 : 0);
     }
+    if (b.tipo_servicio_obligatorio !== undefined) {
+        sets.push('tipo_servicio_obligatorio = ?'); params.push(b.tipo_servicio_obligatorio === true || b.tipo_servicio_obligatorio === 1 || b.tipo_servicio_obligatorio === '1' ? 1 : 0);
+    }
     for (const campo of ['marca_nombre', 'eficiencia_nombre']) {
         if (b[campo] === undefined) continue;
         const t = String(b[campo] || '').trim();

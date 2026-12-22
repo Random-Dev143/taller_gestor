@@ -65,6 +65,7 @@
 </template>
 
 <script setup>
+import { alCambiar } from '../../composables/useCambios'
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/useAuthStore'
@@ -162,14 +163,15 @@ const cerrarSesion = async () => {
   router.push({ name: 'login' })
 }
 
-let timer = null
+let pararCambios = null
 onMounted(() => {
   isDark.value = document.documentElement.classList.contains('dark-theme')
   refrescarResumen()
-  timer = setInterval(refrescarResumen, 60000)
+  // Los contadores del menú se actualizan cuando hay algo nuevo (no cada minuto).
+  pararCambios = alCambiar(['turnos', 'repuestos', 'crm', 'servicios'], refrescarResumen)
   document.addEventListener('keydown', atajo)
 })
-onBeforeUnmount(() => { clearInterval(timer); document.removeEventListener('keydown', atajo) })
+onBeforeUnmount(() => { if (pararCambios) pararCambios(); document.removeEventListener('keydown', atajo) })
 </script>
 
 <style scoped>

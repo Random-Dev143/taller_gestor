@@ -12,12 +12,9 @@
           <div class="form-group"><label>Unidad</label><input type="text" v-model="form.unidad" required /></div>
           <div class="form-group"><label>Kilometraje</label><input type="text" v-model="form.kilometraje" /></div>
           <div class="form-group"><label>Horas de motor</label><input type="text" inputmode="numeric" v-model="form.horas_motor" /></div>
-          <div class="form-group">
-            <label>Tipo de servicio</label>
-            <select v-model="form.tipo_servicio">
-              <option value="">Sin especificar</option>
-              <option v-for="t in tiposServicio" :key="t.valor" :value="t.valor">{{ t.texto }}</option>
-            </select>
+          <div class="form-group" style="grid-column: 1 / -1">
+            <label>Tipo de servicio<span v-if="tipoServicioObligatorio"> *</span></label>
+            <SelectorTiposServicio v-model="form.tipos_servicio" :marca="marcaNombre" :obligatorio="tipoServicioObligatorio" />
           </div>
           
           <div class="form-group">
@@ -136,15 +133,14 @@
 import { utcAInputLocal, fechaParaGuardar } from '../../utils/fechas'
 import { ref, computed, onMounted } from 'vue'
 import { useModulos } from '../../composables/useModulos'
-import { opcionesTipoServicio } from '../../utils/tiposServicio.js'
+import SelectorTiposServicio from './SelectorTiposServicio.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 
 const props = defineProps({ otId: { type: String, required: true } })
 const emit = defineEmits(['close', 'updated'])
-const { marcaNombre } = useModulos()
-const tiposServicio = computed(() => opcionesTipoServicio(marcaNombre.value))
+const { marcaNombre, tipoServicioObligatorio } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()
@@ -154,7 +150,7 @@ const guardando = ref(false)
 const autorizando = ref(false)
 const esFinalizada = ref(false)
 const form = ref({ 
-  cliente: '', patente: '', unidad: '', kilometraje: '', tipo_servicio: '', horas_motor: '',
+  cliente: '', patente: '', unidad: '', kilometraje: '', tipos_servicio: [], horas_motor: '',
   fecha_apertura: '', fecha_cierre: '',
   tiempo_asignado_horas: 0, tiempo_empleado_horas: 0, tiempo_facturado_horas: 0, es_garantia: 0, es_no_iveco: 0, motivo_descarte_manual: '',
   monto_repuestos: 0, monto_mano_obra: 0, monto_repuestos_garantia: 0, monto_mano_obra_garantia: 0
@@ -205,7 +201,7 @@ onMounted(async () => {
     form.value = {
       cliente: data.cliente, patente: data.patente, unidad: data.unidad,
       kilometraje: data.kilometraje || '', 
-      tipo_servicio: data.tipo_servicio || '', horas_motor: data.horas_motor || '',
+      tipos_servicio: Array.isArray(data.tipos_servicio) ? [...data.tipos_servicio] : (data.tipo_servicio ? [data.tipo_servicio] : []), horas_motor: data.horas_motor || '',
       fecha_apertura: utcAInputLocal(data.fecha_apertura),
       fecha_cierre: utcAInputLocal(data.fecha_cierre),
       tiempo_asignado_horas: parseNum(data.tiempo_asignado_horas),
@@ -234,6 +230,10 @@ onMounted(async () => {
 })
 
 const guardarCambios = async () => {
+  if (tipoServicioObligatorio.value && !form.value.tipos_servicio.length) {
+    toast.error('Elegí al menos un tipo de servicio')
+    return
+  }
   if (tieneBonificacion.value && !descuentoMotivo.value.trim()) {
     toast.error('Indicá el motivo de la bonificación/descuento')
     return

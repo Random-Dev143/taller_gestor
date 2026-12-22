@@ -16,6 +16,8 @@ export function normalizarModulos(config) {
     controlStock: activo && !!Number(c.repuestos_control_stock),
     // Marca blanca: sin nombre de marca configurado no se nombra ninguna marca ni se pregunta por "otra marca".
     marcaNombre: String(c.marca_nombre || '').trim(),
+    // Exigir al menos un tipo de servicio en la OT (Configuración); solo un 0 explícito lo apaga.
+    tipoServicioObligatorio: Number(c.tipo_servicio_obligatorio) !== 0,
     nombreMetrica: String(c.eficiencia_nombre || '').trim() || 'Servicios en plazo'
   }
 }

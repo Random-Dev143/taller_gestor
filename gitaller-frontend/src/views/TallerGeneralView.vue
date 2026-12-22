@@ -96,6 +96,7 @@
 <script setup>
 import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useApi } from '../composables/useApi'
+import { useAlCambiar } from '../composables/useCambios'
 import { useToast, errMsg } from '../composables/useToast'
 import AppIcon from '../components/common/AppIcon.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
@@ -140,9 +141,8 @@ const mover = (dias) => { desde.value = sumarDias(desde.value, dias); cargar() }
 const irAHoy = () => { desde.value = lunesDe(hoy); cargar() }
 const cerrarDetalle = () => { otAbierta.value = null; cargar() }
 
-let timer = null
-onMounted(() => { cargar(); timer = setInterval(() => { if (!otAbierta.value) cargar() }, 60000) })
-onBeforeUnmount(() => clearInterval(timer))
+onMounted(cargar)
+useAlCambiar(['ot', 'turnos'], () => { if (!otAbierta.value) return cargar() })
 </script>
 
 <style scoped>

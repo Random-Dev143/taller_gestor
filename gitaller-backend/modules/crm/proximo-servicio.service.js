@@ -20,26 +20,32 @@ const PALABRAS_PDI = /\b(pdi|pre[\s-]?entrega|preentrega)\b/i;
 const LIKES = ['%servicio%', '%service%', '%mantenimiento%', '%pre entrega%', '%pre-entrega%', '%preentrega%', '%pdi%'];
 
 // OT que cuentan como servicio: Map ot → { ot, patente, fecha, km, hs, origen, pre_entrega }
-async function serviciosDetectados() {
+async function serviciosDetectados(patente = null) {
     const mapa = new Map();
     const periodicos = tipos.clavesPeriodicas();
-    const base = `o.ot != '0000' AND COALESCE(o.anulada,0) = 0 AND o.es_retrabajo = 0`;
+    // Con patente (ficha de una unidad) no hace falta recorrer toda la flota: usa idx_ordenes_patente_apertura.
+    const base = `o.ot != '0000' AND COALESCE(o.anulada,0) = 0 AND o.es_retrabajo = 0${patente ? ' AND o.patente = ?' : ''}`;
+    const pBase = patente ? [patente] : [];
+    const pre = tipos.clavesPreEntrega();
+    const marcas = (a) => a.map(() => '?').join(',');
+    // Los tipos de la OT (puede tener varios) están en ot_tipos_servicio; un periódico cualquiera la cuenta como servicio.
     const filas = await all(
-        `SELECT o.ot, o.patente, o.fecha_apertura, o.kilometraje, o.horas_motor, o.tipo_servicio,
-                CASE WHEN o.tipo_servicio IN (${periodicos.map(() => '?').join(',')}) THEN 1 ELSE 0 END AS por_tipo
+        `SELECT o.ot, o.patente, o.fecha_apertura, o.kilometraje, o.horas_motor,
+                EXISTS (SELECT 1 FROM ot_tipos_servicio t WHERE t.ot = o.ot AND t.tipo IN (${marcas(periodicos)})) AS por_tipo,
+                EXISTS (SELECT 1 FROM ot_tipos_servicio t WHERE t.ot = o.ot AND t.tipo IN (${marcas(pre)})) AS es_pre
          FROM ordenes o
-         WHERE ${base} AND (o.tipo_servicio IN (${periodicos.map(() => '?').join(',')})
+         WHERE ${base} AND (EXISTS (SELECT 1 FROM ot_tipos_servicio t WHERE t.ot = o.ot AND t.tipo IN (${marcas(periodicos)}))
                OR EXISTS (SELECT 1 FROM actividades a JOIN srt_operaciones s ON s.id = a.srt_id WHERE a.ot = o.ot AND s.es_servicio = 1))`,
-        [...periodicos, ...periodicos]);
+        [...periodicos, ...pre, ...pBase, ...periodicos]);
     for (const r of filas) {
         mapa.set(r.ot, { ot: r.ot, patente: r.patente, fecha: f.utcALocal(r.fecha_apertura), km: f.soloKm(r.kilometraje), hs: f.soloKm(r.horas_motor),
-            origen: r.por_tipo ? 'tipo' : 'srt', pre_entrega: tipos.esPreEntrega(r.tipo_servicio) });
+            origen: r.por_tipo ? 'tipo' : 'srt', pre_entrega: !!r.es_pre });
     }
     // Historial: palabras en la descripción de las tareas (prefiltro SQL + confirmación con palabra completa).
     const hist = await all(
         `SELECT o.ot, o.patente, o.fecha_apertura, o.kilometraje, o.horas_motor, a.descripcion
          FROM actividades a JOIN ordenes o ON o.ot = a.ot
-         WHERE ${base} AND (${LIKES.map(() => 'a.descripcion LIKE ?').join(' OR ')})`, LIKES);
+         WHERE ${base} AND (${LIKES.map(() => 'a.descripcion LIKE ?').join(' OR ')})`, [...pBase, ...LIKES]);
     for (const r of hist) {
         if (!PALABRAS_SERVICIO.test(r.descripcion || '')) continue;
         const previo = mapa.get(r.ot);
@@ -64,8 +70,8 @@ function ritmoDeUso(puntos, topeDia) {
     return { ritmo: ritmo > topeDia ? null : ritmo, fecha: ultimo.fecha, valor: ultimo.valor };
 }
 
-async function puntosDeUso() {
-    const filas = await all(`SELECT patente, fecha_apertura, kilometraje, horas_motor FROM ordenes WHERE ot != '0000' AND COALESCE(anulada,0) = 0 AND (kilometraje != '' OR horas_motor IS NOT NULL)`);
+async function puntosDeUso(patente = null) {
+    const filas = await all(`SELECT patente, fecha_apertura, kilometraje, horas_motor FROM ordenes WHERE ot != '0000' AND COALESCE(anulada,0) = 0 AND (kilometraje != '' OR horas_motor IS NOT NULL)${patente ? ' AND patente = ?' : ''}`, patente ? [patente] : []);
     const km = new Map(), hs = new Map();
     for (const r of filas) {
         const fecha = f.utcALocal(r.fecha_apertura);
@@ -105,9 +111,9 @@ async function registrarPreEntrega(patente, fecha, tipo) {
 // Lista de unidades con su próximo servicio. Opciones: { patente } para una sola unidad.
 async function calcular(opc = {}) {
     const cfg = await configModulos.leer();
-    const detectados = await serviciosDetectados();
+    const detectados = await serviciosDetectados(opc.patente || null);
     if (!opc.patente) await completarEntregas(detectados);
-    const { km: puntosKm, hs: puntosHs } = await puntosDeUso();
+    const { km: puntosKm, hs: puntosHs } = await puntosDeUso(opc.patente || null);
 
     const ultimoPorUnidad = new Map();
     for (const s of detectados) {

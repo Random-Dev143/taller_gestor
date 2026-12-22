@@ -26,12 +26,9 @@
             <input type="text" inputmode="numeric" v-model="form.kilometraje" required placeholder="Ej: 45000" />
             <small v-if="turno.km_estimado" class="sub">Estimado al dar el turno: {{ turno.km_estimado }} km</small>
           </div>
-          <div class="form-group">
-            <label>Tipo de servicio</label>
-            <select v-model="form.tipo_servicio">
-              <option value="">Sin especificar</option>
-              <option v-for="t in tiposServicio" :key="t.valor" :value="t.valor">{{ t.texto }}</option>
-            </select>
+          <div class="form-group" style="grid-column: 1 / -1">
+            <label>Tipo de servicio<span v-if="tipoServicioObligatorio"> *</span></label>
+            <SelectorTiposServicio v-model="form.tipos_servicio" :marca="marcaNombre" :obligatorio="tipoServicioObligatorio" />
           </div>
           <div class="form-group">
             <label>Horas de motor</label>
@@ -73,15 +70,14 @@
 <script setup>
 import { ref, computed, onMounted } from 'vue'
 import { useModulos } from '../../composables/useModulos'
-import { opcionesTipoServicio } from '../../utils/tiposServicio.js'
+import SelectorTiposServicio from './SelectorTiposServicio.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 
 const props = defineProps({ turno: { type: Object, required: true } })
 const emit = defineEmits(['close', 'creada'])
-const { marcaNombre } = useModulos()
-const tiposServicio = computed(() => opcionesTipoServicio(marcaNombre.value))
+const { marcaNombre, tipoServicioObligatorio } = useModulos()
 const { fetchJSON } = useApi()
 const toast = useToast()
 const authStore = useAuthStore()
@@ -91,7 +87,7 @@ const form = ref({
   kilometraje: props.turno.km_estimado ? String(props.turno.km_estimado) : '',
   asesor_legajo: props.turno.asesor_legajo || authStore.usuario?.legajo || '',
   es_no_iveco: 0,
-  tipo_servicio: '',
+  tipos_servicio: [],
   horas_motor: '',
   ot_retrabajo_origen: '',
   crear_tarea: true
@@ -114,6 +110,7 @@ onMounted(async () => {
 })
 
 const generar = async () => {
+  if (tipoServicioObligatorio.value && !form.value.tipos_servicio.length) { toast.error('Elegí al menos un tipo de servicio'); return }
   enviando.value = true
   try {
     const r = await fetchJSON(`/turnos/${props.turno.id}/generar-ot`, { method: 'POST', body: JSON.stringify(form.value) })

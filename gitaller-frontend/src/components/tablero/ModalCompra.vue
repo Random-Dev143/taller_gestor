@@ -12,7 +12,7 @@
               <option v-for="(n, k) in CATEGORIAS" :key="k" :value="k">{{ n }}</option>
             </select>
           </label>
-          <label v-if="esGarantiaOt" class="campo g4 gar"><span><input v-model="f.es_garantia" type="checkbox" /> <strong>Es garantía</strong> — se carga como garantía y va al claim (no se le factura al cliente)</span></label>
+          <label v-if="esGarantiaOt" class="campo g4 gar"><span><input v-model="f.es_garantia" type="checkbox" :disabled="!tieneClaim && !f.es_garantia" /> <strong>Es garantía</strong> — se carga como garantía y va al claim (no se le factura al cliente)<template v-if="!tieneClaim"> · primero asigná el número de claim a la OT</template></span></label>
           <label class="campo g2">Descripción {{ f.categoria === 'otros' ? '*' : '' }}
             <input v-model="f.descripcion" class="form-control" maxlength="300" :required="f.categoria === 'otros'" :placeholder="f.categoria === 'otros' ? 'De qué se trata (obligatorio en Otros)' : 'Opcional'" />
           </label>
@@ -61,7 +61,7 @@ import { ref, computed } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { errMsg } from '../../composables/useToast'
 
-const props = defineProps({ ot: { type: String, required: true }, compra: { type: Object, default: null }, categorias: { type: Object, required: true }, esGarantiaOt: { type: Boolean, default: false } })
+const props = defineProps({ ot: { type: String, required: true }, compra: { type: Object, default: null }, categorias: { type: Object, required: true }, tieneClaim: { type: Boolean, default: false }, esGarantiaOt: { type: Boolean, default: false } })
 const emit = defineEmits(['close', 'guardado'])
 const { fetchJSON } = useApi()
 const CATEGORIAS = props.categorias
@@ -73,7 +73,7 @@ const c = props.compra
 const f = ref(c
   ? { es_garantia: !!c.es_garantia, categoria: c.categoria, descripcion: c.descripcion || '', proveedor_nombre: c.proveedor_nombre, proveedor_cuit: c.proveedor_cuit || '', lugar_compra: c.lugar_compra || '', comprobante: c.comprobante || '',
       items: c.items.map(i => ({ cantidad: String(i.cantidad), detalle: i.detalle, costo_unitario: String(i.costo_unitario), venta_unitario: String(i.venta_unitario) })) }
-  : { es_garantia: props.esGarantiaOt, categoria: 'repuesto_directo', descripcion: '', proveedor_nombre: '', proveedor_cuit: '', lugar_compra: '', comprobante: '', items: [itemVacio()] })
+  : { es_garantia: props.esGarantiaOt && props.tieneClaim, categoria: 'repuesto_directo', descripcion: '', proveedor_nombre: '', proveedor_cuit: '', lugar_compra: '', comprobante: '', items: [itemVacio()] })
 const error = ref(''), enviando = ref(false), sugeridos = ref([])
 const agregar = () => f.value.items.push(itemVacio())
 const totales = computed(() => f.value.items.reduce((t, i) => ({ costo: t.costo + n(i.cantidad) * n(i.costo_unitario), venta: t.venta + n(i.cantidad) * n(i.venta_unitario) }), { costo: 0, venta: 0 }))

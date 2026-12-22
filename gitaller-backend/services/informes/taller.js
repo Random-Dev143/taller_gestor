@@ -1,5 +1,5 @@
 'use strict';
-const { all, get } = require('../../config/database');
+const { allLectura: all, getLectura: get } = require('../../db/connection');
 const { calcularMinutosHabiles } = require('../tiempos.service');
 const { getFeriadosSet } = require('../feriados.service');
 
