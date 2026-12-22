@@ -6,6 +6,7 @@
 const { run, all, get, withTransaction } = require('../../config/database');
 const { getFeriadosSet } = require('../../services/feriados.service');
 const correo = require('./correo.service');
+const { desglose } = require('../../services/montos-ot');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => String(v == null ? '' : v).trim();
@@ -312,6 +313,13 @@ async function cargarRepuestos(turnoId, body = {}, usuario) {
     return { status: 'Repuestos cargados', ids, correo: correoRes };
 }
 
+// Repuestos pedidos para un turno (los que se ven desde la pantalla de Turnos).
+async function repuestosDeTurno(turnoId) {
+    await turnoActivo(turnoId);
+    const items = await all(`SELECT id, descripcion, cantidad, confirmado, confirmado_en, confirmado_por, pedido_enviado_en, creado_por, creado_en FROM turno_repuestos WHERE turno_id = ? AND quitado_en IS NULL ORDER BY id`, [turnoId]);
+    return items.map(i => ({ ...i, confirmado: !!i.confirmado }));
+}
+
 async function enviarPendientes(t, ids, quien) {
     const filas = await all(`SELECT id, descripcion, cantidad FROM turno_repuestos WHERE turno_id = ? AND quitado_en IS NULL AND pedido_enviado_en IS NULL ${ids ? `AND id IN (${ids.map(() => '?').join(',')})` : ''}`,
         ids ? [t.id, ...ids] : [t.id]);
@@ -393,20 +401,32 @@ async function marcarDiagnostico(turnoId, { hecho, nota } = {}, usuario) {
 async function vistaFacturas({ q, estado } = {}) {
     const filas = await all(`
         SELECT o.ot, o.estado_actual, c.id AS cliente_id, c.nombre AS cliente, c.cuit, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
-               o.patente, f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en
+               o.patente, f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
+               f.fact_mano_obra, f.fact_repuestos, f.fact_cargos_directos, f.fact_descuento, f.monto_neto
         FROM ordenes o JOIN unidades u ON u.patente = o.patente JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
         WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.controlada = 1 AND o.estado_actual = 'Finalizada'
           AND (f.entregada_en IS NULL OR date(f.entregada_en, '-3 hours') >= date('now', '-3 hours', '-7 days'))
         ORDER BY (f.factura_nro IS NULL OR f.factura_nro = '') DESC, o.fecha_cierre DESC`);
     const buscar = txt(q).toLowerCase();
-    let r = filas.map(f => ({ ...f, cuenta_corriente: !!f.cuenta_corriente, factura_nro: f.factura_nro || '', facturada: !!f.factura_nro, entregada: !!f.entregada_en }));
+    // Montos sin IVA. Si ya se facturó, vale lo que quedó guardado al facturar; si no, lo que tiene la OT hoy.
+    const montos = await desglose(filas.map(f => f.ot));
+    let r = filas.map(f => {
+        const hoy = montos.get(f.ot) || { mano_obra: 0, repuestos: 0, cargos_directos: 0, descuento: 0, total: 0 };
+        const guardado = f.monto_neto !== null && f.monto_neto !== undefined;
+        const m = guardado
+            ? { mano_obra: f.fact_mano_obra ?? hoy.mano_obra, repuestos: f.fact_repuestos ?? hoy.repuestos, cargos_directos: f.fact_cargos_directos ?? hoy.cargos_directos, descuento: f.fact_descuento ?? 0, total: f.monto_neto }
+            : hoy;
+        const { fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, ...resto } = f;
+        return { ...resto, cuenta_corriente: !!f.cuenta_corriente, factura_nro: f.factura_nro || '', facturada: !!f.factura_nro, entregada: !!f.entregada_en,
+                 monto_mano_obra: m.mano_obra, monto_repuestos: m.repuestos, monto_cargos_directos: m.cargos_directos, monto_descuento: m.descuento, monto_total: m.total };
+    });
     if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada);
     if (buscar) r = r.filter(f => [f.ot, f.cliente, f.cuit, f.factura_nro, f.patente].some(v => String(v || '').toLowerCase().includes(buscar)));
     return r;
 }
 
-async function cargarFactura(ot, { factura_nro } = {}, usuario) {
+async function cargarFactura(ot, { factura_nro, monto_neto } = {}, usuario) {
     const o = await get(`SELECT ot, controlada, estado_actual, COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
     if (!o) throw fail(404, 'La OT no existe.');
     if (o.anulada) throw fail(409, 'La OT está anulada: no se factura.');
@@ -414,10 +434,21 @@ async function cargarFactura(ot, { factura_nro } = {}, usuario) {
     const nro = txt(factura_nro);
     if (nro.length < 1 || nro.length > 40) throw fail(400, 'Ingresá el número de factura (hasta 40 caracteres).');
     const repetida = await get(`SELECT ot FROM ot_facturacion WHERE factura_nro = ? AND ot != ?`, [nro, ot]);
+    // Monto facturado (sin IVA): por defecto el de la OT; si en la factura salió otro importe, se puede indicar.
+    const d = (await desglose([ot])).get(ot) || { mano_obra: 0, repuestos: 0, cargos_directos: 0, descuento: 0, total: 0 };
+    let neto = d.total;
+    if (monto_neto !== undefined && monto_neto !== null && String(monto_neto).trim() !== '') {
+        neto = Number(String(monto_neto).replace(',', '.'));
+        if (!Number.isFinite(neto) || neto < 0 || neto > 1e10) throw fail(400, 'El monto facturado tiene que ser un número mayor o igual a 0 (sin IVA).');
+        neto = Math.round(neto * 100) / 100;
+    }
     const quien = nombreUsuario(usuario);
-    await run(`INSERT INTO ot_facturacion (ot, factura_nro, facturada_en, facturada_por) VALUES (?, ?, CURRENT_TIMESTAMP, ?)
-               ON CONFLICT(ot) DO UPDATE SET factura_nro = excluded.factura_nro, facturada_en = CURRENT_TIMESTAMP, facturada_por = excluded.facturada_por`, [ot, nro, quien]);
-    await sincronizar({ usuario: quien, origen: 'manual', causa: `Factura ${nro} cargada a la OT ${ot}` });
+    await run(`INSERT INTO ot_facturacion (ot, factura_nro, facturada_en, facturada_por, fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto)
+               VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?)
+               ON CONFLICT(ot) DO UPDATE SET factura_nro = excluded.factura_nro, facturada_en = CURRENT_TIMESTAMP, facturada_por = excluded.facturada_por,
+                   fact_mano_obra = excluded.fact_mano_obra, fact_repuestos = excluded.fact_repuestos, fact_cargos_directos = excluded.fact_cargos_directos,
+                   fact_descuento = excluded.fact_descuento, monto_neto = excluded.monto_neto`, [ot, nro, quien, d.mano_obra, d.repuestos, d.cargos_directos, d.descuento, neto]);
+    await sincronizar({ usuario: quien, origen: 'manual', causa: `Factura ${nro} cargada a la OT ${ot} (${neto} sin IVA)` });
     // Una misma factura puede cubrir varias OT, así que solo se avisa.
     return { status: 'Factura registrada', aviso: repetida ? `Ese número también está cargado en la OT ${repetida.ot}.` : null };
 }
@@ -426,7 +457,7 @@ async function quitarFactura(ot, usuario) {
     const f = await get(`SELECT factura_nro, entregada_en FROM ot_facturacion WHERE ot = ?`, [ot]);
     if (!f || !f.factura_nro) throw fail(404, 'La OT no tiene factura cargada.');
     if (f.entregada_en) throw fail(409, 'La OT ya fue entregada.');
-    await run(`UPDATE ot_facturacion SET factura_nro = NULL, facturada_en = NULL, facturada_por = '' WHERE ot = ?`, [ot]);
+    await run(`UPDATE ot_facturacion SET factura_nro = NULL, facturada_en = NULL, facturada_por = '', fact_mano_obra = NULL, fact_repuestos = NULL, fact_cargos_directos = NULL, fact_descuento = NULL, monto_neto = NULL WHERE ot = ?`, [ot]);
     await sincronizar({ usuario: nombreUsuario(usuario), origen: 'manual', causa: `Factura quitada de la OT ${ot}` });
     return { status: 'Factura quitada' };
 }
@@ -452,6 +483,7 @@ async function entregar(tarjetaId, usuario) {
 }
 
 module.exports = {
+    repuestosDeTurno,
     ETAPAS, decidir, diasHabilesHasta, etapaDeFecha, reunir, sincronizar, tablero, historial,
     cargarRepuestos, reenviarPedido, quitarRepuesto, confirmarRepuesto, confirmarTodos, vistaRepuestos,
     marcarDiagnostico, vistaFacturas, cargarFactura, quitarFactura, cuentaCorriente, entregar,

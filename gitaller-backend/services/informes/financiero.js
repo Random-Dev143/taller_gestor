@@ -1,6 +1,7 @@
 'use strict';
 const { all, get } = require('../../config/database');
 const serviciosLigeros = require('./servicios-ligeros');
+const { SQL_DIRECTOS_EN_REPUESTOS, SQL_COSTO_DIRECTOS } = require('../montos-ot');
 
 // Informe financiero: criterio único en todo el bloque = OT Finalizada + fecha_cierre (fecha real de facturación)
 // Un descuento/bonificación sólo resta de la facturación una vez que un admin
@@ -29,7 +30,10 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
                SUM(CASE WHEN controlada = 1 THEN 1 ELSE 0 END) AS total_controladas,
                ROUND(SUM(tiempo_asignado_horas), 2) AS hs_asignadas,
                ROUND(SUM(tiempo_empleado_horas), 2) AS hs_empleadas,
-               ROUND(SUM(monto_repuestos + monto_repuestos_garantia), 2) AS total_repuestos,
+               -- Repuestos y cargos directos (compras directas / servicios de terceros, sin IVA) van por separado: la suma es la de antes.
+               ROUND(SUM(monto_repuestos + monto_repuestos_garantia - ${SQL_DIRECTOS_EN_REPUESTOS}), 2) AS total_repuestos,
+               ROUND(SUM(${SQL_DIRECTOS_EN_REPUESTOS}), 2) AS total_cargos_directos,
+               ROUND(SUM(${SQL_COSTO_DIRECTOS}), 2) AS costo_cargos_directos,
                ROUND(SUM(monto_mano_obra + monto_mano_obra_garantia), 2) AS total_mano_obra,
                ROUND(SUM(monto_repuestos + monto_mano_obra + monto_repuestos_garantia + monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO}), 2) AS total_facturado,
                ROUND(AVG(monto_repuestos + monto_mano_obra + monto_repuestos_garantia + monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO}), 2) AS facturacion_promedio,
@@ -77,7 +81,7 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
     const resumen_anterior = await get(queryResumen, [inicioAnterior, finAnterior]);
 
     const facturacion_diaria = await all(`
-        SELECT DATE(fecha_cierre) as fecha, SUM(monto_repuestos + monto_repuestos_garantia) as repuestos, SUM(monto_mano_obra + monto_mano_obra_garantia) as mano_obra
+        SELECT DATE(fecha_cierre) as fecha, SUM(monto_repuestos + monto_repuestos_garantia - ${SQL_DIRECTOS_EN_REPUESTOS}) as repuestos, SUM(${SQL_DIRECTOS_EN_REPUESTOS}) as cargos_directos, SUM(monto_mano_obra + monto_mano_obra_garantia) as mano_obra
         FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ?
         GROUP BY DATE(fecha_cierre) ORDER BY fecha ASC
     `, [inicio, fin]);

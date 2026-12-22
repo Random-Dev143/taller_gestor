@@ -47,6 +47,13 @@ describe('ausencias programadas', () => {
             expect(horas(await cap(DESDE), M1).capacidad).toBe(0);
             expect(horas(await cap(DESDE), M2).capacidad).toBe(libre.capacidad);
         }
+        // La semana del taller muestra quién está ausente y por qué
+        {
+            const dia = (await get(`/api/turnos/capacidad?desde=${DESDE}&hasta=${DESDE}`, { token })).data.dias[0];
+            expect(dia.por_persona.find(p => p.legajo === M1).ausencia).toBe('Vacaciones');
+            expect(dia.por_persona.find(p => p.legajo === M2).ausencia).toBeNull();
+            expect(dia.ausentes.some(a => a.legajo === M1 && a.motivo === 'Vacaciones')).toBe(true);
+        }
         // Volver a cargar el mismo período no duplica nada
         const otra = await post(`/api/legajos/${M1}/ausencias`, { desde: DESDE, hasta: HASTA, motivo: 'Vacaciones' }, { token });
         expect(otra.data.dias_cargados).toBe(0);

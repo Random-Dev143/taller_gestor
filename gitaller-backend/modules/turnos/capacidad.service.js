@@ -45,7 +45,7 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
     const horasProductivas = Number(cfg.horas_productivas_dia) > 0 ? Number(cfg.horas_productivas_dia) : 8;
     const personas = await all(`SELECT legajo, nombre, rol FROM legajos WHERE rol IN ('mecanico','jefe') ORDER BY CASE rol WHEN 'mecanico' THEN 0 ELSE 1 END, nombre`);
     const feriados = new Set((await all(`SELECT fecha FROM feriados`)).map(f => f.fecha));
-    const ausencias = await all(`SELECT legajo, fecha, horas_descontadas FROM excepciones_mecanicos WHERE fecha BETWEEN ? AND ?`, [hoy < d1 ? hoy : d1, d2 > hoy ? d2 : hoy]);
+    const ausencias = await all(`SELECT legajo, fecha, motivo, horas_descontadas FROM excepciones_mecanicos WHERE fecha BETWEEN ? AND ?`, [hoy < d1 ? hoy : d1, d2 > hoy ? d2 : hoy]);
 
     const jornadaDelDia = (iso) => {
         if (feriados.has(iso)) return { horas: 0, inicio: 0, fin: 0 };
@@ -194,7 +194,9 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
             const tu = rec && !pasado ? rec.turnos[p.legajo] : 0;
             const trabajo = rec && !pasado
                 ? [...rec.otPP[p.legajo].entries()].sort((a, b) => b[1] - a[1]).map(([o, h]) => ({ ot: o, horas: r1(h) })).filter(x => x.horas > 0) : [];
-            return { legajo: p.legajo, nombre: p.nombre, rol: p.rol, capacidad: r1(cap), ot: r1(ot), turnos: r1(tu), libres: r1(cap - ot - tu), ocupado_con: trabajo.slice(0, 3), trabajo };
+            // Ausencia cargada para ese día (vacaciones, licencia, enfermedad…): se muestra en la semana.
+            const aus = j.horas > 0 ? ausencias.find(a => a.legajo === p.legajo && a.fecha === iso && Number(a.horas_descontadas) > 0) : null;
+            return { legajo: p.legajo, nombre: p.nombre, rol: p.rol, ausencia: aus ? (aus.motivo || 'Ausente') : null, capacidad: r1(cap), ot: r1(ot), turnos: r1(tu), libres: r1(cap - ot - tu), ocupado_con: trabajo.slice(0, 3), trabajo };
         });
         const sum = (k) => porPersona.reduce((s, x) => s + x[k], 0);
         const horasTurnos = pasado ? turnosDelDia.reduce((s, t) => s + (Number(t.horas_estimadas) || 0), 0) : sum('turnos');
@@ -209,6 +211,7 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
             horas_libres: r1(sum('capacidad') - sum('ot') - horasTurnos),
             turnos: turnosDelDia.length || turnosPorDia.get(iso) || 0,
             por_persona: porPersona,
+            ausentes: porPersona.filter(x => x.ausencia).map(x => ({ legajo: x.legajo, nombre: x.nombre, motivo: x.ausencia })),
             ots: otsDia,
             vuelven: esperas.filter(e => e.fecha_estimada === iso && e.horas_pendientes > 0).map(e => ({ ot: e.ot, tipo: e.tipo, horas: e.horas_pendientes }))
         });

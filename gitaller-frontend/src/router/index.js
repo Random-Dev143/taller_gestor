@@ -46,6 +46,8 @@ const routes = [
         meta: { title: 'Tableros', anyPermission: ['informe_financiero', 'repuesto_ver', 'repuesto_gestionar'] } },
       { path: 'turnos', name: 'turnos', component: () => import('../views/TurnosView.vue'),
         meta: { title: 'Turnos', anyPermission: ['turno_ver', 'turno_gestionar'] } },
+      { path: 'presupuestos', name: 'presupuestos', component: () => import('../views/PresupuestosView.vue'),
+        meta: { title: 'Presupuestos', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'clientes', name: 'clientes', component: () => import('../components/asesor/AgendaClientes.vue'),
         meta: { title: 'Clientes y unidades', anyPermission: ['ot_ver_lista'] } },
       { path: 'unidades/:patente', name: 'legajo-unidad', component: () => import('../views/LegajoUnidadView.vue'),

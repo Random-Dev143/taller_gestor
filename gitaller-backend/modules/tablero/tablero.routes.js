@@ -9,6 +9,7 @@ const indic = require('./indicadores.service');
 const ver = requireAuth(['tablero_ver', 'tablero_gestionar']);
 const gestionar = requireAuth(['tablero_gestionar']);
 const cargarRepuestos = requireAuth(['turno_gestionar', 'repuesto_solicitar', 'repuesto_confirmar']);
+const verRepuestosTurno = requireAuth(['turno_gestionar', 'turno_ver', 'repuesto_solicitar', 'repuesto_confirmar', 'tablero_ver', 'tablero_gestionar']);
 const confirmarRepuestos = requireAuth(['repuesto_confirmar']);
 const facturar = requireAuth(['factura_cargar']);
 const admin = requireAuth(['usuario_gestionar']);
@@ -31,6 +32,7 @@ router.post('/tarjetas/:id/entregar', gestionar, manejar(async (req, res) => res
 
 // Repuestos del turno (vista turno / OT · repuesto · check)
 router.get('/repuestos', ver, manejar(async (req, res) => res.json(await t.vistaRepuestos(req.query))));
+router.get('/turnos/:id/repuestos', verRepuestosTurno, manejar(async (req, res) => res.json(await t.repuestosDeTurno(num(req.params.id)))));
 router.post('/turnos/:id/repuestos', cargarRepuestos, manejar(async (req, res) => res.json(await t.cargarRepuestos(num(req.params.id), req.body, req.usuario))));
 router.post('/turnos/:id/repuestos/pedir', cargarRepuestos, manejar(async (req, res) => res.json(await t.reenviarPedido(num(req.params.id), req.usuario))));
 router.post('/turnos/:id/repuestos/confirmar-todos', confirmarRepuestos, manejar(async (req, res) => res.json(await t.confirmarTodos(num(req.params.id), req.body, req.usuario))));

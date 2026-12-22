@@ -10,8 +10,8 @@
       <div class="rep__modo">
         <label><input type="radio" v-model="modo" value="Catalogo" /> Del catálogo</label>
         <label title="Escribí qué necesitás; repuestos le pone el código"><input type="radio" v-model="modo" value="Criollo" /> Lo escribo yo (sin código)</label>
-        <label><input type="radio" v-model="modo" value="Compra_Directa" /> Compra directa</label>
-        <label><input type="radio" v-model="modo" value="Servicio_Tercero" /> Servicio de terceros</label>
+        <label><input type="radio" v-model="modo" value="Compra_Directa" /> Cargo directo: compra</label>
+        <label><input type="radio" v-model="modo" value="Servicio_Tercero" /> Cargo directo: servicio de terceros</label>
       </div>
 
       <template v-if="modo === 'Catalogo'">
@@ -31,10 +31,11 @@
       <template v-else>
         <input v-model="f.descripcion_cargo" class="form-control" placeholder="Descripción (ej. Rectificación de tapa de cilindros)" />
         <div class="rep__fila">
-          <input v-model="f.costo" class="form-control" inputmode="decimal" placeholder="Costo total $" />
-          <input v-model="f.venta" class="form-control" inputmode="decimal" placeholder="Precio de venta total $" />
-          <input v-model="f.factura" class="form-control" placeholder="N° de factura (opcional)" />
+          <label class="rep__campo">Comprobante N.º <input v-model="f.factura" class="form-control" maxlength="60" placeholder="Factura o remito del proveedor" /></label>
+          <label class="rep__campo">Precio de compra $ <small>(lo que nos costó, sin IVA)</small><input v-model="f.costo" class="form-control" inputmode="decimal" /></label>
+          <label class="rep__campo">Precio de venta $ <small>(lo que paga el cliente, sin IVA)</small><input v-model="f.venta" class="form-control" inputmode="decimal" /></label>
         </div>
+        <p class="sub">Los importes son totales (por toda la cantidad) y siempre sin IVA.<template v-if="margenCargo !== null"> Margen: <strong>{{ moneda(margenCargo) }}</strong>.</template></p>
       </template>
 
       <div class="rep__fila">
@@ -67,7 +68,8 @@
               <strong v-if="c.np_referencia" class="np">{{ c.np_referencia }}</strong> {{ c.descripcion_cargo }}
               <span v-if="c.es_garantia" class="etiqueta">Garantía</span>
               <span v-if="sinCodigo(c)" class="etiqueta etiqueta--aviso" title="Repuestos todavía tiene que ponerle el código">Sin código</span>
-              <span v-if="c.tipo_cargo !== 'Catalogo'" class="etiqueta">{{ c.tipo_cargo === 'Compra_Directa' ? 'Compra directa' : 'Terceros' }}</span>
+              <span v-if="c.tipo_cargo !== 'Catalogo'" class="etiqueta">{{ c.tipo_cargo === 'Compra_Directa' ? 'Cargo directo · compra' : 'Cargo directo · terceros' }}</span>
+              <span v-if="c.nro_factura_tercero" class="sub"> · comp. {{ c.nro_factura_tercero }}</span>
               <div v-if="c.actividad_descripcion" class="sub">Tarea: {{ c.actividad_descripcion }}</div>
               <div v-if="c.nota" class="sub">«{{ c.nota }}»</div>
               <div v-if="c.motivo_cierre" class="sub">{{ c.estado === 'anulado' ? 'Anulado' : c.estado === 'rechazado' ? 'Rechazado' : 'Cierre' }}: {{ c.motivo_cierre }}</div>
@@ -141,6 +143,7 @@ watch(() => props.ot, cargar)
 const formAbierto = ref(false); const modo = ref('Catalogo'); const elegida = ref(null); const error = ref(''); const enviando = ref(false)
 const f = ref({})
 const num = (v) => Number(String(v ?? '').replace(',', '.'))
+const margenCargo = computed(() => (f.value.costo !== '' && f.value.venta !== '' && Number.isFinite(num(f.value.costo)) && Number.isFinite(num(f.value.venta))) ? num(f.value.venta) - num(f.value.costo) : null)
 const abrirForm = () => {
   f.value = { cantidad: '1', nota: '', actividad_id: '', es_garantia: props.esGarantia, descripcion_cargo: '', costo: '', venta: '', factura: '' }
   modo.value = 'Catalogo'; elegida.value = null; error.value = ''; formAbierto.value = true
@@ -158,7 +161,8 @@ const pedir = async () => {
     if (!f.value.descripcion_cargo.trim()) { error.value = 'Escribí qué repuesto necesitás.'; return }
   } else {
     if (!f.value.descripcion_cargo.trim()) { error.value = 'Falta la descripción.'; return }
-    if (!Number.isFinite(num(f.value.costo)) || f.value.costo === '' || !Number.isFinite(num(f.value.venta)) || f.value.venta === '') { error.value = 'Indicá el costo y el precio de venta.'; return }
+    if (!f.value.factura.trim()) { error.value = 'Cargá el N.º del comprobante (factura o remito del proveedor).'; return }
+    if (!Number.isFinite(num(f.value.costo)) || f.value.costo === '' || !Number.isFinite(num(f.value.venta)) || f.value.venta === '') { error.value = 'Indicá el precio de compra y el precio de venta (sin IVA).'; return }
     Object.assign(body, { descripcion_cargo: f.value.descripcion_cargo, costo_interno_total: num(f.value.costo), venta_total: num(f.value.venta), nro_factura_tercero: f.value.factura })
   }
   enviando.value = true

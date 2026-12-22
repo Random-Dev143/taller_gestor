@@ -74,6 +74,11 @@
           <span class="stat-label">Repuestos</span>
           <span class="stat-value">{{ formatCurrency(store.financiero.resumen.total_repuestos) }}</span>
         </div>
+        <div class="stat-card" title="Compras directas y servicios de terceros cargados en las OT, sin IVA">
+          <span class="stat-label">Cargos directos</span>
+          <span class="stat-value">{{ formatCurrency(store.financiero.resumen.total_cargos_directos || 0) }}</span>
+          <small v-if="store.financiero.resumen.total_cargos_directos" class="stat-sub">Costo {{ formatCurrency(store.financiero.resumen.costo_cargos_directos || 0) }} · margen {{ formatCurrency((store.financiero.resumen.total_cargos_directos || 0) - (store.financiero.resumen.costo_cargos_directos || 0)) }}</small>
+        </div>
         <div class="stat-card">
           <span class="stat-label">OT Totales</span>
           <span class="stat-value">{{ store.financiero.resumen.total_ot }}</span>
@@ -314,10 +319,10 @@
 
       <div class="charts-grid">
         <div class="section-block" ref="repuestosManoObraRef">
-          <h3>Distribución: Repuestos vs. Mano de Obra</h3>
-          <p class="chart-hint">Qué parte de lo facturado corresponde a repuestos y qué parte a mano de obra.</p>
+          <h3>Distribución: Mano de Obra, Repuestos y Cargos directos</h3>
+          <p class="chart-hint">Qué parte de lo facturado corresponde a mano de obra, a repuestos y a cargos directos (compras directas y servicios de terceros). Todo sin IVA.</p>
           <div class="chart-box chart-box-doughnut">
-            <Doughnut v-if="(store.financiero.resumen.total_repuestos + store.financiero.resumen.total_mano_obra) > 0" :data="chartRepuestosManoObra" :options="opcionesDoughnutMoneda" />
+            <Doughnut v-if="(store.financiero.resumen.total_repuestos + store.financiero.resumen.total_mano_obra + (store.financiero.resumen.total_cargos_directos || 0)) > 0" :data="chartRepuestosManoObra" :options="opcionesDoughnutMoneda" />
             <p v-else class="empty-state">Sin facturación registrada.</p>
           </div>
         </div>
@@ -502,9 +507,10 @@ const datosFinancierosAgrupados = computed(() => {
   const grupos = {}
   store.financiero.facturacion_diaria.forEach(d => {
     const clave = claveAgrupacion(d.fecha, agrupacionFinanciera.value)
-    if (!grupos[clave]) grupos[clave] = { etiqueta: clave, repuestos: 0, mano_obra: 0 }
+    if (!grupos[clave]) grupos[clave] = { etiqueta: clave, repuestos: 0, mano_obra: 0, cargos_directos: 0 }
     grupos[clave].repuestos += d.repuestos
     grupos[clave].mano_obra += d.mano_obra
+    grupos[clave].cargos_directos += d.cargos_directos || 0
   })
   return Object.values(grupos)
 })
@@ -512,7 +518,8 @@ const chartFinanciero = computed(() => ({
   labels: datosFinancierosAgrupados.value.map(d => d.etiqueta),
   datasets: [
     { label: 'Repuestos', backgroundColor: '#2e9e60', data: datosFinancierosAgrupados.value.map(d => d.repuestos) },
-    { label: 'Mano de Obra', backgroundColor: '#3b7ddd', data: datosFinancierosAgrupados.value.map(d => d.mano_obra) }
+    { label: 'Mano de Obra', backgroundColor: '#3b7ddd', data: datosFinancierosAgrupados.value.map(d => d.mano_obra) },
+    { label: 'Cargos directos', backgroundColor: '#8e5bd1', data: datosFinancierosAgrupados.value.map(d => d.cargos_directos) }
   ]
 }))
 
@@ -679,8 +686,8 @@ const calidadData = computed(() => {
   }
 })
 const chartRepuestosManoObra = computed(() => ({
-  labels: ['Repuestos', 'Mano de Obra'],
-  datasets: [{ data: [store.financiero?.resumen.total_repuestos || 0, store.financiero?.resumen.total_mano_obra || 0], backgroundColor: ['#2e9e60', '#3b7ddd'] }]
+  labels: ['Repuestos', 'Mano de Obra', 'Cargos directos'],
+  datasets: [{ data: [store.financiero?.resumen.total_repuestos || 0, store.financiero?.resumen.total_mano_obra || 0, store.financiero?.resumen.total_cargos_directos || 0], backgroundColor: ['#2e9e60', '#3b7ddd', '#8e5bd1'] }]
 }))
 const chartGarantia = computed(() => ({
   labels: ['Garantía (no facturado)', 'Facturable'],

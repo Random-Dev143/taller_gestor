@@ -165,6 +165,7 @@ app.use('/api/ordenes', requireAuth(['ot_ver_lista', 'ot_crear', 'ot_editar']), 
 // para alguna de las funciones.
 app.use('/api/turnos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle']), require('./modules/turnos/turnos.routes'));
 app.use('/api/analitica', requireAuth(['ot_ver_lista', 'turno_ver', 'tarea_gestionar_todas', 'informe_operativo', 'informe_financiero']), require('./modules/analitica/analitica.routes'));
+app.use('/api/presupuestos', requireAuth(['turno_ver', 'turno_gestionar']), require('./modules/presupuestos/presupuestos.routes'));
 app.use('/api/ot-documentos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle', 'ot_documento_subir']), require('./modules/turnos/documentos.routes'));
 
 // Repuestos (catálogo, stock, pedidos a las OT) y catálogo SRT. Cada endpoint exige su permiso específico en el router.

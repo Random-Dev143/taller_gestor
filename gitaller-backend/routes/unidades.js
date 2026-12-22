@@ -45,6 +45,18 @@ function camposServicio(body) {
     return { sets, params };
 }
 
+// Datos fiscales del cliente (domicilio, Ing. Brutos, condición de venta). undefined = no se envió (no se toca); '' = borrar.
+const CONDICIONES = ['', 'contado', 'cta_cte'];
+function datosFiscales(body) {
+    const t = (v) => (v === undefined ? undefined : String(v === null ? '' : v).trim().slice(0, 200));
+    const r = { domicilio: t(body.domicilio), ing_brutos: t(body.ing_brutos), cond_venta: t(body.cond_venta) };
+    if (r.cond_venta !== undefined && !CONDICIONES.includes(r.cond_venta)) { const e = new Error('Condición de venta inválida (contado o cta_cte).'); e.status = 400; throw e; }
+    return r;
+}
+async function guardarFiscales(clienteId, f) {
+    for (const k of ['domicilio', 'ing_brutos', 'cond_venta']) if (f[k] !== undefined) await run(`UPDATE clientes SET ${k} = ? WHERE id = ?`, [f[k], clienteId]);
+}
+
 router.get('/clientes/buscar', async (req, res) => {
     const q = `%${(req.query.q || '').toUpperCase()}%`;
     const clientes = await all(`SELECT id, nombre, telefono, correo FROM clientes WHERE nombre LIKE ? LIMIT 8`, [q]);
@@ -66,7 +78,7 @@ router.get('/cliente/:clienteId', async (req, res) => {
 });
 
 router.get('/', async (req, res) => {
-    res.json(await all(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit FROM unidades u JOIN clientes c ON u.cliente_id = c.id ORDER BY u.id DESC`));
+    res.json(await all(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.domicilio AS cliente_domicilio, c.ing_brutos AS cliente_ing_brutos, c.cond_venta AS cliente_cond_venta FROM unidades u JOIN clientes c ON u.cliente_id = c.id ORDER BY u.id DESC`));
 });
 
 // Legajo completo de la unidad: cronología, OT con su detalle, documentos y repuestos usados.
@@ -76,7 +88,7 @@ router.get('/:patente/legajo', async (req, res) => {
 });
 
 router.get('/:patente', async (req, res) => {
-    const unidad = await get(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.telefono AS cliente_telefono, c.correo AS cliente_correo FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.patente = ?`, [req.params.patente]);
+    const unidad = await get(`SELECT u.*, c.nombre AS cliente, c.cuit AS cliente_cuit, c.domicilio AS cliente_domicilio, c.ing_brutos AS cliente_ing_brutos, c.cond_venta AS cliente_cond_venta, c.telefono AS cliente_telefono, c.correo AS cliente_correo FROM unidades u JOIN clientes c ON u.cliente_id = c.id WHERE u.patente = ?`, [req.params.patente]);
     if (!unidad) return res.status(404).json({ error: 'Unidad no encontrada' });
     res.json(unidad);
 });
@@ -85,6 +97,7 @@ router.post('/', async (req, res) => {
     const { patente, cliente, unidad, telefono, correo, contacto_nombre, contacto_apellido, chasis, cuit } = req.body;
     if (!patente || !cliente || !unidad) return res.status(400).json({ error: 'Faltan datos' });
     const cuitNuevo = validarCuit(cuit);
+    const fiscales = datosFiscales(req.body);
 
     await withTransaction(async () => {
         let cli = await get(`SELECT id FROM clientes WHERE nombre = ?`, [cliente.toUpperCase()]);
@@ -93,6 +106,7 @@ router.post('/', async (req, res) => {
             cli = await get(`SELECT id FROM clientes WHERE nombre = ?`, [cliente.toUpperCase()]);
         }
         if (cuitNuevo) await run(`UPDATE clientes SET cuit = ? WHERE id = ?`, [cuitNuevo, cli.id]);
+        await guardarFiscales(cli.id, fiscales);
         await run(`INSERT INTO unidades (patente, cliente_id, unidad, telefono, correo, contacto_nombre, contacto_apellido, chasis) VALUES (?, ?, ?, ?, ?, ?, ?, ?)`,
             [patente, cli.id, unidad, telefono || '', correo || '', contacto_nombre || '', contacto_apellido || '', normalizarChasis(chasis)]);
     });
@@ -111,6 +125,7 @@ router.put('/:id', async (req, res) => {
     const texto = (v) => (v === undefined || v === null ? '' : String(v).trim());
     const { telefono, correo, contacto_nombre, contacto_apellido, chasis, cuit } = req.body;
     const cuitNuevo = validarCuit(cuit); // undefined = no se envió; '' = borrar; inválido = 400
+    const fiscales = datosFiscales(req.body);
     const servicio = camposServicio(req.body);
     const cliente = texto(req.body.cliente).toUpperCase();
     const unidad = texto(req.body.unidad);
@@ -142,6 +157,7 @@ router.put('/:id', async (req, res) => {
             cli = await get(`SELECT id FROM clientes WHERE nombre = ?`, [cliente]);
         }
         if (cuitNuevo !== undefined) await run(`UPDATE clientes SET cuit = ? WHERE id = ?`, [cuitNuevo, cli.id]);
+        await guardarFiscales(cli.id, fiscales);
         await run(`UPDATE unidades SET patente = ?, cliente_id = ?, unidad = ?, telefono = ?, correo = ?, contacto_nombre = ?, contacto_apellido = ?, chasis = COALESCE(?, chasis) WHERE id = ?`,
             [patenteNueva, cli.id, unidad, telefono || '', correo || '', contacto_nombre || '', contacto_apellido || '', chasis === undefined ? null : normalizarChasis(chasis), req.params.id]);
         if (servicio.sets.length) await run(`UPDATE unidades SET ${servicio.sets.join(', ')} WHERE id = ?`, [...servicio.params, req.params.id]);

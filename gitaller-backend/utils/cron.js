@@ -39,13 +39,11 @@ async function procesarPausaAutomatica(esAlmuerzo) {
 
                 await run(`UPDATE tiempos_actividad SET fin = CURRENT_TIMESTAMP WHERE id = ?`, [sesion.id]);
                 await run(
-                    `UPDATE actividad_mecanicos SET tiempo_real = tiempo_real + ?, estado = 'Pausada' WHERE actividad_id = ? AND legajo_mecanico = ?`,
-                    [horas, m.actividad_id, m.legajo_mecanico]
+                    `UPDATE actividad_mecanicos SET tiempo_real = tiempo_real + ?, estado = 'Pausada', auto_pausa = ? WHERE actividad_id = ? AND legajo_mecanico = ?`,
+                    [horas, esAlmuerzo ? 1 : 0, m.actividad_id, m.legajo_mecanico]
                 );
-                // auto_pausa vive en la actividad (marca "esto lo pausó el sistema, hay que
-                // reanudarlo solo"); si más de un mecánico estaba en curso en la misma tarea,
-                // el flag queda igual en 1 para ambos, que es lo que queremos.
-                await run(`UPDATE actividades SET auto_pausa = ? WHERE id = ?`, [esAlmuerzo ? 1 : 0, m.actividad_id]);
+                // auto_pausa es de cada mecánico ("lo pausó el sistema, hay que reanudarlo solo"): un compañero
+                // de la misma tarea que no estaba trabajando no se reanuda cuando vuelven del almuerzo.
 
                 actividadesAfectadas.add(m.actividad_id);
                 const actividad = await get(`SELECT ot FROM actividades WHERE id = ?`, [m.actividad_id]);
@@ -126,24 +124,24 @@ async function hacerBackupDB() {
 async function procesarReanudacionAutomatica() {
     console.log(`[SISTEMA] Ejecutando reanudación automática post-almuerzo.`);
     try {
-        // Solo reanuda a quienes el sistema pausó automáticamente (auto_pausa=1 en la actividad)
-        // y que efectivamente seguían "Pausada" en su estado personal (si alguien ya arrancó
-        // otra cosa o finalizó su parte mientras tanto, no lo tocamos).
+        // Solo reanuda a quienes el sistema pausó automáticamente (auto_pausa=1 en su propia fila) y que
+        // efectivamente seguían "Pausada" (si alguien ya arrancó otra cosa o finalizó su parte mientras
+        // tanto, no lo tocamos). Los compañeros de la tarea que no estaban trabajando quedan como estaban.
         const paraReanudar = await all(`
-            SELECT am.actividad_id, am.legajo_mecanico FROM actividad_mecanicos am
-            JOIN actividades a ON a.id = am.actividad_id
-            WHERE am.estado = 'Pausada' AND a.auto_pausa = 1
+            SELECT actividad_id, legajo_mecanico FROM actividad_mecanicos
+            WHERE estado = 'Pausada' AND auto_pausa = 1
         `);
 
         const actividadesAfectadas = new Set();
         for (const m of paraReanudar) {
-            await run(`UPDATE actividad_mecanicos SET estado = 'En Curso' WHERE actividad_id = ? AND legajo_mecanico = ?`, [m.actividad_id, m.legajo_mecanico]);
+            await run(`UPDATE actividad_mecanicos SET estado = 'En Curso', auto_pausa = 0 WHERE actividad_id = ? AND legajo_mecanico = ?`, [m.actividad_id, m.legajo_mecanico]);
             await run(`INSERT INTO tiempos_actividad (actividad_id, legajo_mecanico, inicio) VALUES (?, ?, CURRENT_TIMESTAMP)`, [m.actividad_id, m.legajo_mecanico]);
             actividadesAfectadas.add(m.actividad_id);
         }
+        // Marcas viejas que ya no corresponden (el mecánico no quedó pausado): se limpian.
+        await run(`UPDATE actividad_mecanicos SET auto_pausa = 0 WHERE auto_pausa = 1 AND estado != 'Pausada'`);
 
         for (const actividadId of actividadesAfectadas) {
-            await run(`UPDATE actividades SET auto_pausa = 0 WHERE id = ?`, [actividadId]);
             await sincronizarEstadoActividad(actividadId);
         }
     } catch (error) {
@@ -215,4 +213,6 @@ function iniciarCron() {
 // el export tiene que seguir siendo invocable directamente.
 module.exports = iniciarCron;
 module.exports.hacerBackupDB = hacerBackupDB;
+module.exports.procesarPausaAutomatica = procesarPausaAutomatica;
+module.exports.procesarReanudacionAutomatica = procesarReanudacionAutomatica;
 module.exports.decidirAccionCron = decidirAccionCron;

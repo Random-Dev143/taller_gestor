@@ -132,14 +132,13 @@ async function cambiarEstadoMiembro(id, { nuevo_estado, motivo, legajo_mecanico,
                 if (sesion) {
                     const horas = horasDesde(sesion.inicio);
                     await run(`UPDATE tiempos_actividad SET fin = CURRENT_TIMESTAMP WHERE id = ?`, [sesion.id]);
-                    await run(`UPDATE actividad_mecanicos SET tiempo_real = tiempo_real + ?, estado = 'Pausada' WHERE actividad_id = ? AND legajo_mecanico = ?`, [horas, otra.id, legajo_mecanico]);
+                    await run(`UPDATE actividad_mecanicos SET tiempo_real = tiempo_real + ?, estado = 'Pausada', auto_pausa = 0 WHERE actividad_id = ? AND legajo_mecanico = ?`, [horas, otra.id, legajo_mecanico]);
                     await sincronizarEstadoActividad(otra.id);
                 }
             }
 
             await run(`INSERT INTO tiempos_actividad (actividad_id, legajo_mecanico, inicio) VALUES (?, ?, CURRENT_TIMESTAMP)`, [id, legajo_mecanico]);
-            await run(`UPDATE actividad_mecanicos SET estado = 'En Curso' WHERE actividad_id = ? AND legajo_mecanico = ?`, [id, legajo_mecanico]);
-            await run(`UPDATE actividades SET auto_pausa = 0 WHERE id = ?`, [id]);
+            await run(`UPDATE actividad_mecanicos SET estado = 'En Curso', auto_pausa = 0 WHERE actividad_id = ? AND legajo_mecanico = ?`, [id, legajo_mecanico]);
 
         } else if (nuevo_estado === 'Pausada' || nuevo_estado === 'Finalizada') {
             const sesion = await get(`SELECT id, inicio FROM tiempos_actividad WHERE actividad_id = ? AND legajo_mecanico = ? AND fin IS NULL ORDER BY id DESC LIMIT 1`, [id, legajo_mecanico]);
@@ -148,7 +147,7 @@ async function cambiarEstadoMiembro(id, { nuevo_estado, motivo, legajo_mecanico,
                 await run(`UPDATE tiempos_actividad SET fin = CURRENT_TIMESTAMP WHERE id = ?`, [sesion.id]);
                 await run(`UPDATE actividad_mecanicos SET tiempo_real = tiempo_real + ? WHERE actividad_id = ? AND legajo_mecanico = ?`, [horas, id, legajo_mecanico]);
             }
-            await run(`UPDATE actividad_mecanicos SET estado = ? WHERE actividad_id = ? AND legajo_mecanico = ?`, [nuevo_estado, id, legajo_mecanico]);
+            await run(`UPDATE actividad_mecanicos SET estado = ?, auto_pausa = 0 WHERE actividad_id = ? AND legajo_mecanico = ?`, [nuevo_estado, id, legajo_mecanico]);
 
             if (nuevo_estado === 'Pausada' && (motivo === 'Espera de Repuestos' || motivo === 'Trabajos de Terceros')) {
                 await cambiarEstado(actividad.ot, motivo);

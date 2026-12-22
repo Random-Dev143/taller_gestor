@@ -50,6 +50,12 @@
                     <input v-model="editForm.cliente" class="edit-input mb-1" />
                     <label class="edit-label">CUIT (del cliente):</label>
                     <input v-model="editForm.cuit" placeholder="30-12345678-9" class="edit-input mb-1" />
+                    <label class="edit-label">Domicilio (del cliente):</label>
+                    <input v-model="editForm.domicilio" class="edit-input mb-1" />
+                    <label class="edit-label">Ing. Brutos (del cliente):</label>
+                    <input v-model="editForm.ing_brutos" class="edit-input mb-1" />
+                    <label class="edit-label">Condición de venta:</label>
+                    <select v-model="editForm.cond_venta" class="edit-input mb-1"><option value="">—</option><option value="contado">Contado</option><option value="cta_cte">Cuenta corriente</option></select>
                     <label class="edit-label">Unidad:</label>
                     <input v-model="editForm.unidad" class="edit-input mb-1" />
                     <label class="edit-label">Chasis:</label>
@@ -59,6 +65,7 @@
                     <div :title="$unidadCompleta(u.unidad)">{{ $modelo(u.unidad) }}</div>
                     <div class="text-muted dato-sec" v-if="u.chasis">Chasis: {{ u.chasis }}</div>
                     <div class="text-muted dato-sec" v-if="u.cliente_cuit">CUIT: {{ u.cliente_cuit }}</div>
+                    <div class="text-muted dato-sec" v-if="u.cliente_domicilio">Domicilio: {{ u.cliente_domicilio }}</div>
                   </div>
                 </td>
                 <td>
@@ -99,6 +106,9 @@
         <div class="form-group"><label>Cliente *</label><input type="text" v-model="form.cliente" required /></div>
         <div class="form-group"><label>Unidad *</label><input type="text" v-model="form.unidad" required /></div>
         <div class="form-group"><label>CUIT del cliente</label><input type="text" v-model="form.cuit" placeholder="30-12345678-9" /></div>
+        <div class="form-group"><label>Domicilio del cliente</label><input type="text" v-model="form.domicilio" /></div>
+        <div class="form-group"><label>Ing. Brutos</label><input type="text" v-model="form.ing_brutos" /></div>
+        <div class="form-group"><label>Condición de venta</label><select v-model="form.cond_venta"><option value="">—</option><option value="contado">Contado</option><option value="cta_cte">Cuenta corriente</option></select></div>
         <div class="form-group"><label>Chasis</label><input type="text" v-model="form.chasis" /></div>
         <div class="form-group"><label>Nombre del Contacto</label><input type="text" v-model="form.contacto_nombre" /></div>
         <div class="form-group"><label>Apellido del Contacto</label><input type="text" v-model="form.contacto_apellido" /></div>
@@ -126,9 +136,9 @@ const mostrarImportar = ref(false)
 
 const busqueda = ref('')
 const enviando = ref(false)
-const form = ref({ patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '' })
+const form = ref({ patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '', domicilio: '', ing_brutos: '', cond_venta: '' })
 const editandoId = ref(null)
-const editForm = ref({ patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '' })
+const editForm = ref({ patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '', domicilio: '', ing_brutos: '', cond_venta: '' })
 const clienteOriginal = ref('')
 
 const expandedClients = ref(new Set())
@@ -193,7 +203,7 @@ const enviarNuevoCliente = async () => {
   enviando.value = true
   const ok = await crearCliente(form.value)
   if (ok) {
-    form.value = { patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '' }
+    form.value = { patente: '', cliente: '', unidad: '', telefono: '', correo: '', contacto_nombre: '', contacto_apellido: '', cuit: '', chasis: '', domicilio: '', ing_brutos: '', cond_venta: '' }
   }
   enviando.value = false
 }
@@ -201,7 +211,7 @@ const enviarNuevoCliente = async () => {
 const iniciarEdicion = (u) => {
   editandoId.value = u.id
   clienteOriginal.value = u.cliente
-  editForm.value = { patente: u.patente, cliente: u.cliente, unidad: u.unidad, telefono: u.telefono, correo: u.correo, contacto_nombre: u.contacto_nombre, contacto_apellido: u.contacto_apellido, cuit: u.cliente_cuit || '', chasis: u.chasis || '' }
+  editForm.value = { patente: u.patente, cliente: u.cliente, unidad: u.unidad, telefono: u.telefono, correo: u.correo, contacto_nombre: u.contacto_nombre, contacto_apellido: u.contacto_apellido, cuit: u.cliente_cuit || '', chasis: u.chasis || '', domicilio: u.cliente_domicilio || '', ing_brutos: u.cliente_ing_brutos || '', cond_venta: u.cliente_cond_venta || '' }
 }
 const cancelarEdicion = () => { editandoId.value = null }
 
@@ -216,7 +226,7 @@ const confirmarEdicion = async (u) => {
   // Si se transfiere la unidad a otro cliente, el CUIT que se ve en pantalla es el del
   // cliente ANTERIOR: no se envía para no pisar el CUIT del cliente destino.
   const payload = { ...editForm.value }
-  if (payload.cliente.trim().toUpperCase() !== String(clienteOriginal.value).trim().toUpperCase()) delete payload.cuit
+  if (payload.cliente.trim().toUpperCase() !== String(clienteOriginal.value).trim().toUpperCase()) { delete payload.cuit; delete payload.domicilio; delete payload.ing_brutos; delete payload.cond_venta }
   const ok = await guardarEdicion(u.id, editForm.value.patente, payload)
   if (ok) cancelarEdicion()
 }

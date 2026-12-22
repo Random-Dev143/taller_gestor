@@ -100,9 +100,14 @@
         <input v-model="qFac" type="search" class="form-control tp__buscar" placeholder="Buscar OT, cliente, CUIT, patente o N.º de factura…" @input="cargarFacturas" />
         <label class="tp__solo"><input v-model="soloSinFactura" type="checkbox" @change="cargarFacturas" /> Solo sin factura</label>
       </div>
+      <p v-if="facturas.length" class="fac__resumen">
+        Por facturar (sin IVA): <strong>{{ moneda(facturas.filter(f => !f.facturada).reduce((t, f) => t + f.monto_total, 0)) }}</strong>
+        · Facturado: <strong>{{ moneda(facturas.filter(f => f.facturada).reduce((t, f) => t + f.monto_total, 0)) }}</strong>
+        <span class="sub">· todos los importes sin IVA</span>
+      </p>
       <p v-if="!facturas.length" class="empty-state">No hay OT controladas {{ soloSinFactura ? 'sin factura' : 'para facturar' }}.</p>
       <table v-else class="tabla tabla--fac">
-        <thead><tr><th>OT</th><th>Cliente</th><th>CUIT</th><th class="c">C/C</th><th>Factura N.º</th></tr></thead>
+        <thead><tr><th>OT</th><th>Cliente</th><th>CUIT</th><th class="c">C/C</th><th class="r" title="Sin IVA">Mano de obra</th><th class="r" title="Sin IVA">Repuestos</th><th class="r" title="Compras directas y servicios de terceros, sin IVA">Cargos directos</th><th class="r" title="Sin IVA">Total</th><th>Factura N.º</th></tr></thead>
         <tbody>
           <tr v-for="f in facturas" :key="f.ot">
             <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span></div></td>
@@ -112,10 +117,15 @@
               <button v-if="puedeFacturar" :class="['si-no', f.cuenta_corriente ? 'si-no--si' : 'si-no--no']" :title="'Cuenta corriente del cliente'" @click="alternarCc(f)">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</button>
               <span v-else :class="['si-no', f.cuenta_corriente ? 'si-no--si' : 'si-no--no']">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</span>
             </td>
+            <td class="r num">{{ moneda(f.monto_mano_obra) }}</td>
+            <td class="r num">{{ moneda(f.monto_repuestos) }}</td>
+            <td class="r num">{{ moneda(f.monto_cargos_directos) }}</td>
+            <td class="r num"><strong>{{ moneda(f.monto_total) }}</strong><div v-if="f.monto_descuento" class="sub">dto. {{ moneda(f.monto_descuento) }}</div></td>
             <td>
               <form v-if="puedeFacturar && !f.entregada" class="fac" @submit.prevent="guardarFactura(f)">
                 <input v-model="borrador[f.ot]" class="form-control" :placeholder="f.factura_nro || 'A-0001-00001234'" maxlength="40" :aria-label="`Factura de la OT ${f.ot}`" />
-                <button class="btn btn-success btn-sm" :disabled="!(borrador[f.ot] || '').trim() || (borrador[f.ot] || '').trim() === f.factura_nro">{{ f.factura_nro ? 'Cambiar' : 'Guardar' }}</button>
+                <input v-model="borradorMonto[f.ot]" class="form-control fac__monto" inputmode="decimal" :placeholder="`${moneda(f.monto_total)} sin IVA`" :aria-label="`Monto facturado sin IVA de la OT ${f.ot}`" title="Monto de la factura sin IVA. Vacío = el total de la OT" />
+                <button class="btn btn-success btn-sm" :disabled="!puedeGuardarFactura(f)">{{ f.factura_nro ? 'Cambiar' : 'Guardar' }}</button>
               </form>
               <span v-else>{{ f.factura_nro || '—' }}</span>
               <div v-if="f.factura_nro" class="sub">{{ f.factura_nro }}<span v-if="f.facturada_en"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por"> · {{ f.facturada_por }}</span><span v-if="f.entregada"> · entregada</span></div>
@@ -215,6 +225,11 @@ const qRep = ref('')
 const soloPend = ref(true)
 const abiertos = ref(new Set())
 const facturas = ref([])
+const borradorMonto = ref({})
+const nroDe = (f) => (borrador.value[f.ot] || '').trim() || f.factura_nro || ''
+// Se puede guardar con un N.º nuevo o, con el mismo N.º, cambiando el monto.
+const puedeGuardarFactura = (f) => !!nroDe(f) && (nroDe(f) !== f.factura_nro || (borradorMonto.value[f.ot] || '').trim() !== '')
+const moneda = (n) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).format(Number(n) || 0)
 const qFac = ref('')
 const soloSinFactura = ref(true)
 const borrador = ref({})
@@ -305,8 +320,8 @@ const pedirPorCorreo = (f) => accion(async () => {
 }, 'Pedido enviado por correo')
 const alternarCc = (f) => accion(() => fetchJSON(`/tablero/clientes/${f.cliente_id}/cuenta-corriente`, { method: 'PUT', body: JSON.stringify({ cuenta_corriente: !f.cuenta_corriente }) }))
 const guardarFactura = (f) => accion(async () => {
-  const r = await fetchJSON(`/tablero/facturas/${f.ot}`, { method: 'POST', body: JSON.stringify({ factura_nro: borrador.value[f.ot] }) })
-  borrador.value[f.ot] = ''
+  const r = await fetchJSON(`/tablero/facturas/${f.ot}`, { method: 'POST', body: JSON.stringify({ factura_nro: nroDe(f), monto_neto: borradorMonto.value[f.ot] || undefined }) })
+  borrador.value[f.ot] = ''; borradorMonto.value[f.ot] = ''
   if (r.aviso) toast.error(r.aviso)
 }, 'Factura registrada')
 
@@ -386,6 +401,9 @@ span.si-no { cursor: default; display: inline-block; }
 .si-no--no { background: rgba(239, 68, 68, .18); color: #f87171; }
 .fac { display: flex; gap: 6px; }
 .fac input { max-width: 190px; }
+.fac .fac__monto { max-width: 150px; }
+.fac__resumen { margin: 0 0 10px; font-size: .9rem; }
+.tabla .r { text-align: right; }
 
 .det { position: fixed; right: 0; top: var(--topbar-h, 64px); bottom: 0; width: min(400px, 100vw); background: var(--surface); border-left: 1px solid var(--border-soft); box-shadow: -8px 0 24px rgba(0, 0, 0, .35); padding: 14px; overflow-y: auto; z-index: 120; display: grid; gap: 10px; align-content: start; }
 .det__cab { display: flex; justify-content: space-between; gap: 8px; }

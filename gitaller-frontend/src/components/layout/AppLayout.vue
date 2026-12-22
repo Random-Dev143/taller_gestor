@@ -97,6 +97,7 @@ const GRUPOS = [
   ] },
   { titulo: 'Agenda', items: [
     { to: '/turnos', icon: 'calendar', texto: 'Turnos', permisos: ['turno_ver', 'turno_gestionar'], badge: 'turnos' },
+    { to: '/presupuestos', icon: 'file', texto: 'Presupuestos', permisos: ['turno_ver', 'turno_gestionar'] },
     { to: '/posventa', icon: 'phone', texto: 'Posventa', permisos: ['crm_ver', 'crm_gestionar'], badge: 'posventa' },
     { to: '/clientes', icon: 'user', texto: 'Clientes y unidades', permisos: ['ot_ver_lista'] }
   ] },

@@ -1,0 +1,36 @@
+# 0.2.4 · Facturación con montos, ausencias en la semana, repuestos en OT y turno
+
+## Fix: dos operarios en una tarea
+Al volver del almuerzo el sistema reanudaba la tarea "por actividad", así que si uno de los dos ya había
+arrancado, el compañero también quedaba activo. Ahora la marca de pausa automática es **por mecánico**
+(`actividad_mecanicos.auto_pausa`, migración 035): solo se reanuda a quien el sistema pausó.
+
+## Ausencias en el gráfico de la semana
+Se cargan en Legajos → "Ausencia…" (licencia anual, enfermedad, etc., entre dos fechas). En Turnos, cada día
+muestra "Ausentes: Nombre (Motivo)" y la persona aparece con "—" en lugar de horas.
+
+## Facturación con monto (todo sin IVA)
+- Pestaña de facturas: Mano de obra / Repuestos / Cargos directos / Total, y totales por facturar y facturado.
+- Al cargar el N.º de factura se guarda el monto (por defecto el total; se puede corregir). Migración 036.
+- Cargos directos = compras directas y servicios de terceros entregados en la OT. Se restan de "Repuestos" (el total no cambia).
+- Informes: tarjeta de cargos directos (con costo y margen), tercera porción en la torta y tercera serie en las barras.
+
+## Cargos directos en la OT
+Panel de repuestos de la OT → "Cargo directo": comprobante, precio de compra y precio de venta, sin IVA.
+
+## Pedir repuestos
+- OT: el módulo estaba apagado por defecto; la migración 036 lo pasa a "con confirmación" si nunca se tocó.
+- Turno: nuevo bloque "Repuestos del turno" en el detalle del turno (Turnos).
+
+## Presupuestos sin turno (menú Agenda → Presupuestos)
+Para clientes que piden presupuesto antes de tener turno u OT (migración 037; usa los permisos de Turnos).
+- Se carga cliente, CUIT, domicilio, contacto, unidad, dominio, descripción, condición de venta, validez y los renglones
+  (cantidad, detalle, precio unitario), cada uno como repuesto, mano de obra o cargo directo. Todo sin IVA.
+- Número `00000048-1` = correlativo + versión. "Nueva versión" copia el presupuesto para ampliarlo o cambiarlo; los cerrados no se editan.
+- Estados: Solicitado → Enviado → Aprobado / Aprobó una parte (con monto) / Rechazado (con motivo) / Anulado. Marca "Vencido" si pasó la validez.
+- "Ver / descargar PDF" arma el documento con el formato del taller (encabezado, datos, renglones, nota, total, validez).
+- Si el cliente aprueba, "Generar turno…" crea el turno con los datos del presupuesto y los deja vinculados.
+- Buscador en el formulario: al escribir nombre, CUIT o patente sugiere clientes y sus unidades y completa los datos. Si el cliente
+  (o la unidad) no existe, se crea en Clientes y unidades con lo ingresado; si existe, solo se completan los datos que estaban vacíos.
+- Clientes y unidades guarda también domicilio, Ing. Brutos y condición de venta del cliente (migración 038), tanto al crear/editar
+  el cliente ahí como al cargar un presupuesto. El buscador del presupuesto los trae y completa solos.

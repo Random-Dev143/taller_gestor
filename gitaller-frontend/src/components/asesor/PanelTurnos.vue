@@ -31,6 +31,9 @@
             </span>
             <AppIcon v-if="dia.cap && dia.cap.abierto" :name="diaAbierto[dia.fecha] ? 'chevron-up' : 'chevron-down'" class="dia__chev" />
           </button>
+          <p v-if="dia.cap && dia.cap.ausentes && dia.cap.ausentes.length" class="dia__ausentes" :title="dia.cap.ausentes.map(a => `${a.nombre}: ${a.motivo}`).join(' · ')">
+            <AppIcon name="user" /> Ausentes: {{ dia.cap.ausentes.map(a => `${a.nombre} (${a.motivo})`).join(', ') }}
+          </p>
           <div v-if="dia.cap && dia.cap.abierto" class="barra" role="img" :aria-label="resumenCap(dia.cap)">
             <div class="barra__ot" :style="{ width: pctDe(dia.cap.horas_ot, dia.cap) + '%' }"></div>
             <div class="barra__turnos" :class="{ 'barra__turnos--excedida': dia.cap.horas_libres < 0 }" :style="{ width: pctDe(dia.cap.horas_turnos, dia.cap, dia.cap.horas_ot) + '%' }"></div>
@@ -43,8 +46,10 @@
             <ul class="personas">
               <li v-for="p in dia.cap.por_persona" :key="p.legajo">
                 <span class="personas__n">{{ p.nombre }}<small v-if="p.rol === 'jefe'"> · jefe</small></span>
-                <span class="personas__b"><i :style="{ width: Math.min(100, p.capacidad ? ((p.ot + p.turnos) / p.capacidad) * 100 : 0) + '%' }" :class="{ 'personas__b--lleno': p.libres <= 0 }"></i></span>
-                <span class="personas__l num" :class="{ 'personas__l--cero': p.libres <= 0 }">{{ redondear(p.libres) }} h</span>
+                <span v-if="p.ausencia" class="personas__aus">{{ p.ausencia }}</span>
+                <span v-else class="personas__b"><i :style="{ width: Math.min(100, p.capacidad ? ((p.ot + p.turnos) / p.capacidad) * 100 : 0) + '%' }" :class="{ 'personas__b--lleno': p.libres <= 0 }"></i></span>
+                <span v-if="!p.ausencia" class="personas__l num" :class="{ 'personas__l--cero': p.libres <= 0 }">{{ redondear(p.libres) }} h</span>
+                <span v-else class="personas__l num">—</span>
                 <small v-if="p.ocupado_con.length" class="personas__oc">con OT {{ p.ocupado_con.map(o => o.ot).join(', ') }}</small>
               </li>
             </ul>
@@ -102,6 +107,8 @@
           </div>
           <p v-if="seleccionado.motivo" class="motivo"><small>Motivo</small>{{ seleccionado.motivo }}</p>
           <p v-if="seleccionado.estado === 'cancelado' && seleccionado.cancelado_motivo" class="motivo"><small>Motivo de la cancelación</small>{{ seleccionado.cancelado_motivo }}</p>
+
+          <TurnoRepuestos v-if="seleccionado.estado !== 'cancelado' && seleccionado.estado !== 'no_asistio'" :turno-id="seleccionado.id" :key="`rep-${seleccionado.id}`" />
 
           <div class="acciones" v-if="!seleccionado.ot">
             <template v-if="seleccionado.estado !== 'cancelado'">
@@ -175,6 +182,7 @@
 </template>
 
 <script setup>
+import TurnoRepuestos from './TurnoRepuestos.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
@@ -400,6 +408,8 @@ defineExpose({ cargar, abrirNuevo })
 .personas__b i.personas__b--lleno { background: var(--amber); }
 .personas__l { text-align: right; font-weight: 650; color: var(--status-progress-text); }
 .personas__l--cero { color: var(--status-danger-text); }
+.dia__ausentes { margin: 4px 0 0; padding: 3px 8px; font-size: .78rem; border-radius: 6px; background: var(--status-warn-bg); color: var(--status-warn-text); display: flex; gap: 6px; align-items: center; }
+.personas__aus { grid-column: 2 / 4; justify-self: stretch; text-align: center; font-size: .74rem; padding: 1px 6px; border-radius: 999px; background: var(--status-warn-bg); color: var(--status-warn-text); }
 .personas__oc { grid-column: 1 / -1; color: var(--muted); margin-top: -3px; }
 
 .item { display: flex; align-items: flex-start; gap: 4px; width: 100%; text-align: left; padding: 7px 8px; margin: 2px 0; border: 1px solid transparent; border-radius: 8px; background: transparent; color: var(--text); font: inherit; cursor: pointer; }
