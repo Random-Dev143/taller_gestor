@@ -30,6 +30,12 @@
         <label>Plazo de pago por defecto (días)<input v-model.number="cfg.plazo_dias" type="number" min="0" class="form-control" :disabled="!editar" /></label>
       </div>
 
+      <h3>Costos</h3>
+      <div class="fc__grid">
+        <label>Costo de una hora de mano de obra ($)<input v-model="costoHora" class="form-control" inputmode="decimal" placeholder="0" :disabled="!editar" /></label>
+      </div>
+      <p class="sub">Se usa para calcular cuánto deja cada OT (pestaña Rentabilidad): horas trabajadas × este costo. Sin cargarlo, la mano de obra se cuenta sin costo.</p>
+
       <h3>Deuda y bloqueos</h3>
       <div class="fc__grid">
         <label>Avisar cuando el atraso supere (días)<input v-model.number="cfg.dias_gracia" type="number" min="0" class="form-control" :disabled="!editar" /></label>
@@ -53,17 +59,17 @@ import { parseNumero } from '../../utils/numeros'
 defineProps({ editar: { type: Boolean, default: false } })
 const emit = defineEmits(['guardado'])
 const { fetchJSON } = useApi(); const toast = useToast()
-const cfg = ref(null); const condiciones = ref({}); const alicuotasTxt = ref(''); const error = ref(''); const guardando = ref(false)
+const costoHora = ref('0'); const cfg = ref(null); const condiciones = ref({}); const alicuotasTxt = ref(''); const error = ref(''); const guardando = ref(false)
 const alicuotas = computed(() => { const l = alicuotasTxt.value.split(/\s+/).map((x) => parseNumero(x)).filter((n) => Number.isFinite(n) && n >= 0); return l.length ? l : [cfg.value?.iva_defecto ?? 21] })
 const siguientePv = computed(() => Math.max(0, ...(cfg.value?.puntos_venta || []).map((p) => p.nro)) + 1)
 const cargar = async () => {
-  try { const r = await fetchJSON('/finanzas/config'); cfg.value = r.config; condiciones.value = r.condiciones_iva; alicuotasTxt.value = r.config.alicuotas.join(' ') } catch (e) { error.value = errMsg(e) }
+  try { const r = await fetchJSON('/finanzas/config'); cfg.value = r.config; costoHora.value = String(r.config.costo_hora || 0); condiciones.value = r.condiciones_iva; alicuotasTxt.value = r.config.alicuotas.join(' ') } catch (e) { error.value = errMsg(e) }
 }
 const guardar = async () => {
   error.value = ''; guardando.value = true
   try {
-    const r = await fetchJSON('/finanzas/config', { method: 'PUT', body: JSON.stringify({ ...cfg.value, alicuotas: alicuotas.value }) })
-    cfg.value = r; alicuotasTxt.value = r.alicuotas.join(' '); toast.success('Configuración guardada.'); emit('guardado')
+    const r = await fetchJSON('/finanzas/config', { method: 'PUT', body: JSON.stringify({ ...cfg.value, alicuotas: alicuotas.value, costo_hora: parseNumero(costoHora.value) || 0 }) })
+    cfg.value = r; costoHora.value = String(r.costo_hora || 0); alicuotasTxt.value = r.alicuotas.join(' '); toast.success('Configuración guardada.'); emit('guardado')
   } catch (e) { error.value = errMsg(e) } finally { guardando.value = false }
 }
 onMounted(cargar)

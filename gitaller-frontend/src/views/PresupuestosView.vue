@@ -77,13 +77,16 @@
                 <option value="repuesto">Repuesto</option><option value="mano_obra">Mano de obra</option><option value="cargo_directo">Cargo directo</option>
               </select>
               <input v-model="it.cantidad" class="form-control" inputmode="decimal" :aria-label="`Cantidad del renglón ${i + 1}`" />
-              <input v-model="it.detalle" class="form-control" :aria-label="`Detalle del renglón ${i + 1}`" />
+              <input v-model="it.detalle" class="form-control" :class="{ 'items__cat': it.catalogo_id }" :title="it.catalogo_id ? 'Pieza del catálogo' : ''" :aria-label="`Detalle del renglón ${i + 1}`" />
               <input v-model="it.precio_unitario" class="form-control" inputmode="decimal" :aria-label="`Precio unitario del renglón ${i + 1}`" />
               <span class="r num">{{ peso(importe(it)) }}</span>
               <button type="button" class="btn btn-ghost btn-sm" :aria-label="`Quitar renglón ${i + 1}`" @click="form.items.splice(i, 1)" :disabled="form.items.length === 1">✕</button>
             </div>
           </div>
-          <button type="button" class="btn btn-ghost btn-sm" @click="agregarItem">+ Agregar renglón</button>
+          <div class="items__pie">
+            <PiezaBuscador url="/presupuestos/piezas" placeholder="Agregar repuesto del catálogo (código o nombre)…" class="items__buscador" @elegir="agregarPieza" />
+            <button type="button" class="btn btn-ghost btn-sm" @click="agregarItem">+ Agregar renglón</button>
+          </div>
 
           <label class="campo">Nota (sale en el PDF)<textarea v-model="form.nota" class="form-control" rows="2" :placeholder="NOTA_POR_DEFECTO"></textarea></label>
 
@@ -109,7 +112,7 @@
         <table class="tabla">
           <thead><tr><th>Cant.</th><th>Detalle</th><th>Tipo</th><th class="r">P. unit.</th><th class="r">Importe</th></tr></thead>
           <tbody>
-            <tr v-for="i in det.items" :key="i.id"><td class="num">{{ i.cantidad }}</td><td>{{ i.detalle }}</td><td class="sub">{{ TIPO[i.tipo] }}</td><td class="r num">{{ peso(i.precio_unitario) }}</td><td class="r num">{{ peso(i.importe) }}</td></tr>
+            <tr v-for="i in det.items" :key="i.id"><td class="num">{{ i.cantidad }}</td><td>{{ i.detalle }}<small v-if="i.cargo_id" class="sub"> · pasado a la OT</small></td><td class="sub">{{ TIPO[i.tipo] }}</td><td class="r num">{{ peso(i.precio_unitario) }}</td><td class="r num">{{ peso(i.importe) }}</td></tr>
           </tbody>
         </table>
         <div class="totales">
@@ -136,6 +139,7 @@
               <button class="btn btn-danger" @click="cerrar('rechazado')">Rechazó…</button>
             </template>
             <button v-if="det.versiones[det.versiones.length - 1].id === det.id && det.estado !== 'anulado'" class="btn btn-ghost" @click="version">Nueva versión</button>
+            <button v-if="['aprobado', 'aprobado_parcial'].includes(det.estado) && det.items.some(i => i.tipo === 'repuesto' && !i.cargo_id)" class="btn btn-secondary" @click="pasarAOt">Pasar repuestos a la OT</button>
             <button v-if="['aprobado', 'aprobado_parcial'].includes(det.estado) && !det.turno_id" class="btn btn-success" @click="turno = { fecha_hora: '', horas_estimadas: '' }">Generar turno…</button>
             <button v-if="!['anulado', 'aprobado', 'aprobado_parcial'].includes(det.estado)" class="btn btn-ghost" @click="cerrar('anulado')">Anular…</button>
           </template>
@@ -168,6 +172,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import { useConfigStore } from '../stores/useConfigStore'
 import { useToast, errMsg } from '../composables/useToast'
 import { usePdfOutput } from '../composables/usePdfOutput'
+import PiezaBuscador from '../components/finanzas/PiezaBuscador.vue'
 import { generarPresupuestoPdf, peso, fechaAr, NOTA_POR_DEFECTO } from '../utils/presupuestoPdf'
 
 const { fetchJSON } = useApi()
@@ -223,8 +228,13 @@ const elegirCliente = (c, u = null) => {
 const hoy = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10)
 const itemVacio = () => ({ tipo: 'repuesto', cantidad: '1', detalle: '', precio_unitario: '' })
 const agregarItem = () => form.value.items.push(itemVacio())
+const agregarPieza = (p) => {
+  const hueco = form.value.items.findIndex(it => it.tipo === 'repuesto' && !it.catalogo_id && !it.detalle.trim() && !it.precio_unitario)
+  const fila = { tipo: 'repuesto', cantidad: '1', detalle: `${p.np} ${p.descripcion}`, precio_unitario: String(p.precio_venta_actual), catalogo_id: p.id }
+  if (hueco >= 0) form.value.items.splice(hueco, 1, fila); else form.value.items.push(fila)
+}
 const nuevo = () => { error.value = ''; form.value = { cliente: '', cuit: '', domicilio: '', contacto_nombre: '', telefono: '', correo: '', unidad: '', patente: '', chasis: '', descripcion: '', fecha: hoy(), valido_hasta: '', cond_venta: 'contado', ing_brutos: '', medio: '', nota: '', items: [itemVacio()] } }
-const editar = () => { error.value = ''; form.value = { ...det.value, items: det.value.items.map(i => ({ tipo: i.tipo, cantidad: String(i.cantidad), detalle: i.detalle, precio_unitario: String(i.precio_unitario) })) }; det.value = null }
+const editar = () => { error.value = ''; form.value = { ...det.value, items: det.value.items.map(i => ({ tipo: i.tipo, cantidad: String(i.cantidad), detalle: i.detalle, precio_unitario: String(i.precio_unitario), catalogo_id: i.catalogo_id || null })) }; det.value = null }
 
 const guardar = async () => {
   error.value = ''; enviando.value = true
@@ -252,6 +262,14 @@ const confirmarAccion = () => accion.value.tipo === 'parcial'
 const version = async () => {
   try { const r = await fetchJSON(`/presupuestos/${det.value.id}/version`, { method: 'POST' }); toast.success(`Versión ${r.codigo} creada.`); await cargar(); await abrir(r.id) }
   catch (e) { error.value = errMsg(e) }
+}
+const pasarAOt = async () => {
+  let ot = det.value.turno_ot || ''
+  if (!ot) { ot = (window.prompt('¿En qué OT? Escribí el número de la OT ya abierta:') || '').trim(); if (!ot) return }
+  try {
+    const r = await fetchJSON(`/presupuestos/${det.value.id}/pasar-a-ot`, { method: 'POST', body: JSON.stringify({ ot }) })
+    toast.success(`${r.pasados.length} repuesto(s) pasado(s) a la OT ${r.ot}.`); await abrir(det.value.id)
+  } catch (e) { error.value = errMsg(e) }
 }
 const generarTurno = async () => {
   try {
@@ -296,6 +314,8 @@ onMounted(cargar)
 .pres__sub { margin: 14px 0 6px; }
 .items__cab, .items__fila { display: grid; grid-template-columns: 130px 70px 1fr 120px 110px 34px; gap: 6px; align-items: center; margin-bottom: 4px; }
 .items__cab { font-size: .75rem; color: var(--muted); }
+.items__pie { display: flex; gap: 8px; align-items: center; margin-top: 4px; } .items__buscador { flex: 1; }
+.items__cat { border-left: 3px solid var(--primary-solid, #2563eb); }
 .totales { display: flex; gap: 16px; flex-wrap: wrap; justify-content: flex-end; margin: 12px 0; font-size: .9rem; }
 .totales__t { font-size: 1.05rem; }
 .acciones { display: flex; gap: 8px; flex-wrap: wrap; margin: 12px 0; }

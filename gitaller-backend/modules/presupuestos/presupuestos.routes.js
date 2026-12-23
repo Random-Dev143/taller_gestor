@@ -17,6 +17,7 @@ const manejar = (fn) => async (req, res) => {
 };
 
 router.get('/clientes/buscar', ver, manejar((req) => svc.buscarClientes(req.query.q)));
+router.get('/piezas', ver, manejar((req) => require('../repuestos/repuestos.service').buscar({ q: req.query.q, limite: 15 })));
 router.get('/resumen', ver, manejar(() => svc.resumen()));
 router.get('/', ver, manejar((req) => svc.listar({ ...req.query, ultimas: req.query.todas !== '1' })));
 router.get('/:id', ver, manejar((req) => svc.obtener(Number(req.params.id))));
@@ -29,5 +30,6 @@ router.put('/:id', gestionar, manejar((req) => svc.actualizar(Number(req.params.
 router.post('/:id/version', gestionar, manejar((req) => svc.nuevaVersion(Number(req.params.id), req.usuario)));
 router.post('/:id/estado', gestionar, manejar((req) => svc.cambiarEstado(Number(req.params.id), req.body || {}, req.usuario)));
 router.post('/:id/turno', gestionar, manejar((req) => svc.generarTurno(Number(req.params.id), req.body || {}, req.usuario)));
+router.post('/:id/pasar-a-ot', gestionar, manejar((req) => svc.pasarARepuestosOT(Number(req.params.id), req.body || {}, req.usuario)));
 
 module.exports = router;

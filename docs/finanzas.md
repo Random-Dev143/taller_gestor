@@ -36,3 +36,17 @@ Migración `049_finanzas`: columnas nuevas en `clientes` y tablas `fin_config`, 
 **Contabilidad** (`/contabilidad`): partida doble. Los asientos se generan solos desde ventas, X, cobranzas, cheques, compras, pagos y movimientos de caja; si la operación se anula se genera el contraasiento. Libro diario, mayor, sumas y saldos, estado de resultados, Libro IVA ventas/compras y posición de IVA. Plan de cuentas editable: cada cuenta puede tener un *rol* que usa el sistema para armar los asientos. Los asientos manuales se corrigen con contraasiento.
 
 **Cierres**: solo se cierran meses terminados y sin operaciones sin contabilizar. Un período cerrado rechaza operaciones con fecha en él; reabrir pide motivo. El *paquete del contador* se descarga en Excel (IVA, diario, balance, resultados, saldos de tesorería, arqueos, cheques, deudores y acreedores).
+
+---
+
+## Mostrador, rentabilidad y repuestos (1.0.0, etapa 4)
+
+**Venta de mostrador** (Finanzas › Mostrador): venta de repuestos sin OT. Se arma con piezas del catálogo (precio de venta vigente, editable) o renglones libres. Descuenta el stock por FIFO y guarda el costo real, emite un comprobante X (o una factura con su número) y, si es de contado, registra el cobro en la caja o banco elegido; a cuenta corriente solo si el cliente la tiene habilitada. A un cliente bloqueado por deuda no se le vende (con el mismo permiso especial que en OT y presupuestos). Anular devuelve el stock y anula el comprobante y el cobro. Permiso: `mostrador_vender`.
+
+**Rentabilidad** (Finanzas › Rentabilidad): por OT, cliente, tipo de servicio o mes. Ingreso = repuestos + mano de obra − descuentos (con lo reclamado por garantía). Costo de repuestos = costo real del stock entregado + compras directas; costo de mano de obra = horas trabajadas × *costo de la hora* (Configuración › Costos). Muestra aparte el margen del mostrador.
+
+**Presupuestos con repuestos del catálogo**: un renglón de repuesto puede ser una pieza del catálogo (toma precio y detalle). Al aprobarse, «Pasar repuestos a la OT» crea los pedidos en la OT (los escritos a mano van «en criollo» para que repuestos les ponga el código); cada renglón se pasa una sola vez y el precio final lo fija el catálogo al entregar. Al generar el turno, los repuestos quedan en la lista del turno.
+
+**Estado de cuenta en la ficha y el CRM**: saldo, vencido, aviso o bloqueo del cliente en el legajo de la unidad y en la tarjeta de llamada del CRM.
+
+**Repuestos sugeridos por servicio** (CRM › legajo de la unidad): con lo que se usó en servicios anteriores del mismo modelo (o de la flota, si hay pocos) y lo del último servicio de la unidad: cantidad habitual, cuántas veces se usó, stock y precio de hoy.

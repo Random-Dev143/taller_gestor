@@ -34,6 +34,7 @@
         <AppIcon name="calendar" /> Tiene un turno próximo: {{ fechaHora(data.turnos_pendientes[0].fecha_hora) }}<template v-if="data.turnos_pendientes[0].motivo"> · {{ data.turnos_pendientes[0].motivo }}</template>
       </p>
 
+      <EstadoCuentaCliente v-if="data.unidad.cliente_id" :key="`ec-${data.unidad.cliente_id}`" :cliente-id="data.unidad.cliente_id" />
       <FichaServicio :key="data.unidad.patente" :patente="data.unidad.patente" />
 
       <nav class="lu__tabs" role="tablist">
@@ -162,6 +163,7 @@ import { ref, computed, onMounted, nextTick, h, defineComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
 import FichaServicio from '../components/crm/FichaServicio.vue'
+import EstadoCuentaCliente from '../components/finanzas/EstadoCuentaCliente.vue'
 import { useToast, errMsg } from '../composables/useToast'
 import { useAuthStore } from '../stores/useAuthStore'
 import { parseUtc } from '../utils/fechas'

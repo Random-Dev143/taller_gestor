@@ -98,6 +98,7 @@ async function inicializarRolesYPermisos() {
         { clave: 'factura_cargar', modulo: 'Tablero de procesos', desc: 'Cargar el número de factura de una OT controlada y marcar si el cliente es cuenta corriente.' },
         // Finanzas y facturación
         { clave: 'finanzas_ver', modulo: 'Finanzas', desc: 'Ver comprobantes, cobranzas, cuentas corrientes y deudores.' },
+        { clave: 'mostrador_vender', modulo: 'Finanzas', desc: 'Vender repuestos por mostrador (sin OT) y anular esas ventas.' },
         { clave: 'finanzas_gestionar', modulo: 'Finanzas', desc: 'Crear y emitir comprobantes (facturas, notas, comprobantes X) y anularlos.' },
         { clave: 'finanzas_cobrar', modulo: 'Finanzas', desc: 'Registrar cobranzas (recibos) y anularlas.' },
         { clave: 'finanzas_bloquear', modulo: 'Finanzas', desc: 'Bloquear o desbloquear clientes por deuda, y atender a un cliente bloqueado.' },

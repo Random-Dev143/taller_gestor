@@ -18,6 +18,8 @@
         <span v-if="s.contacto" class="sub"> · {{ s.contacto }}</span>
       </p>
 
+      <EstadoCuentaCliente v-if="s.cliente_id" :cliente-id="s.cliente_id" class="ml__cuenta" />
+
       <ul class="ml__datos">
         <li v-if="s.tipo === 'servicio' || s.tipo === 'pdi'">
           Vence el <strong>{{ fechaCorta(s.datos.vence) }}</strong> {{ MOTIVOS_VENCIMIENTO[s.datos.motivo] || '' }}.
@@ -123,6 +125,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import EstadoCuentaCliente from '../finanzas/EstadoCuentaCliente.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import AppIcon from '../common/AppIcon.vue'

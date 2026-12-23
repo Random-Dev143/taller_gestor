@@ -46,6 +46,7 @@ const CONFIG_DEFECTO = {
     plazo_dias: 30,                 // plazo de pago por defecto (se puede cambiar por cliente)
     dias_gracia: 15,                // días de atraso antes de avisar por deuda
     avisar_por_deuda: true,
+    costo_hora: 0,                  // costo interno de una hora de mano de obra (para la rentabilidad de cada OT)
     exigir_permiso_bloqueo: true    // un cliente bloqueado solo se atiende con permiso de gestionar bloqueos
 };
 const entero = (v, def, min, max) => { const n = Math.round(Number(v)); return Number.isFinite(n) && n >= min && n <= max ? n : def; };
@@ -86,6 +87,11 @@ function normalizarConfig(d = {}, base = CONFIG_DEFECTO) {
     if (!c.alicuotas.includes(c.iva_defecto)) c.alicuotas = [...c.alicuotas, c.iva_defecto].sort((a, b) => a - b);
     if (d.plazo_dias !== undefined) c.plazo_dias = entero(d.plazo_dias, c.plazo_dias, 0, 365);
     if (d.dias_gracia !== undefined) c.dias_gracia = entero(d.dias_gracia, c.dias_gracia, 0, 365);
+    if (d.costo_hora !== undefined) {
+        const n = Number(String(d.costo_hora).replace(',', '.'));
+        if (!Number.isFinite(n) || n < 0 || n > 1e9) throw fail(400, 'El costo de la hora de mano de obra tiene que ser un número mayor o igual a 0.');
+        c.costo_hora = Math.round(n * 100) / 100;
+    }
     if (d.avisar_por_deuda !== undefined) c.avisar_por_deuda = d.avisar_por_deuda === true || d.avisar_por_deuda === 1 || d.avisar_por_deuda === '1';
     if (d.exigir_permiso_bloqueo !== undefined) c.exigir_permiso_bloqueo = d.exigir_permiso_bloqueo === true || d.exigir_permiso_bloqueo === 1 || d.exigir_permiso_bloqueo === '1';
     return c;

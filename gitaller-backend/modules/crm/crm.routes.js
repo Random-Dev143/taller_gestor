@@ -32,6 +32,7 @@ router.get('/seguimientos/:id', manejar((req) => seg.obtener(Number(req.params.i
 router.get('/seguimientos/:id/historial', manejar((req) => seg.historial(Number(req.params.id))));
 router.post('/seguimientos/:id/contacto', GESTIONA, manejar((req) => seg.registrarContacto(Number(req.params.id), req.body || {}, quien(req))));
 router.post('/seguimientos/:id/tomar', GESTIONA, manejar((req) => seg.tomar(Number(req.params.id), quien(req))));
+router.get('/proximos-servicios/repuestos', manejar((req) => require('./repuestos-sugeridos.service').sugerir(req.query.patente)));
 router.get('/proximos-servicios', manejar(async (req) => {
     const todos = await proximo.calcular(req.query.patente ? { patente: String(req.query.patente) } : {});
     const lim = Number(req.query.dias);

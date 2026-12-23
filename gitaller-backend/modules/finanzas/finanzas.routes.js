@@ -49,4 +49,16 @@ router.get('/clientes/:id/deuda', requireAuth([]), manejar((req) => f.estadoDeud
 router.put('/clientes/:id', gestionar, manejar((req) => f.actualizarClienteFinanzas(id(req), req.body || {})));
 router.post('/clientes/:id/bloqueo', bloquear, manejar((req) => f.bloquearCliente(id(req), req.body || {}, req.usuario)));
 
+// Venta de mostrador (repuestos sin OT)
+const mostrador = require('./mostrador.service');
+const vender = requireAuth(['mostrador_vender', 'finanzas_gestionar']);
+router.get('/mostrador/piezas', vender, manejar((req) => require('../repuestos/repuestos.service').buscar({ q: req.query.q, limite: 15 })));
+router.get('/mostrador', ver, manejar((req) => mostrador.listar(req.query)));
+router.post('/mostrador', vender, manejar((req) => mostrador.vender(req.body || {}, req.usuario)));
+router.get('/mostrador/:id', ver, manejar((req) => mostrador.obtener(id(req))));
+router.post('/mostrador/:id/anular', vender, manejar((req) => mostrador.anular(id(req), req.body || {}, req.usuario)));
+
+// Rentabilidad por OT, cliente, tipo de servicio o mes
+router.get('/rentabilidad', ver, manejar((req) => require('./rentabilidad.service').rentabilidad(req.query)));
+
 module.exports = router;

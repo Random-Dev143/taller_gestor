@@ -95,6 +95,9 @@
       </template>
     </section>
 
+    <MostradorPanel v-else-if="tab === 'mostrador'" @hecho="cargarResumen" />
+    <RentabilidadPanel v-else-if="tab === 'rentabilidad'" />
+
     <FinanzasConfig v-else-if="tab === 'config'" :editar="puede(['finanzas_configurar'])" @guardado="cargarBase" />
 
     <ComprobanteEditor v-if="editor" :id="editor.id" :inicial="editor.inicial" @close="editor = null" @hecho="refrescar" />
@@ -116,12 +119,15 @@ import ClienteBuscador from '../components/finanzas/ClienteBuscador.vue'
 import ComprobanteEditor from '../components/finanzas/ComprobanteEditor.vue'
 import CobranzaModal from '../components/finanzas/CobranzaModal.vue'
 import FinanzasConfig from '../components/finanzas/FinanzasConfig.vue'
+import MostradorPanel from '../components/finanzas/MostradorPanel.vue'
+import RentabilidadPanel from '../components/finanzas/RentabilidadPanel.vue'
 
 const { fetchJSON } = useApi(); const toast = useToast(); const auth = useAuthStore(); const route = useRoute(); const router = useRouter()
 const puede = (l) => l.some((p) => (auth.usuario?.permisos || []).includes(p))
 const TABS = computed(() => [
   { id: 'resumen', t: 'Resumen', ver: true }, { id: 'comprobantes', t: 'Comprobantes', ver: true }, { id: 'cobranzas', t: 'Cobranzas', ver: true },
-  { id: 'cuenta', t: 'Cuenta corriente', ver: true }, { id: 'config', t: 'Configuración', ver: puede(['finanzas_configurar', 'finanzas_gestionar', 'finanzas_ver']) }
+  { id: 'cuenta', t: 'Cuenta corriente', ver: true }, { id: 'mostrador', t: 'Mostrador', ver: puede(['mostrador_vender', 'finanzas_gestionar', 'finanzas_ver']) },
+  { id: 'rentabilidad', t: 'Rentabilidad', ver: puede(['finanzas_ver', 'finanzas_gestionar']) }, { id: 'config', t: 'Configuración', ver: puede(['finanzas_configurar', 'finanzas_gestionar', 'finanzas_ver']) }
 ])
 const tab = ref(TABS.value.some((t) => t.id === route.query.tab) ? route.query.tab : 'resumen')
 const error = ref(''); const res = ref(null); const deudores = ref([]); const soloAlertas = ref(false)
