@@ -11,6 +11,9 @@
           Pedidos <span v-if="pendientes.length" class="rv__n">{{ pendientes.length }}</span>
         </button>
         <button role="tab" :aria-selected="tab === 'catalogo'" :class="{ on: tab === 'catalogo' }" @click="tab = 'catalogo'">Catálogo y stock</button>
+        <button v-if="puedeGestionar && controlStock" role="tab" :aria-selected="tab === 'recepcion'" :class="{ on: tab === 'recepcion' }" @click="tab = 'recepcion'">Recepción</button>
+        <button v-if="puedeGestionar && controlStock" role="tab" :aria-selected="tab === 'inventario'" :class="{ on: tab === 'inventario' }" @click="tab = 'inventario'">Inventario</button>
+        <button v-if="puedeGestionar" role="tab" :aria-selected="tab === 'ubicaciones'" :class="{ on: tab === 'ubicaciones' }" @click="tab = 'ubicaciones'">Ubicaciones y etiquetas</button>
       </div>
     </header>
 
@@ -49,6 +52,10 @@
       </div>
     </section>
 
+    <RecepcionesPanel v-else-if="tab === 'recepcion' && puedeGestionar && controlStock" />
+    <InventarioPanel v-else-if="tab === 'inventario' && puedeGestionar && controlStock" />
+    <UbicacionesConfig v-else-if="tab === 'ubicaciones' && puedeGestionar" />
+
     <!-- ═══ Catálogo y stock ═══ -->
     <section v-else class="card">
       <div class="rv__barra">
@@ -59,8 +66,17 @@
         <label v-if="controlStock" class="rv__check"><input type="checkbox" v-model="soloStock" @change="buscarCatalogo" /> Solo con stock</label>
         <button v-if="controlStock && bajos.length" class="btn btn-outline btn-sm" @click="verBajos">⚠ {{ bajos.length }} con stock bajo</button>
         <BotonExportar :titulo="modoBajos ? 'Repuestos con stock bajo' : 'Catálogo de repuestos'" :subtitulo="q.trim() ? `Búsqueda: ${q.trim()}` : 'Catálogo completo'" :columnas="colsPiezas" :obtener="obtenerCatalogo" />
+        <button v-if="piezas.length" class="btn btn-outline btn-sm" title="Imprimir las etiquetas de las piezas que se ven" @click="etiquetar(piezas)">Etiquetas de la lista</button>
         <button v-if="puedeCargarPieza" class="btn btn-primary btn-sm" @click="abrirPieza(null)"><AppIcon name="plus" /> Nueva pieza</button>
       </div>
+      <p v-if="escaneado" class="rv__scan">
+        <span v-if="escaneado.tipo === 'ubicacion'">📍 Ubicación <strong>{{ escaneado.ubicacion.etiqueta }}</strong>: {{ piezas.length }} pieza{{ piezas.length === 1 ? '' : 's' }}.</span>
+        <span v-else-if="escaneado.tipo === 'pieza'">Leído <strong>{{ escaneado.codigo }}</strong>.</span>
+        <span v-else>El código <strong>{{ escaneado.codigo }}</strong> no está en el catálogo.
+          <button v-if="puedeCargarPieza" class="btn btn-primary btn-sm" @click="crearDesdeEscaneo">Crear pieza con este código</button></span>
+        <button class="btn btn-ghost btn-sm" @click="escaneado = null">✕</button>
+      </p>
+      <p v-else-if="usaEscaner" class="sub rv__hint-esc">Lector activo: pasá un código de barras (pieza o ubicación) para buscarlo.</p>
       <p v-if="!q.trim() && !piezas.length && !modoBajos" class="sub rv__hint">Escribí un código o una palabra para buscar. Con o sin guiones: «5801-123.456» y «5801123456» dan lo mismo.</p>
       <p v-else-if="!cargandoPiezas && !piezas.length" class="empty-state">No hay piezas que coincidan.</p>
       <div v-else class="table-wrapper">
@@ -76,6 +92,7 @@
               <td class="num">{{ moneda(p.precio_venta_actual) }}</td>
               <td class="rv__acc">
                 <button v-if="puedeGestionar && controlStock" class="btn btn-outline btn-sm" @click="abrirIngreso(p)">Ingresar</button>
+                <button class="btn btn-ghost btn-sm" title="Imprimir etiqueta" @click="etiquetar([p])">Etiqueta</button>
                 <button v-if="controlStock" class="btn btn-ghost btn-sm" @click="abrirKardex(p)">Kardex</button>
                 <button v-if="puedeGestionar" class="btn btn-ghost btn-sm" @click="abrirPieza(p)">Editar</button>
               </td>
@@ -85,6 +102,7 @@
       </div>
     </section>
 
+    <EtiquetasModal v-if="etiq" :items="etiq" @close="etiq = null" />
     <ModalAccionRepuesto v-if="accion" :tipo="accion.tipo" :cargo="accion.cargo" @close="accion = null" @hecho="accionHecha" />
 
     <!-- Ingreso de mercadería / ajuste -->
@@ -121,7 +139,7 @@
 
     <!-- Alta / edición de pieza -->
     <div v-if="edicion" class="modal-overlay" @click.self="edicion = null">
-      <div class="modal-content" style="max-width: 520px;">
+      <div class="modal-content" style="max-width: 560px;">
         <button class="close-btn" @click="edicion = null">&times;</button>
         <h2>{{ edicion.id ? 'Editar pieza' : 'Nueva pieza' }}</h2>
         <div class="rv__fila">
@@ -140,8 +158,9 @@
         </div>
         <div class="rv__fila">
           <div v-if="controlStock" class="form-group"><label>Stock mínimo</label><input v-model="edicion.stock_minimo" class="form-control" inputmode="decimal" /></div>
-          <div class="form-group"><label>Ubicación</label><input v-model="edicion.ubicacion_fisica" class="form-control" placeholder="Estante / posición" /></div>
+          <div v-if="!edicion.id" class="form-group"><label>Ubicación</label><input v-model="edicion.ubicacion_fisica" class="form-control" placeholder="Estante / posición (se puede ordenar después)" /></div>
         </div>
+        <PiezaUbicacionesCodigos v-if="edicion.id" :pieza-id="edicion.id" @actualizado="alActualizarPieza" />
         <div v-if="edicion.id" class="form-group"><label><input type="checkbox" :checked="edicion.estado === 'Inactivo'" @change="edicion.estado = $event.target.checked ? 'Inactivo' : 'Activo'" /> Pieza inactiva (no aparece en los buscadores)</label></div>
         <p v-if="edicion.error" class="rv__error">{{ edicion.error }}</p>
         <button class="btn btn-success w-100" :disabled="edicion.enviando" @click="guardarPieza">Guardar</button>
@@ -188,6 +207,14 @@ import { moneda } from '../utils/formato'
 import BotonExportar from '../components/common/BotonExportar.vue'
 import { faltante, hayStockPara, sinCodigo } from '../utils/repuestos'
 import { useModulos } from '../composables/useModulos'
+import { useEscaner } from '../composables/useEscaner'
+import { parseNumero } from '../utils/numeros'
+import { itemDePieza } from '../utils/etiquetas'
+import EtiquetasModal from '../components/repuestos/EtiquetasModal.vue'
+import PiezaUbicacionesCodigos from '../components/repuestos/PiezaUbicacionesCodigos.vue'
+import RecepcionesPanel from '../components/repuestos/RecepcionesPanel.vue'
+import InventarioPanel from '../components/repuestos/InventarioPanel.vue'
+import UbicacionesConfig from '../components/repuestos/UbicacionesConfig.vue'
 
 const { fetchJSON } = useApi()
 const authStore = useAuthStore()
@@ -236,7 +263,8 @@ const verBajos = () => { q.value = ''; modoBajos.value = true; piezas.value = ba
 
 // ── Ingreso ──
 const ingreso = ref(null)
-const num = (v) => Number(String(v ?? '').replace(',', '.'))
+// Acepta «1.234,56» y «1,234.56»: la coma o el punto decimal los decide parseNumero, no un replace.
+const num = (v) => parseNumero(v)
 const abrirIngreso = (pieza) => { ingreso.value = { pieza, tipo: 'Ingreso_Compra', cantidad: '', costo: String(pieza.costo_actual || ''), referencia: '', motivo: '', bajaCantidad: '', bajaMotivo: '', error: '', enviando: false } }
 const refrescarPieza = (nueva) => { const i = piezas.value.findIndex(p => p.id === nueva.id); if (i >= 0) piezas.value[i] = nueva; cargarBajos() }
 const guardarIngreso = async () => {
@@ -267,7 +295,9 @@ const abrirPieza = (p) => {
 }
 const guardarPieza = async () => {
   const f = edicion.value; f.error = ''
-  const body = { np: f.np, np_alternativo: f.np_alternativo, descripcion: f.descripcion, marca: f.marca, categoria: f.categoria, ubicacion_fisica: f.ubicacion_fisica, estado: f.estado }
+  const body = { np: f.np, np_alternativo: f.np_alternativo, descripcion: f.descripcion, marca: f.marca, categoria: f.categoria, estado: f.estado }
+  // En una pieza existente la ubicación se maneja con las ubicaciones asignadas (ya se guardaron aparte).
+  if (!f.id) body.ubicacion_fisica = f.ubicacion_fisica
   for (const k of ['costo_actual', 'margen_ganancia', 'precio_venta_actual', 'stock_minimo']) if (f[k] !== '' && f[k] !== null && f[k] !== undefined) body[k] = num(f[k])
   f.enviando = true
   try {
@@ -277,6 +307,25 @@ const guardarPieza = async () => {
     if (f.id) refrescarPieza(guardada); else { q.value = guardada.np; await buscarCatalogo() }
   } catch (e) { f.error = errMsg(e) } finally { f.enviando = false }
 }
+
+// ── Etiquetas y lector de códigos ──
+const etiq = ref(null)
+const etiquetar = (lista) => { etiq.value = lista.slice(0, 200).map((p) => itemDePieza(p)) }
+const escaneado = ref(null)
+const alActualizarPieza = async () => { if (q.value.trim()) await buscarCatalogo() }
+// El lector solo escucha en el catálogo y con ningún cuadro abierto, para no pisar lo que se esté escribiendo.
+const usaEscaner = computed(() => repuestosActivo.value && tab.value === 'catalogo' && !accion.value && !ingreso.value && !edicion.value && !kardex.value && !etiq.value)
+const alEscanear = async (codigo) => {
+  try {
+    const r = await fetchJSON(`/repuestos/escaneo?codigo=${encodeURIComponent(codigo)}`)
+    escaneado.value = r; modoBajos.value = false
+    if (r.tipo === 'pieza') { q.value = r.pieza.np; await buscarCatalogo() }
+    else if (r.tipo === 'ubicacion') { q.value = ''; piezas.value = await fetchJSON(`/repuestos/ubicaciones/${r.ubicacion.id}/piezas`) }
+    else { q.value = codigo; piezas.value = [] }
+  } catch (e) { toast.error(errMsg(e)) }
+}
+const crearDesdeEscaneo = () => { const c = escaneado.value.codigo; abrirPieza(null); edicion.value.np = c; escaneado.value = null }
+useEscaner(alEscanear, { activo: usaEscaner })
 
 // ── Kardex ──
 const obtenerCatalogo = () => (modoBajos.value
@@ -323,6 +372,8 @@ onBeforeUnmount(() => { clearTimeout(timer) })
 .rv__buscar { flex: 1 1 280px; }
 .rv__check { display: flex; gap: 6px; align-items: center; font-size: .88rem; }
 .rv__hint { padding: 16px 4px; }
+.rv__hint-esc { margin: -4px 0 8px; }
+.rv__scan { display: flex; gap: 10px; align-items: center; flex-wrap: wrap; margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: var(--chip-bg); }
 .rv__fila { display: flex; gap: 10px; }
 .rv__fila > .form-group { flex: 1; }
 .rv__acc { display: flex; gap: 6px; justify-content: flex-end; flex-wrap: wrap; }
