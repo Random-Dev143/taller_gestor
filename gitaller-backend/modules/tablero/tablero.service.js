@@ -25,8 +25,8 @@ const ETAPAS = [
     { clave: 'en_proceso', titulo: 'En proceso', ayuda: 'Un mecánico comenzó a trabajar.' },
     { clave: 'pausado', titulo: 'Pausado', ayuda: 'Pausado por aceptación de presupuesto, trabajos de terceros, espera de repuestos o pausa del mecánico.' },
     { clave: 'a_controlar', titulo: 'A controlar', ayuda: 'Todas las tareas terminadas y sin esperas: falta el control del jefe de taller.' },
-    { clave: 'a_facturar', titulo: 'A facturar', ayuda: 'Controlada: falta la factura (o hay pendientes).' },
-    { clave: 'listo', titulo: 'Listo para la entrega', ayuda: 'Con factura y sin pendientes.' }
+    { clave: 'a_facturar', titulo: 'A facturar', ayuda: 'Controlada: falta la factura (sin cuenta corriente no se entrega) o hay pendientes.' },
+    { clave: 'listo', titulo: 'Listo para la entrega', ayuda: 'Con factura, o con cuenta corriente, y sin pendientes.' }
 ];
 const CLAVES = ETAPAS.map(e => e.clave);
 const SUB_ESPERA = { cliente: 'Aceptación de presupuesto', terceros: 'Trabajos de terceros', repuestos: 'Espera de repuestos' };
@@ -68,7 +68,7 @@ async function reunir() {
     const ctx = { sabados: cfg.trabaja_sabados !== 0, feriados: await getFeriadosSet() };
 
     const ots = await all(`
-        SELECT o.ot, o.patente, o.estado_actual, o.controlada, o.es_garantia, o.fecha_apertura, u.unidad, c.id AS cliente_id, c.nombre AS cliente, c.cuit,
+        SELECT o.ot, o.patente, o.estado_actual, o.controlada, o.es_garantia, o.fecha_apertura, COALESCE(u.unidad, '') AS unidad, c.id AS cliente_id, COALESCE(c.nombre, '') AS cliente, c.cuit,
                COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
                (SELECT COUNT(*) FROM actividades a WHERE a.ot = o.ot) AS acts,
                (SELECT COUNT(*) FROM actividades a WHERE a.ot = o.ot AND a.estado IN ('Finalizada','Cerrada por Jefe')) AS acts_fin,
@@ -80,8 +80,8 @@ async function reunir() {
                (SELECT l.nombre FROM asignaciones a JOIN legajos l ON l.legajo = a.legajo_mecanico WHERE a.ot = o.ot ORDER BY a.id DESC LIMIT 1) AS mecanico,
                f.factura_nro, f.facturada_en
         FROM ordenes o
-        JOIN unidades u ON u.patente = o.patente
-        JOIN clientes c ON c.id = u.cliente_id
+        LEFT JOIN unidades u ON u.patente = o.patente
+        LEFT JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
         WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND f.entregada_en IS NULL`);
     const porOt = new Map(ots.map(o => [o.ot, o]));
@@ -135,7 +135,12 @@ function decidir(c, dias) {
     const iniciada = o.acts_curso > 0 || o.acts_pausa > 0 || o.acts_fin > 0;
     c.pendientes = (o.espera_tipo ? 1 : 0) + (o.cargos_pend > 0 ? 1 : 0);
     if (o.controlada && o.estado_actual === 'Finalizada') {
-        c.etapa = o.factura_nro && c.pendientes === 0 ? 'listo' : 'a_facturar';
+        // Con factura, o con cuenta corriente (se factura después), y sin pendientes: se puede entregar.
+        // Sin cuenta corriente y sin factura: queda en "A facturar" y no se entrega hasta cargar la factura.
+        const sePuede = !!(o.factura_nro || o.cuenta_corriente);
+        c.etapa = sePuede && c.pendientes === 0 ? 'listo' : 'a_facturar';
+        if (!o.factura_nro && o.cuenta_corriente && c.etapa === 'listo') c.avisos.push('Cuenta corriente: se factura después');
+        if (!o.factura_nro && !o.cuenta_corriente) c.avisos.push('Sin factura no se puede entregar');
         return c;
     }
     if (!iniciada && c.rep_pend > 0) { c.etapa = 'repuestos'; c.avisos.push('Ya existe la OT'); return c; }
@@ -418,18 +423,25 @@ async function marcarDiagnostico(turnoId, { hecho, nota } = {}, usuario) {
 }
 
 // ─── Facturación y entrega ────────────────────────────────────────────
-async function vistaFacturas({ q, estado } = {}) {
+// Lista de Facturación: toda OT finalizada que no salió de circulación.
+//   · Sin controlar: se muestra (para que no "desaparezca") pero todavía no se factura.
+//   · Controlada sin factura: "A facturar". Si el cliente no tiene cuenta corriente es URGENTE (alerta): no se puede entregar sin factura.
+//   · Con cuenta corriente: se puede entregar y se factura después; sigue en la lista hasta que tenga factura.
+//   · Facturada: queda 7 días (o hasta que se entregue y pasen 7 días) y sale.
+// LEFT JOIN: una OT cuya patente no está en Unidades (o sin cliente) igual aparece.
+async function vistaFacturas({ q, estado, ot } = {}) {
     const filas = await all(`
-        SELECT o.ot, o.estado_actual, c.id AS cliente_id, c.nombre AS cliente, c.cuit, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
-               o.patente, COALESCE(o.es_garantia, 0) AS es_garantia,
+        SELECT o.ot, o.estado_actual, COALESCE(o.controlada, 0) AS controlada, c.id AS cliente_id, COALESCE(c.nombre, '(sin cliente)') AS cliente, c.cuit, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
+               o.patente, COALESCE(u.unidad, '') AS unidad, COALESCE(o.es_garantia, 0) AS es_garantia,
                (SELECT g.numero FROM ot_garantia_claim x JOIN garantia_claims g ON g.id = x.claim_id WHERE x.ot = o.ot) AS claim_numero,
                f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
                f.fact_mano_obra, f.fact_repuestos, f.fact_cargos_directos, f.fact_descuento, f.monto_neto
-        FROM ordenes o JOIN unidades u ON u.patente = o.patente JOIN clientes c ON c.id = u.cliente_id
+        FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
-        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.controlada = 1 AND o.estado_actual = 'Finalizada'
-          AND (f.entregada_en IS NULL OR date(f.entregada_en, '-3 hours') >= date('now', '-3 hours', '-7 days'))
-        ORDER BY (f.factura_nro IS NULL OR f.factura_nro = '') DESC, o.fecha_cierre DESC`);
+        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'
+          ${ot ? 'AND o.ot = ?' : `AND (COALESCE(f.factura_nro, '') = ''
+               OR f.entregada_en IS NULL OR date(f.entregada_en, '-3 hours') >= date('now', '-3 hours', '-7 days'))`}
+        ORDER BY o.fecha_cierre DESC`, ot ? [String(ot)] : []);
     const buscar = txt(q).toLowerCase();
     // Montos sin IVA. Si ya se facturó, vale lo que quedó guardado al facturar; si no, lo que tiene la OT hoy.
     const montos = await desglose(filas.map(f => f.ot));
@@ -440,11 +452,28 @@ async function vistaFacturas({ q, estado } = {}) {
             ? { mano_obra: f.fact_mano_obra ?? hoy.mano_obra, repuestos: f.fact_repuestos ?? hoy.repuestos, cargos_directos: f.fact_cargos_directos ?? hoy.cargos_directos, descuento: f.fact_descuento ?? 0, total: f.monto_neto }
             : hoy;
         const { fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, ...resto } = f;
-        return { ...resto, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: !!f.cuenta_corriente, factura_nro: f.factura_nro || '', facturada: !!f.factura_nro, entregada: !!f.entregada_en,
+        const controlada = !!f.controlada, facturada = !!f.factura_nro, cc = !!f.cuenta_corriente, entregada = !!f.entregada_en;
+        // etapa: los mismos nombres y colores del tablero de procesos
+        const etapa = !controlada ? 'a_controlar' : (facturada || cc ? 'listo' : 'a_facturar');
+        return { ...resto, controlada, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: cc, factura_nro: f.factura_nro || '', facturada, entregada, etapa,
+                 alerta: controlada && !facturada && !cc && !entregada,         // hay que facturar ahora: sin factura no se entrega
                  monto_mano_obra: m.mano_obra, monto_repuestos: m.repuestos, monto_cargos_directos: m.cargos_directos, monto_descuento: m.descuento, monto_total: m.total };
     });
     if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada);
     if (buscar) r = r.filter(f => [f.ot, f.cliente, f.cuit, f.factura_nro, f.patente].some(v => String(v || '').toLowerCase().includes(buscar)));
+    // Primero lo urgente, después lo que falta facturar, después lo sin controlar, al final lo facturado.
+    const peso = (f) => (f.alerta ? 0 : !f.facturada && f.controlada ? 1 : !f.facturada ? 2 : 3);
+    return r.sort((a, b) => peso(a) - peso(b));
+}
+
+// Para el punto rojo del menú Facturación: cuántas OT hay que facturar YA (sin cuenta corriente), cuántas faltan en total y cuántas sin controlar.
+async function resumenFacturas() {
+    const r = await get(`
+        SELECT COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = '' AND COALESCE(c.cuenta_corriente,0) = 0 AND f.entregada_en IS NULL THEN 1 ELSE 0 END), 0) AS urgentes,
+               COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = '' THEN 1 ELSE 0 END), 0) AS por_facturar,
+               COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 0 THEN 1 ELSE 0 END), 0) AS sin_controlar
+        FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id LEFT JOIN ot_facturacion f ON f.ot = o.ot
+        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'`);
     return r;
 }
 
@@ -489,6 +518,8 @@ async function cuentaCorriente(clienteId, { cuenta_corriente } = {}, usuario) {
     if (!c) throw fail(404, 'El cliente no existe.');
     const si = cuenta_corriente === true || cuenta_corriente === 1 || cuenta_corriente === '1';
     await run(`UPDATE clientes SET cuenta_corriente = ? WHERE id = ?`, [si ? 1 : 0, clienteId]);
+    // Cambia qué OT del cliente se pueden entregar sin factura: se reacomoda el tablero.
+    await sincronizar({ usuario: nombreUsuario(usuario), origen: 'manual', causa: `Cuenta corriente de ${c.nombre}: ${si ? 'sí' : 'no'}` });
     return { status: 'Guardado', cuenta_corriente: si };
 }
 
@@ -497,17 +528,27 @@ async function entregar(tarjetaId, usuario) {
     if (!t || t.cerrada_en) throw fail(404, 'La tarjeta no existe o ya salió del tablero.');
     await sincronizar({ usuario: 'sistema', causa: 'Antes de entregar' });
     const act = await get(`SELECT etapa, ot FROM tablero_tarjetas WHERE id = ?`, [tarjetaId]);
-    if (act.etapa !== 'listo' || !act.ot) throw fail(409, 'Solo se entrega lo que está en "Listo para la entrega" (con factura y sin pendientes).');
+    if (act.etapa !== 'listo' || !act.ot) throw fail(409, 'Solo se entrega lo que está en "Listo para la entrega": con factura (o con cuenta corriente) y sin pendientes. Sin cuenta corriente, primero hay que cargar la factura.');
     const quien = nombreUsuario(usuario);
-    await run(`UPDATE ot_facturacion SET entregada_en = CURRENT_TIMESTAMP, entregada_por = ? WHERE ot = ?`, [quien, act.ot]);
+    // Con cuenta corriente puede no haber fila de facturación todavía (se factura después): se crea al entregar.
+    await run(`INSERT INTO ot_facturacion (ot, entregada_en, entregada_por) VALUES (?, CURRENT_TIMESTAMP, ?)
+               ON CONFLICT(ot) DO UPDATE SET entregada_en = CURRENT_TIMESTAMP, entregada_por = excluded.entregada_por`, [act.ot, quien]);
     await sincronizar({ usuario: quien, origen: 'manual', causa: `Entrega de la OT ${act.ot}` });
     return { status: 'Entregada' };
+}
+
+// Entregar desde la OT (modal de facturación): busca la tarjeta abierta de esa OT.
+async function entregarOt(ot, usuario) {
+    await sincronizar({ usuario: 'sistema', causa: 'Antes de entregar' });
+    const t = await get(`SELECT id FROM tablero_tarjetas WHERE ot = ? AND cerrada_en IS NULL ORDER BY id DESC LIMIT 1`, [String(ot)]);
+    if (!t) throw fail(409, 'La OT no está en el tablero (ya se entregó o no está lista).');
+    return entregar(t.id, usuario);
 }
 
 module.exports = {
     repuestosDeTurno,
     ETAPAS, decidir, diasHabilesHasta, etapaDeFecha, reunir, sincronizar, tablero, historial,
     cargarRepuestos, reenviarPedido, quitarRepuesto, confirmarRepuesto, confirmarTodos, vistaRepuestos,
-    marcarDiagnostico, vistaFacturas, cargarFactura, quitarFactura, cuentaCorriente, entregar,
+    marcarDiagnostico, vistaFacturas, resumenFacturas, entregarOt, cargarFactura, quitarFactura, cuentaCorriente, entregar,
     alFinalizarCambio, iniciarPeriodico, programarSincronizacion
 };

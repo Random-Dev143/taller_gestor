@@ -214,8 +214,9 @@ const buscarCliente = (texto) => {
 const cerrarSugeridos = () => { clearTimeout(tb); setTimeout(() => { sugeridos.value = [] }, 150) }
 const elegirCliente = (c, u = null) => {
   const f = form.value
-  Object.assign(f, { cliente: c.nombre, cuit: c.cuit || f.cuit, telefono: c.telefono || f.telefono, correo: c.correo || f.correo, domicilio: c.domicilio || f.domicilio, ing_brutos: c.ing_brutos || f.ing_brutos, cond_venta: c.cond_venta || f.cond_venta })
-  if (u) Object.assign(f, { patente: u.patente, unidad: u.unidad || f.unidad, chasis: u.chasis || f.chasis, contacto_nombre: u.contacto_nombre || f.contacto_nombre })
+  Object.assign(f, { cliente: c.nombre, cuit: c.cuit || f.cuit, telefono: c.telefono || f.telefono, correo: c.correo || f.correo, domicilio: c.domicilio || f.domicilio, contacto_nombre: c.contacto_nombre || f.contacto_nombre, ing_brutos: c.ing_brutos || f.ing_brutos, cond_venta: c.cond_venta || f.cond_venta })
+  // Con unidad elegida, mandan el contacto, teléfono y correo de esa unidad (ya completados por el servidor).
+  if (u) Object.assign(f, { patente: u.patente, unidad: u.unidad || f.unidad, chasis: u.chasis || f.chasis, contacto_nombre: u.contacto_nombre || f.contacto_nombre, telefono: u.telefono || f.telefono, correo: u.correo || f.correo })
   sugeridos.value = []
 }
 

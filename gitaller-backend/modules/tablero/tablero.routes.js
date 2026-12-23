@@ -46,7 +46,14 @@ router.delete('/repuestos/:id', cargarRepuestos, manejar(async (req, res) => res
 router.post('/turnos/:id/diagnostico', gestionar, manejar(async (req, res) => res.json(await t.marcarDiagnostico(num(req.params.id), req.body, req.usuario))));
 
 // Facturas (vista OT · cliente · CUIT · c/c · factura)
-router.get('/facturas', ver, manejar(async (req, res) => res.json(await t.vistaFacturas(req.query))));
+router.get('/facturas', verFacturacion, manejar(async (req, res) => res.json(await t.vistaFacturas(req.query))));
+router.get('/facturas/resumen', verFacturacion, manejar(async (req, res) => res.json(await t.resumenFacturas())));
+router.get('/facturas/:ot', verFacturacion, manejar(async (req, res) => {
+    const f = (await t.vistaFacturas({ ot: req.params.ot }))[0];
+    if (!f) return res.status(404).json({ error: 'La OT no está finalizada o no existe.' });
+    res.json(f);
+}));
+router.post('/facturas/:ot/entregar', requireAuth(['tablero_gestionar', 'factura_cargar']), manejar(async (req, res) => res.json(await t.entregarOt(req.params.ot, req.usuario))));
 router.get('/facturas/:ot/detalle', verFacturacion, manejar(async (req, res) => res.json(await compras.detalle(req.params.ot))));
 router.put('/facturas/:ot/importes', facturar, manejar(async (req, res) => res.json(await compras.guardarImportes(req.params.ot, req.body, req.usuario))));
 router.put('/facturas/:ot/claim', facturar, manejar(async (req, res) => res.json(await claims.asignar(req.params.ot, (req.body || {}).numero, req.usuario))));

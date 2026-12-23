@@ -1,0 +1,137 @@
+<template>
+  <div class="modal-overlay" @click.self="$emit('close')">
+    <div class="modal-content mf">
+      <button class="close-btn" @click="$emit('close')" aria-label="Cerrar">&times;</button>
+      <h2>Facturar la OT {{ ot }}</h2>
+      <p v-if="cargando" class="sub">Cargando…</p>
+      <p v-else-if="error && !f" class="mf__error">{{ error }}</p>
+      <template v-else-if="f">
+        <p class="mf__quien"><strong>{{ f.cliente }}</strong><span v-if="f.cuit"> · CUIT {{ f.cuit }}</span> · <span class="patente">{{ f.patente }}</span> {{ f.unidad }}
+          <span v-if="f.es_garantia" class="mf__gar">Garantía</span></p>
+        <p class="mf__estado" :class="estado.clase">{{ estado.texto }}</p>
+        <p v-if="f.alerta" class="mf__alerta">⚠ El cliente no tiene cuenta corriente: esta OT <strong>no se puede entregar sin factura</strong>.</p>
+        <p v-if="!f.controlada" class="mf__alerta mf__alerta--azul">Todavía no fue controlada: primero la controla el jefe de taller.</p>
+
+        <section class="mf__bloque">
+          <h3>Cuenta corriente del cliente</h3>
+          <div class="mf__cc">
+            <button v-if="puedeFacturar" type="button" class="si-no" :class="f.cuenta_corriente ? 'si-no--si' : 'si-no--no'" @click="alternarCc">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</button>
+            <span v-else class="si-no" :class="f.cuenta_corriente ? 'si-no--si' : 'si-no--no'">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</span>
+            <span class="sub">{{ f.cuenta_corriente ? 'Se puede entregar ya y facturar después.' : 'Sin factura no se entrega.' }}</span>
+          </div>
+        </section>
+
+        <section class="mf__bloque">
+          <h3>Importes <small class="sub">(sin IVA)</small></h3>
+          <table class="mf__tabla">
+            <tbody>
+              <tr><td>Mano de obra</td><td class="r">{{ moneda(f.monto_mano_obra) }}</td></tr>
+              <tr><td>Repuestos</td><td class="r">{{ moneda(f.monto_repuestos) }}</td></tr>
+              <tr><td>Cargos directos</td><td class="r">{{ moneda(f.monto_cargos_directos) }}</td></tr>
+              <tr v-if="f.monto_descuento"><td>Descuento</td><td class="r">− {{ moneda(f.monto_descuento) }}</td></tr>
+              <tr class="mf__total"><td>Total</td><td class="r">{{ moneda(f.monto_total) }}</td></tr>
+              <tr v-if="f.monto_garantia"><td class="sub">Garantía (va al claim)</td><td class="r sub">{{ moneda(f.monto_garantia) }}</td></tr>
+            </tbody>
+          </table>
+          <button v-if="puedeFacturar" class="btn btn-outline btn-sm" @click="importes = true">{{ f.facturada ? 'Ver importes' : 'Cargar o corregir importes' }}</button>
+        </section>
+
+        <section class="mf__bloque">
+          <h3>Factura</h3>
+          <p v-if="f.facturada" class="mf__ok">N.º <strong>{{ f.factura_nro }}</strong><span v-if="f.facturada_en" class="sub"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por" class="sub"> · {{ f.facturada_por }}</span></p>
+          <form v-if="puedeFacturar && f.controlada" class="mf__form" @submit.prevent="guardar">
+            <input v-model="nro" class="form-control" :placeholder="f.facturada ? `Cambiar el N.º (${f.factura_nro})` : 'A-0001-00001234'" maxlength="40" aria-label="Número de factura" />
+            <input v-model="monto" class="form-control mf__monto" inputmode="decimal" :placeholder="`${moneda(f.monto_total)} sin IVA`" aria-label="Monto facturado sin IVA" title="Monto de la factura sin IVA. Vacío = el total de la OT" />
+            <button class="btn btn-success" :disabled="!nro.trim() || enviando">{{ f.facturada ? 'Cambiar' : 'Guardar factura' }}</button>
+          </form>
+          <button v-if="puedeFacturar && f.facturada && !f.entregada" class="btn btn-ghost btn-sm" @click="quitar">Quitar la factura</button>
+        </section>
+
+        <p v-if="error" class="mf__error">{{ error }}</p>
+        <div class="mf__acc">
+          <button v-if="puedeEntregarOt" class="btn btn-primary" :disabled="enviando" @click="entregar">Entregar la unidad</button>
+          <span v-else-if="f.entregada" class="sub">Entregada.</span>
+          <span v-else-if="f.controlada" class="sub">Para entregar falta la factura (o que el cliente tenga cuenta corriente).</span>
+          <button class="btn btn-ghost" @click="$emit('close')">Cerrar</button>
+        </div>
+      </template>
+    </div>
+    <ModalImportesOT v-if="importes" :ot="ot" @close="importes = false" @cambio="cargar(true)" />
+  </div>
+</template>
+
+<script setup>
+import { ref, computed, onMounted } from 'vue'
+import { useApi } from '../../composables/useApi'
+import { useAuthStore } from '../../stores/useAuthStore'
+import { useToast, errMsg } from '../../composables/useToast'
+import { moneda } from '../../utils/formato'
+import { estadoFacturacion, puedeEntregar } from '../../utils/facturacion'
+import ModalImportesOT from './ModalImportesOT.vue'
+
+// Carga de la factura de una OT (y cuenta corriente, importes y entrega). Se abre desde la vista de taller (OT controlada)
+// y desde Facturación: es el mismo modal en los dos lados.
+const props = defineProps({ ot: { type: String, required: true } })
+const emit = defineEmits(['close', 'cambio'])
+const { fetchJSON } = useApi()
+const toast = useToast()
+const authStore = useAuthStore()
+
+const f = ref(null); const cargando = ref(true); const error = ref(''); const enviando = ref(false); const importes = ref(false)
+const nro = ref(''); const monto = ref('')
+const permisos = computed(() => authStore.usuario?.permisos || [])
+const puedeFacturar = computed(() => permisos.value.includes('factura_cargar'))
+const estado = computed(() => estadoFacturacion(f.value))
+const puedeEntregarOt = computed(() => puedeEntregar(f.value) && (puedeFacturar.value || permisos.value.includes('tablero_gestionar')))
+const fechaHora = (s) => { if (!s) return ''; const d = new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z'); return d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) }
+
+const cargar = async (avisar = false) => {
+  try { f.value = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`); error.value = ''; if (avisar) emit('cambio') } catch (e) { error.value = errMsg(e) } finally { cargando.value = false }
+}
+const accion = async (fn, ok) => {
+  error.value = ''; enviando.value = true
+  try { const r = await fn(); if (ok) toast.success(ok); if (r && r.aviso) toast.error(r.aviso); await cargar(true) } catch (e) { error.value = errMsg(e) } finally { enviando.value = false }
+}
+const alternarCc = () => accion(() => fetchJSON(`/tablero/clientes/${f.value.cliente_id}/cuenta-corriente`, { method: 'PUT', body: JSON.stringify({ cuenta_corriente: !f.value.cuenta_corriente }) }))
+const guardar = () => accion(async () => {
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'POST', body: JSON.stringify({ factura_nro: nro.value.trim(), monto_neto: monto.value.trim() || undefined }) })
+  nro.value = ''; monto.value = ''
+  return r
+}, 'Factura registrada')
+const quitar = () => { if (window.confirm('¿Quitar la factura de esta OT?')) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'DELETE' }), 'Factura quitada') }
+const entregar = () => accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/entregar`, { method: 'POST', body: JSON.stringify({}) }), 'OT entregada')
+
+onMounted(cargar)
+</script>
+
+<style scoped>
+.mf { max-width: 560px; }
+.sub { font-size: .82rem; color: var(--muted); }
+.mf__quien { margin: 0 0 6px; }
+.mf__gar { margin-left: 6px; background: var(--status-warn-bg); color: var(--status-warn-text); border-radius: 999px; padding: 0 8px; font-weight: 600; font-size: .75rem; }
+.mf__estado { display: inline-block; margin: 2px 0 10px; padding: 3px 12px; border-radius: 999px; font-weight: 650; font-size: .85rem; }
+.est--azul { background: rgba(59, 130, 246, .18); color: #60a5fa; }
+.est--verde { background: rgba(34, 197, 94, .18); color: #4ade80; }
+.est--rojo { background: rgba(239, 68, 68, .2); color: #f87171; }
+.est--ambar { background: rgba(245, 158, 11, .2); color: #fbbf24; }
+.est--gris { background: var(--border-soft); color: var(--muted); }
+.mf__alerta { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(239, 68, 68, .14); color: #f87171; border: 1px solid rgba(239, 68, 68, .4); }
+.mf__alerta--azul { background: rgba(59, 130, 246, .12); color: #60a5fa; border-color: rgba(59, 130, 246, .4); }
+.mf__bloque { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--border-soft); }
+.mf__bloque h3 { margin: 0 0 6px; font-size: .95rem; }
+.mf__cc { display: flex; gap: 10px; align-items: center; }
+.mf__tabla { width: 100%; margin-bottom: 8px; border-collapse: collapse; }
+.mf__tabla td { padding: 2px 0; }
+.r { text-align: right; font-variant-numeric: tabular-nums; }
+.mf__total td { border-top: 1px solid var(--border-soft); font-weight: 700; }
+.mf__form { display: flex; gap: 8px; flex-wrap: wrap; }
+.mf__form .form-control { flex: 1 1 180px; }
+.mf__form .mf__monto { flex: 0 1 160px; }
+.mf__ok { margin: 0 0 8px; }
+.mf__error { color: var(--danger-solid); font-size: .9rem; }
+.mf__acc { display: flex; gap: 10px; align-items: center; margin-top: 12px; flex-wrap: wrap; }
+.si-no { border: 0; border-radius: 6px; padding: 3px 16px; font: inherit; font-weight: 700; cursor: pointer; }
+span.si-no { cursor: default; }
+.si-no--si { background: rgba(34, 197, 94, .2); color: #4ade80; }
+.si-no--no { background: rgba(239, 68, 68, .18); color: #f87171; }
+</style>

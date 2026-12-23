@@ -151,28 +151,73 @@ describe('flujo completo por la API', () => {
         expect(JSON.parse(out.split('RESULTADO:')[1].trim())).toEqual({ update: 'rechazado', delete: 'rechazado' });
     });
 
-    test('controlada → a facturar; con factura → listo; entregar la saca del tablero', async () => {
+    test('controlada → a facturar (con alerta); con cuenta corriente → listo para entregar sin factura; la factura se carga después', async () => {
         expect((await post(`/api/tablero/facturas/${otNro}`, { factura_nro: 'A-0001-123' }, { token })).status).toBe(409);   // sin controlar
         expect((await post(`/api/ordenes/${otNro}/controlar`, { jefe_legajo: 'ADMIN' }, { token })).status).toBe(200);
         await new Promise(r => setTimeout(r, 700));
-        expect((await tarjetaDe()).etapa).toBe('a_facturar');
+        let c = await tarjetaDe();
+        expect(c.etapa).toBe('a_facturar');
+        expect(c.avisos).toEqual(expect.arrayContaining(['Sin factura no se puede entregar']));
 
         const lista = (await get(`/api/tablero/facturas?q=${otNro}`, { token })).data;
         expect(lista).toHaveLength(1);
-        expect(lista[0]).toMatchObject({ ot: otNro, cliente: `TABLERO ${s}`, facturada: false, cuenta_corriente: false });
+        expect(lista[0]).toMatchObject({ ot: otNro, cliente: `TABLERO ${s}`, facturada: false, cuenta_corriente: false, controlada: true, etapa: 'a_facturar', alerta: true });
+        expect((await get('/api/tablero/facturas/resumen', { token })).data.urgentes).toBeGreaterThanOrEqual(1);
+        // Sin cuenta corriente y sin factura no se entrega.
+        expect((await post(`/api/tablero/tarjetas/${tarjeta}/entregar`, {}, { token })).status).toBe(409);
+        expect((await post(`/api/tablero/facturas/${otNro}/entregar`, {}, { token })).status).toBe(409);
+
+        // El cliente pasa a cuenta corriente: la OT queda lista para entregar, sin alerta, y se factura después.
         expect((await put(`/api/tablero/clientes/${lista[0].cliente_id}/cuenta-corriente`, { cuenta_corriente: true }, { token })).status).toBe(200);
-        expect((await get(`/api/tablero/facturas?q=${otNro}`, { token })).data[0].cuenta_corriente).toBe(true);
+        c = await tarjetaDe();
+        expect(c.etapa).toBe('listo');
+        const fila = (await get(`/api/tablero/facturas/${otNro}`, { token })).data;
+        expect(fila).toMatchObject({ cuenta_corriente: true, etapa: 'listo', alerta: false, entregada: false });
 
-        expect((await post(`/api/tablero/tarjetas/${tarjeta}/entregar`, {}, { token })).status).toBe(409);        // todavía sin factura
         expect((await post(`/api/tablero/facturas/${otNro}`, { factura_nro: '' }, { token })).status).toBe(400);
-        expect((await post(`/api/tablero/facturas/${otNro}`, { factura_nro: 'A-0001-123' }, { token })).status).toBe(200);
-        expect((await tarjetaDe()).etapa).toBe('listo');
-        expect((await get(`/api/tablero/facturas?estado=pendientes&q=${otNro}`, { token })).data).toHaveLength(0);
-
         expect((await post(`/api/tablero/tarjetas/${tarjeta}/entregar`, {}, { token })).status).toBe(200);
         expect(await tarjetaDe()).toBeUndefined();
+        // Entregada pero sin factura: sigue en Facturación hasta que se facture.
+        const despues = (await get(`/api/tablero/facturas?estado=pendientes&q=${otNro}`, { token })).data;
+        expect(despues).toHaveLength(1);
+        expect(despues[0]).toMatchObject({ entregada: true, facturada: false, alerta: false });
+        expect((await post(`/api/tablero/facturas/${otNro}`, { factura_nro: 'A-0001-123' }, { token })).status).toBe(200);
+        expect((await get(`/api/tablero/facturas?estado=pendientes&q=${otNro}`, { token })).data).toHaveLength(0);
         const h = (await get(`/api/tablero/tarjetas/${tarjeta}/historial`, { token })).data;
         expect(h.movimientos[h.movimientos.length - 1]).toMatchObject({ etapa_a: 'cerrada', subestado: 'Entregada' });
+    });
+
+    test('sin cuenta corriente: factura → listo → se entrega desde la OT; lo sin controlar también aparece en Facturación', async () => {
+        const ot = `6${s}07`;
+        expect((await post('/api/ordenes', { ot, cliente: `SINCC ${s}`, patente: `SC${s}`, unidad: 'Daily', asesor_legajo: 'ADMIN', monto_mano_obra: 100 }, { token })).status).toBe(200);
+        // Todavía no está finalizada: no figura.
+        expect((await get(`/api/tablero/facturas?q=${ot}`, { token })).data).toHaveLength(0);
+        expect((await post(`/api/ordenes/${ot}/controlar`, { jefe_legajo: 'ADMIN' }, { token })).status).toBe(200);
+        await new Promise(r => setTimeout(r, 700));
+        const f = (await get(`/api/tablero/facturas/${ot}`, { token })).data;
+        expect(f).toMatchObject({ etapa: 'a_facturar', alerta: true, cuenta_corriente: false });
+        expect((await post(`/api/tablero/facturas/${ot}/entregar`, {}, { token })).status).toBe(409);
+        expect((await post(`/api/tablero/facturas/${ot}`, { factura_nro: 'B-0001-77' }, { token })).status).toBe(200);
+        expect((await get(`/api/tablero/facturas/${ot}`, { token })).data).toMatchObject({ etapa: 'listo', alerta: false, facturada: true });
+        expect((await post(`/api/tablero/facturas/${ot}/entregar`, {}, { token })).status).toBe(200);
+        expect((await get(`/api/tablero/facturas/${ot}`, { token })).data.entregada).toBe(true);
+        expect((await get('/api/tablero/facturas/99999999', { token })).status).toBe(404);
+    });
+
+    test('los importes de una OT finalizada ya no se tocan desde la edición de la OT (solo desde Facturación)', async () => {
+        const ot = `6${s}08`;
+        await post('/api/ordenes', { ot, cliente: `SINCC ${s}`, patente: `SC${s}`, unidad: 'Daily', asesor_legajo: 'ADMIN', monto_mano_obra: 100 }, { token });
+        const antes = (await get(`/api/ordenes/${ot}`, { token })).data;
+        // En curso: se puede editar el importe
+        expect((await put(`/api/ordenes/${ot}`, { monto_mano_obra: 250 }, { token })).status).toBe(200);
+        expect((await get(`/api/ordenes/${ot}`, { token })).data.monto_mano_obra).toBe(250);
+        await post(`/api/ordenes/${ot}/controlar`, { jefe_legajo: 'ADMIN' }, { token });
+        // Finalizada: el importe que llegue se ignora
+        expect((await put(`/api/ordenes/${ot}`, { monto_mano_obra: 999, monto_repuestos: 999, kilometraje: '123' }, { token })).status).toBe(200);
+        const d = (await get(`/api/ordenes/${ot}`, { token })).data;
+        expect(d.monto_mano_obra).toBe(250);
+        expect(d.monto_repuestos).toBe(antes.monto_repuestos);
+        expect(d.kilometraje).toBe('123');            // lo demás sí se edita
     });
 
     test('una OT anulada sale del tablero', async () => {

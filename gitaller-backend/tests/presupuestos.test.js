@@ -77,3 +77,23 @@ test('Clientes y unidades guarda domicilio, Ing. Brutos y condición de venta', 
     const b = (await get(`/api/presupuestos/clientes/buscar?q=${pat}`, { token })).data[0];
     expect(b).toMatchObject({ domicilio: 'Ruta 7 km 3', cond_venta: 'cta_cte' });
 });
+
+test('el buscador completa teléfono y correo del contacto con lo que tenga en otras unidades del mismo cliente', async () => {
+    const nombre = 'Duenio ' + sufijo, p1 = 'DA' + sufijo, p2 = 'DB' + sufijo;
+    expect((await post('/api/unidades', { patente: p1, cliente: nombre, unidad: 'TECTOR', contacto_nombre: 'Sr. Emanuel Curi', telefono: '2494 111222', correo: 'curi@ejemplo.com' }, { token })).status).toBe(200);
+    expect((await post('/api/unidades', { patente: p2, cliente: nombre, unidad: 'DAILY', contacto_nombre: 'SR.  EMANUEL CURI' }, { token })).status).toBe(200);
+    const c = (await get(`/api/presupuestos/clientes/buscar?q=${p2}`, { token })).data.find(x => x.nombre === nombre.toUpperCase());
+    expect(c).toMatchObject({ contacto_nombre: expect.stringMatching(/CURI/i), telefono: '2494 111222', correo: 'curi@ejemplo.com' });
+    const u2 = c.unidades.find(u => u.patente === p2.toUpperCase());
+    expect(u2).toMatchObject({ telefono: '2494 111222', correo: 'curi@ejemplo.com' });
+});
+
+test('al presupuestar con una unidad existente se completan su teléfono y correo vacíos y el domicilio del cliente', async () => {
+    const nombre = 'Guarda ' + sufijo, pat = 'GU' + sufijo;
+    await post('/api/unidades', { patente: pat, cliente: nombre, unidad: 'DAILY' }, { token });
+    const r = await post('/api/presupuestos', { cliente: nombre, patente: pat, unidad: 'DAILY', contacto_nombre: 'Ana', telefono: '555', correo: 'ana@x.com', domicilio: 'Calle 1', items: [{ tipo: 'repuesto', cantidad: 1, detalle: 'x', precio_unitario: 10 }] }, { token });
+    expect(r.status).toBe(200);
+    const b = (await get(`/api/presupuestos/clientes/buscar?q=${pat}`, { token })).data.find(x => x.nombre === nombre.toUpperCase());
+    expect(b).toMatchObject({ domicilio: 'Calle 1', telefono: '555', correo: 'ana@x.com' });
+    expect(b.unidades[0]).toMatchObject({ telefono: '555', correo: 'ana@x.com', contacto_nombre: 'Ana' });
+});

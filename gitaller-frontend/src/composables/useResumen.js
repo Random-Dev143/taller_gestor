@@ -11,6 +11,7 @@ import { normalizarModulos } from '../utils/modulos'
 const confirmadosSinOt = ref(0)
 const repuestosPendientes = ref(0)
 const posventaHoy = ref(0)
+const facturasUrgentes = ref(0)   // OT controladas sin cuenta corriente y sin factura: hay que facturarlas ya
 
 export function useResumen() {
   const { fetchJSON } = useApi()
@@ -23,10 +24,14 @@ export function useResumen() {
     if (permisos.includes('crm_ver') || permisos.includes('crm_gestionar')) {
       try { const r = await fetchJSON('/crm/resumen'); posventaHoy.value = (r.vencidos || 0) + (r.hoy || 0) } catch (e) { posventaHoy.value = 0 }
     } else posventaHoy.value = 0
+    // Facturación: solo quien carga facturas ve el contador.
+    if (permisos.includes('factura_cargar')) {
+      try { facturasUrgentes.value = (await fetchJSON('/tablero/facturas/resumen')).urgentes || 0 } catch (e) { facturasUrgentes.value = 0 }
+    } else facturasUrgentes.value = 0
     // Solo para quien entrega repuestos (es el único que ve el contador): al resto no se le pide.
     if (!normalizarModulos(useConfigStore().config).conConfirmacion || !(authStore.usuario?.permisos || []).includes('repuesto_confirmar')) { repuestosPendientes.value = 0; return }
     try { repuestosPendientes.value = (await fetchJSON('/repuestos/pendientes/resumen')).total || 0 }
     catch (e) { repuestosPendientes.value = 0 }
   }
-  return { confirmadosSinOt, repuestosPendientes, posventaHoy, refrescarResumen }
+  return { confirmadosSinOt, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen }
 }

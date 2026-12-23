@@ -240,7 +240,10 @@ async function crear(body) {
 }
 
 async function actualizar(ot, body) {
-    const { cliente, patente, unidad, kilometraje, fecha_apertura, fecha_cierre, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo } = body;
+    let { cliente, patente, unidad, kilometraje, fecha_apertura, fecha_cierre, es_garantia, es_no_iveco, tiempo_asignado_horas, tiempo_facturado_horas, monto_repuestos, monto_mano_obra, monto_repuestos_garantia, monto_mano_obra_garantia, monto_descuento, descuento_motivo } = body;
+    // Una OT finalizada ya no se factura desde acá: sus importes se cargan solo desde Facturación. Lo que llegue se ignora.
+    const actual0 = await get(`SELECT estado_actual FROM ordenes WHERE ot = ?`, [ot]);
+    if (actual0 && actual0.estado_actual === 'Finalizada') { monto_repuestos = undefined; monto_mano_obra = undefined; monto_repuestos_garantia = undefined; monto_mano_obra_garantia = undefined; }
 
     const listaTipos = otTipos.desdeCuerpo(body);
     if (listaTipos !== undefined) await exigirTipo(listaTipos);

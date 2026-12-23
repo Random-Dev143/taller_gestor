@@ -9,7 +9,6 @@
             {{ col.label }}
             <AppIcon v-if="col.sortable" :name="iconoOrden(col.key)" class="sort-icon" />
           </th>
-          <th v-if="mostrarFacturacion">Facturación</th>
           <th class="col-acciones"><span class="sr-only">Acciones</span></th>
         </tr>
       </thead>
@@ -58,16 +57,9 @@
             <span v-if="ot.controlada" class="tag tag--ok"><AppIcon name="check" /> Controlada</span>
           </td>
 
-          <td v-if="mostrarFacturacion" data-label="Facturación">
-            <template v-if="ot.estado_actual === 'Finalizada' && !ot.anulada">
-              <span v-if="tieneMontos(ot)" class="status-tag status-progress" title="Valores cargados"><AppIcon name="check" /> Cargada</span>
-              <span v-else class="status-tag status-danger" title="Falta cargar importes"><AppIcon name="alert" /> Falta cargar</span>
-            </template>
-            <span v-else class="text-muted">—</span>
-          </td>
-
           <td class="actions-cell" data-label="" @click.stop>
             <button v-if="esJefe && !ot.controlada && !ot.anulada && can('ot_controlar')" class="btn btn-sm btn-ok" @click="$emit('control-ot', ot.ot)"><AppIcon name="check" /> Controlar</button>
+            <button v-if="ot.controlada && !ot.anulada && ot.estado_actual === 'Finalizada' && can('factura_cargar')" class="btn btn-sm btn-primary" title="Cuenta corriente, importes, factura y entrega" @click="facturarOt = ot.ot"><AppIcon name="file" /> Facturar</button>
             <button v-if="hayAccionesMenu(ot)" type="button" class="btn btn-ghost btn-icon btn-sm btn-menu"
                     :aria-label="`Más acciones de la OT ${ot.ot}`" aria-haspopup="menu" :aria-expanded="menu && menu.ot.ot === ot.ot ? 'true' : 'false'"
                     @click.stop="abrirMenu(ot, $event)">
@@ -77,6 +69,8 @@
         </tr>
       </tbody>
     </table>
+
+    <ModalFacturar v-if="facturarOt" :ot="facturarOt" @close="facturarOt = null" @cambio="alCambiarFactura" />
 
     <Teleport to="body">
       <div v-if="menu" class="ot-menu" role="menu" :style="{ top: menu.top + 'px', right: menu.right + 'px' }" @click.stop>
@@ -116,6 +110,8 @@ import { resumenEspera, fechaCorta } from '../../utils/esperas.js'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
+import { useResumen } from '../../composables/useResumen'
+import ModalFacturar from '../tablero/ModalFacturar.vue'
 const props = defineProps({
   data: { type: Array, required: true },
   esJefe: { type: Boolean, default: false },
@@ -168,8 +164,11 @@ const columnas = [
 ]
 
 // Facturación solo tiene sentido en OTs finalizadas: si no hay ninguna en la página, no ocupa lugar.
-const mostrarFacturacion = computed(() => props.data.some(o => o.estado_actual === 'Finalizada'))
-const cantidadColumnas = computed(() => columnas.length + (mostrarFacturacion.value ? 1 : 0) + 1)
+const cantidadColumnas = computed(() => columnas.length + 1)
+// Facturar: el modal se abre acá mismo, en la vista de taller, una vez controlada la OT.
+const facturarOt = ref(null)
+const { refrescarResumen } = useResumen()
+const alCambiarFactura = () => { refrescarResumen(); emit('refrescar') }
 
 const iconoOrden = (key) => props.sortBy !== key ? 'sort' : (props.sortDir === 'asc' ? 'chevron-up' : 'chevron-down')
 
@@ -209,11 +208,6 @@ const statusClass = (estado) => ({
 }[estado] || '')
 
 const esLista = (ot) => ot.total_tareas > 0 && ot.tareas_pendientes === 0 && !ot.controlada && ot.estado_actual !== 'Finalizada'
-
-const tieneMontos = (ot) => {
-  const total = (ot.monto_repuestos || 0) + (ot.monto_mano_obra || 0) + (ot.monto_repuestos_garantia || 0) + (ot.monto_mano_obra_garantia || 0)
-  return total > 0
-}
 
 // Alerta de antigüedad: una OT que lleva más de una semana abierta sin
 // finalizar merece llamar la atención del jefe/asesor sin que tengan que

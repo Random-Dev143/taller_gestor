@@ -90,11 +90,15 @@ async function asegurarClienteYUnidad(c) {
             unidadCreada = true;
         } else {
             await run(`UPDATE unidades SET chasis = CASE WHEN COALESCE(chasis, '') = '' THEN ? ELSE chasis END,
-                                           contacto_nombre = CASE WHEN COALESCE(contacto_nombre, '') = '' THEN ? ELSE contacto_nombre END WHERE id = ?`, [c.chasis, c.contacto_nombre, u.id]);
+                                           contacto_nombre = CASE WHEN COALESCE(contacto_nombre, '') = '' THEN ? ELSE contacto_nombre END,
+                                           telefono = CASE WHEN COALESCE(telefono, '') = '' THEN ? ELSE telefono END,
+                                           correo = CASE WHEN COALESCE(correo, '') = '' THEN ? ELSE correo END WHERE id = ?`, [c.chasis, c.contacto_nombre, c.telefono, c.correo, u.id]);
         }
     }
     return { cliente_creado: creado, unidad_creada: unidadCreada };
 }
+
+const norm = (v) => txt(v).toUpperCase().replace(/\s+/g, ' ');
 
 // Buscador del formulario: por nombre o CUIT del cliente, o por patente de alguna de sus unidades.
 async function buscarClientes(q) {
@@ -105,7 +109,20 @@ async function buscarClientes(q) {
                                 LEFT JOIN unidades u ON u.cliente_id = c.id
                                 WHERE c.nombre LIKE ? OR c.cuit LIKE ? OR u.patente LIKE ? ORDER BY c.nombre LIMIT 8`, [like, like, likePat]);
     for (const c of clientes) {
-        c.unidades = await all(`SELECT patente, unidad, chasis, contacto_nombre FROM unidades WHERE cliente_id = ? ORDER BY id DESC LIMIT 20`, [c.id]);
+        const unidades = await all(`SELECT patente, unidad, chasis, contacto_nombre, telefono, correo FROM unidades WHERE cliente_id = ? ORDER BY id DESC LIMIT 50`, [c.id]);
+        // Los datos de contacto están cargados por unidad (la base vieja no tiene tabla de personas): se completa con lo que
+        // tenga el mismo contacto en otras unidades del cliente y, si no, con lo más reciente del cliente.
+        const completar = (u) => {
+            const mismo = unidades.filter(o => o !== u && u.contacto_nombre && norm(o.contacto_nombre) === norm(u.contacto_nombre));
+            const primero = (campo) => txt(u[campo]) || txt(mismo.map(o => o[campo]).find(v => txt(v))) || txt(c[campo]);
+            return { ...u, telefono: primero('telefono'), correo: primero('correo') };
+        };
+        const completas = unidades.map(completar);
+        const conContacto = completas.find(u => txt(u.contacto_nombre)) || completas[0] || {};
+        c.contacto_nombre = txt(conContacto.contacto_nombre);
+        c.telefono = txt(c.telefono) || txt(conContacto.telefono) || txt(completas.map(u => u.telefono).find(Boolean));
+        c.correo = txt(c.correo) || txt(conContacto.correo) || txt(completas.map(u => u.correo).find(Boolean));
+        c.unidades = completas.slice(0, 20);
     }
     return clientes;
 }

@@ -14,8 +14,20 @@ comienza una tarea, controla la OT, carga la factura, entrega).
 | En proceso | Un mecánico comenzó una tarea. |
 | Pausado | Aceptación de presupuesto, trabajos de terceros, espera de repuestos (las esperas de la OT) o pausa del mecánico. |
 | A controlar | Todas las tareas terminadas, sin esperas ni repuestos pendientes. |
-| A facturar | Controlada (o con factura pero con pendientes). |
-| Listo para la entrega | Con N.º de factura y sin pendientes. **Entregar** la saca del tablero. |
+| A facturar | Controlada y sin factura ni cuenta corriente (**alerta roja**: sin factura no se entrega), o con factura pero con pendientes. |
+| Listo para la entrega | Controlada y (con N.º de factura **o** cliente con cuenta corriente), sin pendientes. **Entregar** la saca del tablero. |
+
+### Facturación (flujo vigente)
+
+Mecánico termina todo → **controlar** → ¿cliente con cuenta corriente (C/C)?
+* **Sí**: queda lista para entregar; se factura después (sigue en Facturación hasta que se cargue la factura).
+* **No**: pasa a *A facturar* con alerta; **sin factura no se entrega**. Facturada → entregada.
+
+* Los importes de una OT finalizada **ya no se editan** desde la edición de la OT (se ignoran en `PUT /api/ordenes/:ot`): solo desde Facturación.
+* En la vista de taller (listas de OT) las OT controladas muestran **Facturar** y abren ahí mismo el modal (C/C, importes, factura, entrega). Ya no hay columna "Facturación / Falta cargar".
+* Facturación (para quien no está en el taller) es una tabla simple: filas rojas = hay que facturar ya; el menú muestra un punto rojo con el número.
+* Las OT sin controlar también figuran (azul, "Falta controlar"), para que no "desaparezcan".
+* Endpoints: `GET /api/tablero/facturas` (ahora también `tablero_ver`), `GET /api/tablero/facturas/resumen`, `GET /api/tablero/facturas/:ot`, `POST /api/tablero/facturas/:ot/entregar`; `POST /api/tablero/facturas/:ot` y `PUT /api/tablero/clientes/:id/cuenta-corriente` siguen igual.
 
 En el menú lateral (Taller) hay accesos directos a **Check de repuestos** y **Facturación**, que abren esas vistas del tablero.
 

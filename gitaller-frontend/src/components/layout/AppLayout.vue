@@ -93,7 +93,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const { confirmadosSinOt, repuestosPendientes, posventaHoy, refrescarResumen } = useResumen()
+const { confirmadosSinOt, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen } = useResumen()
 const { repuestosActivo, conConfirmacion } = useModulos()
 
 // Orden pensado como recorrido del trabajo: recibir al cliente → trabajar la unidad → pedir repuestos → llamar después → medir → administrar.
@@ -148,7 +148,7 @@ const GRUPOS = [
     { to: '/informes?tab=csi', path: '/informes', consulta: { tab: 'csi' }, def: { tab: 'mensual' }, icon: 'user', texto: 'CSI (satisfacción)', permisos: ['informe_nps'] }
   ] },
   { id: 'administracion', titulo: 'Administración', items: [
-    { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', consulta: { vista: 'facturas' }, def: { vista: 'tablero' }, icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'] },
+    { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', consulta: { vista: 'facturas' }, def: { vista: 'tablero' }, icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'], badge: 'facturas' },
     pronto('user', 'Cuentas corrientes'),
     pronto('truck', 'Proveedores'),
     pronto('save', 'Caja'),
@@ -180,10 +180,11 @@ const esActivo = (it) => it.path
   : it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
 
 // ─── Avisos (números rojos) ───
-const TITULOS_AVISO = { repuestos: 'pedido(s) de repuestos esperando entrega', posventa: 'llamada(s) de posventa para hoy o atrasadas', turnos: 'turno(s) confirmado(s) esperando OT' }
+const TITULOS_AVISO = { repuestos: 'pedido(s) de repuestos esperando entrega', posventa: 'llamada(s) de posventa para hoy o atrasadas', turnos: 'turno(s) confirmado(s) esperando OT', facturas: 'OT para facturar ya (sin cuenta corriente: no se entregan sin factura)' }
 const avisoDe = (it) => {
   if (it.badge === 'repuestos') return conConfirmacion.value && puede(['repuesto_confirmar']) ? (repuestosPendientes.value || 0) : 0
   if (it.badge === 'posventa') return posventaHoy.value || 0
+  if (it.badge === 'facturas') return facturasUrgentes.value || 0
   if (it.badge === 'turnos') return confirmadosSinOt.value || 0
   return 0
 }
