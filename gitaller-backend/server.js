@@ -142,6 +142,10 @@ app.get('/status', (req, res) => {
 }
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tablero', require('./modules/tablero/tablero.routes'));
+app.use('/api/finanzas', require('./modules/finanzas/finanzas.routes'));
+app.use('/api/compras', require('./modules/compras/compras.routes'));
+app.use('/api/tesoreria', require('./modules/tesoreria/tesoreria.routes'));
+app.use('/api/contabilidad', require('./modules/contabilidad/contabilidad.routes'));
 // Avisos en vivo (SSE): la pantalla abre UNA conexión y recibe los contadores cuando cambian. Se autentica con el header Authorization
 // (nunca con el token en la URL: las URL quedan en los logs). Si la sesión vence, el servidor cierra y el navegador vuelve a entrar.
 app.get('/api/cambios/stream', requireAuth(), (req, res) => {

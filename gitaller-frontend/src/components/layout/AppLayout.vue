@@ -149,10 +149,10 @@ const GRUPOS = [
   ] },
   { id: 'administracion', titulo: 'Administración', items: [
     { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', consulta: { vista: 'facturas' }, def: { vista: 'tablero' }, icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'], badge: 'facturas' },
-    pronto('user', 'Cuentas corrientes'),
-    pronto('truck', 'Proveedores'),
-    pronto('save', 'Caja'),
-    pronto('clipboard', 'Libros contables')
+    { to: '/finanzas', icon: 'user', texto: 'Cuentas corrientes y comprobantes', permisos: ['finanzas_ver', 'finanzas_gestionar', 'finanzas_cobrar', 'finanzas_bloquear', 'finanzas_configurar'] },
+    { to: '/compras', icon: 'truck', texto: 'Compras y proveedores', permisos: ['compras_gestionar', 'compras_pagar'] },
+    { to: '/tesoreria', icon: 'save', texto: 'Tesorería (caja y bancos)', permisos: ['tesoreria_ver', 'tesoreria_gestionar'] },
+    { to: '/contabilidad', icon: 'clipboard', texto: 'Contabilidad y libros', permisos: ['contabilidad_ver', 'contabilidad_gestionar'] }
   ] },
   { id: 'sistema', titulo: 'Sistema', items: [
     { to: '/equipo', icon: 'users', texto: 'Legajos del personal', permisos: ['ot_ver_lista'] },

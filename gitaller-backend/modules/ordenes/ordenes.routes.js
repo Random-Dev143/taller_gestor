@@ -27,8 +27,11 @@ router.get('/:ot', async (req, res) => {
     res.json(detalle);
 });
 
+const finanzas = require('../finanzas/finanzas.service');
 router.post('/', async (req, res) => {
     try {
+        // Cliente bloqueado por deuda: solo lo atiende quien tiene permiso de gestionar bloqueos (el aviso por deuda no frena nada).
+        await finanzas.exigirClienteHabilitado({ cliente_nombre: req.body?.cliente, patente: req.body?.patente }, req.usuario);
         res.json(await ordenesService.crear(req.body));
     } catch (error) {
         if (error.status) return res.status(error.status).json({ error: error.message });

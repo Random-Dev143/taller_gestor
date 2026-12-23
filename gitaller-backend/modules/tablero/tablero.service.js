@@ -8,6 +8,7 @@ const { getFeriadosSet } = require('../../services/feriados.service');
 const correo = require('./correo.service');
 const { desglose } = require('../../services/montos-ot');
 const cambios = require('../../services/cambios');
+const finanzas = require('../finanzas/finanzas.service');
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => String(v == null ? '' : v).trim();
@@ -499,6 +500,8 @@ async function cargarFactura(ot, { factura_nro, monto_neto } = {}, usuario) {
                ON CONFLICT(ot) DO UPDATE SET factura_nro = excluded.factura_nro, facturada_en = CURRENT_TIMESTAMP, facturada_por = excluded.facturada_por,
                    fact_mano_obra = excluded.fact_mano_obra, fact_repuestos = excluded.fact_repuestos, fact_cargos_directos = excluded.fact_cargos_directos,
                    fact_descuento = excluded.fact_descuento, monto_neto = excluded.monto_neto`, [ot, nro, quien, d.mano_obra, d.repuestos, d.cargos_directos, d.descuento, neto]);
+    // La factura también queda en la cuenta corriente del cliente (Finanzas). Si por algo no se puede registrar, la carga de la OT no se frena.
+    try { await finanzas.registrarFacturaOt({ ot, factura_nro: nro, neto }, usuario); } catch (e) { console.error('⚠️ finanzas: no se registró la factura de la OT', ot, e.message); }
     await sincronizar({ usuario: quien, origen: 'manual', causa: `Factura ${nro} cargada a la OT ${ot} (${neto} sin IVA)` });
     // Una misma factura puede cubrir varias OT, así que solo se avisa.
     return { status: 'Factura registrada', aviso: repetida ? `Ese número también está cargado en la OT ${repetida.ot}.` : null };
@@ -508,6 +511,7 @@ async function quitarFactura(ot, usuario) {
     const f = await get(`SELECT factura_nro, entregada_en FROM ot_facturacion WHERE ot = ?`, [ot]);
     if (!f || !f.factura_nro) throw fail(404, 'La OT no tiene factura cargada.');
     if (f.entregada_en) throw fail(409, 'La OT ya fue entregada.');
+    await finanzas.quitarFacturaOt(ot, usuario);   // 409 si ya tiene cobranzas imputadas
     await run(`UPDATE ot_facturacion SET factura_nro = NULL, facturada_en = NULL, facturada_por = '', fact_mano_obra = NULL, fact_repuestos = NULL, fact_cargos_directos = NULL, fact_descuento = NULL, monto_neto = NULL WHERE ot = ?`, [ot]);
     await sincronizar({ usuario: nombreUsuario(usuario), origen: 'manual', causa: `Factura quitada de la OT ${ot}` });
     return { status: 'Factura quitada' };

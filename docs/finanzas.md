@@ -1,0 +1,38 @@
+# Finanzas: comprobantes, cobranzas y cuentas corrientes
+
+Pantalla **Administración → Cuentas corrientes y comprobantes** (`/finanzas`). Todo lo que cambia de un taller a otro se edita en la pestaña **Configuración** (emisor, puntos de venta, IVA, plazos, días de gracia, bloqueos); no hay nada fijo en el código.
+
+## Comprobantes
+- **Factura A/B, notas de crédito y débito**: hoy se *registran* con el número de la factura emitida en el otro sistema (la emisión directa con ARCA es la etapa siguiente). Entran a la cuenta corriente del cliente.
+- **Comprobante X (no fiscal)**: numeración interna correlativa por punto de venta. No pasa por ARCA ni entra al Libro IVA. Sirve para ventas chicas o clientes en cuenta corriente.
+- **Facturar X juntos**: se tildan varios X del mismo cliente y se arma un borrador de factura A o B. Al emitir la factura, los X pasan a «facturado», la deuda no se duplica y las cobranzas ya imputadas pasan a la factura.
+- Una factura registrada no se borra: se anula con motivo (si no tiene cobranzas imputadas).
+
+## Cobranzas
+Recibo interno correlativo (R-00000001). Se imputa solo a lo más viejo o a mano; lo que sobra queda como saldo a favor. Se puede anular con motivo y bajar el recibo en PDF.
+
+## Deuda, aviso y bloqueo
+- **Aviso** (automático): deuda vencida con más atraso que los días de gracia, o límite de crédito superado. No frena nada.
+- **Bloqueo** (manual, con motivo): solo lo atiende quien tiene el permiso «finanzas_bloquear». Al crear una OT o un presupuesto para un cliente bloqueado, el servidor responde 409.
+- Límite de crédito, plazo y condición frente al IVA se ajustan por cliente desde la cuenta corriente.
+
+## Puente con Facturación por OT
+Al cargar el N.º de factura de una OT (tablero de procesos) se crea el comprobante en la cuenta corriente con el IVA por defecto; al quitarla se anula (409 si ya tiene cobranzas).
+
+## Permisos
+`finanzas_ver`, `finanzas_gestionar`, `finanzas_cobrar`, `finanzas_bloquear`, `finanzas_configurar`.
+
+## Datos
+Migración `049_finanzas`: columnas nuevas en `clientes` y tablas `fin_config`, `fin_comprobantes`, `fin_comprobante_items`, `fin_cobranzas`, `fin_imputaciones`. Revisar con el contador las reglas fiscales (clase A/B, alícuotas) antes de usar la emisión con ARCA.
+
+---
+
+## Compras, Tesorería y Contabilidad (1.0.0)
+
+**Compras y proveedores** (`/compras`): comprobantes de compra (FA/FB/FC, NC, ND, recibos) con IVA por alícuota y percepciones, agenda de pagos por vencimiento, pagos con efectivo, transferencia, cheque propio, cheque de terceros (endoso) y retenciones; imputación automática por vencimiento. Un pago en efectivo no puede dejar la caja en negativo. Funciona aunque el módulo de repuestos esté apagado.
+
+**Tesorería** (`/tesoreria`): cajas y bancos, movimientos (ingresos, egresos, transferencias), arqueo diario con diferencia, extracto bancario (CSV) con conciliación automática y manual, y cheques en cartera/diferidos (depositar, debitar, rechazar; un rechazo reabre la deuda del cliente).
+
+**Contabilidad** (`/contabilidad`): partida doble. Los asientos se generan solos desde ventas, X, cobranzas, cheques, compras, pagos y movimientos de caja; si la operación se anula se genera el contraasiento. Libro diario, mayor, sumas y saldos, estado de resultados, Libro IVA ventas/compras y posición de IVA. Plan de cuentas editable: cada cuenta puede tener un *rol* que usa el sistema para armar los asientos. Los asientos manuales se corrigen con contraasiento.
+
+**Cierres**: solo se cierran meses terminados y sin operaciones sin contabilizar. Un período cerrado rechaza operaciones con fecha en él; reabrir pide motivo. El *paquete del contador* se descarga en Excel (IVA, diario, balance, resultados, saldos de tesorería, arqueos, cheques, deudores y acreedores).

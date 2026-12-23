@@ -96,6 +96,18 @@ async function inicializarRolesYPermisos() {
         { clave: 'tablero_ver', modulo: 'Tablero de procesos', desc: 'Ver el tablero de procesos (del turno a la entrega) y sus vistas de repuestos y facturas.' },
         { clave: 'tablero_gestionar', modulo: 'Tablero de procesos', desc: 'Marcar el diagnóstico como hecho y entregar las unidades que están listas.' },
         { clave: 'factura_cargar', modulo: 'Tablero de procesos', desc: 'Cargar el número de factura de una OT controlada y marcar si el cliente es cuenta corriente.' },
+        // Finanzas y facturación
+        { clave: 'finanzas_ver', modulo: 'Finanzas', desc: 'Ver comprobantes, cobranzas, cuentas corrientes y deudores.' },
+        { clave: 'finanzas_gestionar', modulo: 'Finanzas', desc: 'Crear y emitir comprobantes (facturas, notas, comprobantes X) y anularlos.' },
+        { clave: 'finanzas_cobrar', modulo: 'Finanzas', desc: 'Registrar cobranzas (recibos) y anularlas.' },
+        { clave: 'finanzas_bloquear', modulo: 'Finanzas', desc: 'Bloquear o desbloquear clientes por deuda, y atender a un cliente bloqueado.' },
+        { clave: 'finanzas_configurar', modulo: 'Finanzas', desc: 'Cambiar la configuración de Facturación y Finanzas (emisor, puntos de venta, IVA, plazos, ARCA).' },
+        { clave: 'compras_gestionar', modulo: 'Finanzas', desc: 'Cargar y anular comprobantes de compra (proveedores) y registrar pagos.' },
+        { clave: 'compras_pagar', modulo: 'Finanzas', desc: 'Registrar órdenes de pago a proveedores y anularlas.' },
+        { clave: 'tesoreria_ver', modulo: 'Finanzas', desc: 'Ver cajas, bancos, movimientos, arqueos, extractos y cheques.' },
+        { clave: 'tesoreria_gestionar', modulo: 'Finanzas', desc: 'Registrar movimientos de caja y banco, arqueos, conciliar extractos y manejar cheques.' },
+        { clave: 'contabilidad_ver', modulo: 'Contabilidad', desc: 'Ver el plan de cuentas, el libro diario, el mayor, el balance, el Libro IVA y el cierre mensual.' },
+        { clave: 'contabilidad_gestionar', modulo: 'Contabilidad', desc: 'Editar el plan de cuentas, cargar asientos manuales y cerrar o reabrir períodos.' },
         // SRT (tiempos de reparación)
         { clave: 'srt_ver', modulo: 'SRT', desc: 'Buscar operaciones SRT por código o palabra clave.' },
         { clave: 'srt_cargar', modulo: 'SRT', desc: 'Dar de alta una operación SRT desde el buscador cuando todavía no está en el catálogo.' },
