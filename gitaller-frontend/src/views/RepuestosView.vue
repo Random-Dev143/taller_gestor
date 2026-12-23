@@ -13,6 +13,7 @@
         <button role="tab" :aria-selected="tab === 'catalogo'" :class="{ on: tab === 'catalogo' }" @click="tab = 'catalogo'">Catálogo y stock</button>
         <button v-if="puedeGestionar && controlStock" role="tab" :aria-selected="tab === 'recepcion'" :class="{ on: tab === 'recepcion' }" @click="tab = 'recepcion'">Recepción</button>
         <button v-if="puedeGestionar && controlStock" role="tab" :aria-selected="tab === 'inventario'" :class="{ on: tab === 'inventario' }" @click="tab = 'inventario'">Inventario</button>
+        <button v-if="puedeGestionar && controlStock" role="tab" :aria-selected="tab === 'reportes'" :class="{ on: tab === 'reportes' }" @click="tab = 'reportes'">Reportes</button>
         <button v-if="puedeGestionar" role="tab" :aria-selected="tab === 'ubicaciones'" :class="{ on: tab === 'ubicaciones' }" @click="tab = 'ubicaciones'">Ubicaciones y etiquetas</button>
       </div>
     </header>
@@ -54,6 +55,7 @@
 
     <RecepcionesPanel v-else-if="tab === 'recepcion' && puedeGestionar && controlStock" />
     <InventarioPanel v-else-if="tab === 'inventario' && puedeGestionar && controlStock" />
+    <ReportesPanel v-else-if="tab === 'reportes' && puedeGestionar && controlStock" />
     <UbicacionesConfig v-else-if="tab === 'ubicaciones' && puedeGestionar" />
 
     <!-- ═══ Catálogo y stock ═══ -->
@@ -215,6 +217,7 @@ import PiezaUbicacionesCodigos from '../components/repuestos/PiezaUbicacionesCod
 import RecepcionesPanel from '../components/repuestos/RecepcionesPanel.vue'
 import InventarioPanel from '../components/repuestos/InventarioPanel.vue'
 import UbicacionesConfig from '../components/repuestos/UbicacionesConfig.vue'
+import ReportesPanel from '../components/repuestos/ReportesPanel.vue'
 
 const { fetchJSON } = useApi()
 const authStore = useAuthStore()

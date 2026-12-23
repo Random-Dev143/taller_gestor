@@ -1,6 +1,6 @@
 # Repuestos · escáner, etiquetas, ubicaciones, recepción e inventario (1.0.0)
 
-Migraciones **045** (códigos y ubicaciones), **046** (recepciones) y **047** (inventario físico).
+Migraciones **045** (códigos y ubicaciones), **046** (recepciones), **047** (inventario físico) y **048** (devoluciones a proveedor).
 
 ## Lector de códigos (USB, "teclado")
 * Funciona solo, sin configurar: en **Catálogo y stock** (sin ningún cuadro abierto) se pasa el lector y se busca la pieza.
@@ -27,5 +27,15 @@ Migraciones **045** (códigos y ubicaciones), **046** (recepciones) y **047** (i
 * Conteo por todo / depósito / ubicación / categoría; cada lectura suma 1 o se fija la cantidad a mano.
 * Se revisan las diferencias y recién al **aplicar** se generan ajustes en el kardex («Inventario físico #n»). Lo no contado no se toca.
 
+## Reportes (pestaña «Reportes», solo con permiso de gestionar y control de stock)
+Todo sale del kardex y de los lotes. El consumo es lo que salió a OT (Salida_OT menos sus reversos); el valor del stock, lo que queda en los lotes a su costo. Todos se exportan.
+* **Reposición**: qué comprar. Entra lo que está en el stock mínimo o por debajo, o lo que no alcanza a cubrir N días al ritmo de consumo del período (se elige: consumo de 30 a 365 días, cobertura de 15 a 90). **Pedir** = lo que falta para llegar al mayor entre el mínimo y la cobertura; con el costo estimado y el proveedor (el habitual o el de la última recepción), ordenado por proveedor para armar los pedidos.
+* **Valorización**: unidades × costo de cada lote (FIFO) y valor de venta, por categoría y por pieza.
+* **Rotación**: consumo del período, veces que rotó el stock, días de inventario y clasificación ABC por valor consumido (A = 80 %, B hasta 95 %, C el resto).
+* **Sin movimiento**: piezas con stock que no salieron a ninguna OT ni tuvieron ingresos en el período; muestra el capital inmovilizado. Una pieza recién ingresada no cuenta como parada.
+* **Devoluciones a proveedor**: baja el stock FIFO como ajuste negativo del kardex («Devolución #n · proveedor»), guarda el costo de cada ítem y el total para reclamar la nota de crédito. Todo o nada: si una pieza no alcanza, no se descuenta ninguna. Nada se anula: una devolución cargada por error se corrige con un ingreso manual.
+
+Endpoints (gestionar): `GET /api/repuestos/reportes/{reposicion,valorizacion,rotacion,sin-movimiento}`, `GET|POST /api/repuestos/devoluciones`, `GET /api/repuestos/devoluciones/:id`.
+
 ## Pendiente (siguientes parches)
-* Lector de PDF/OCR 100 % local que arme borradores de recepción. · Reposición, valorización, rotación y devoluciones.
+* Lector de PDF/OCR 100 % local que arme borradores de recepción (necesita PDFs de ejemplo).

@@ -8,6 +8,7 @@ const codigos = require('./codigos.service');
 const ubic = require('./ubicaciones.service');
 const rec = require('./recepciones.service');
 const inv = require('./inventario.service');
+const rpt = require('./reportes.service');
 
 const ver = requireAuth(['repuesto_ver', 'repuesto_gestionar', 'repuesto_solicitar', 'repuesto_cargar', 'repuesto_confirmar']);
 const gestionar = requireAuth(['repuesto_gestionar']);
@@ -65,5 +66,14 @@ router.get('/conteos/:id', ver, manejar(async (req, res) => res.json(await inv.d
 router.post('/conteos/:id/contar', gestionar, manejar(async (req, res) => res.json(await inv.contar(id(req), req.body, req.usuario))));
 router.post('/conteos/:id/aplicar', gestionar, manejar(async (req, res) => res.json(await inv.aplicar(id(req), req.body, req.usuario))));
 router.post('/conteos/:id/cancelar', gestionar, manejar(async (req, res) => res.json(await inv.cancelar(id(req), req.usuario))));
+
+// ── Reportes y devoluciones a proveedor ──
+router.get('/reportes/reposicion', gestionar, manejar(async (req, res) => res.json(await rpt.reposicion(req.query))));
+router.get('/reportes/valorizacion', gestionar, manejar(async (req, res) => res.json(await rpt.valorizacion(req.query))));
+router.get('/reportes/rotacion', gestionar, manejar(async (req, res) => res.json(await rpt.rotacion(req.query))));
+router.get('/reportes/sin-movimiento', gestionar, manejar(async (req, res) => res.json(await rpt.sinMovimiento(req.query))));
+router.get('/devoluciones', gestionar, manejar(async (req, res) => res.json(await rpt.listarDevoluciones(req.query))));
+router.get('/devoluciones/:id', gestionar, manejar(async (req, res) => res.json(await rpt.obtenerDevolucion(id(req)))));
+router.post('/devoluciones', gestionar, manejar(async (req, res) => res.json(await rpt.crearDevolucion(req.body, req.usuario))));
 
 module.exports = router;
