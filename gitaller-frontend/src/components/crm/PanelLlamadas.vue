@@ -2,7 +2,7 @@
   <section class="pl">
     <div class="pl__barra">
       <div class="pl__chips" role="group" aria-label="Tipo de llamada">
-        <button v-for="t in filtros" :key="t.clave" class="chip" :class="{ on: tipo === t.clave }" @click="tipo = t.clave; cargar()">
+        <button v-for="t in filtros" :key="t.clave" class="chip" :class="{ on: tipo === t.clave }" @click="elegirTipo(t.clave)">
           {{ t.texto }} <span v-if="t.n" class="pl__n">{{ t.n }}</span>
         </button>
       </div>
@@ -83,7 +83,8 @@
 </template>
 
 <script setup>
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, watch, onMounted } from 'vue'
+import { useRoute, useRouter } from 'vue-router'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import ModalLlamada from './ModalLlamada.vue'
@@ -96,7 +97,13 @@ const emit = defineEmits(['cambio'])
 const { fetchJSON } = useApi()
 const toast = useToast()
 const hoy = hoyIso()
-const tipo = ref(''), mias = ref(false), modo = ref('calendario')
+const route = useRoute(), router = useRouter()
+const TIPOS_VALIDOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo']
+const tipoDeRuta = () => (TIPOS_VALIDOS.includes(route.query.tipo) ? route.query.tipo : '')
+// El tipo de llamada vive en la dirección (?tipo=presupuesto): así los accesos directos del menú abren la lista ya filtrada y se puede volver con "atrás".
+const tipo = ref(tipoDeRuta()), mias = ref(false), modo = ref('calendario')
+const elegirTipo = (t) => router.replace({ query: { ...route.query, tipo: t || undefined } })
+watch(() => route.query.tipo, () => { const t = tipoDeRuta(); if (t !== tipo.value) { tipo.value = t; cargar() } })
 const desde = ref(lunesDe(hoy))
 const cal = ref(null), lista = ref([]), resumen = ref(null)
 const cargando = ref(false), error = ref('')

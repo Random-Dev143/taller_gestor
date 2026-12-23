@@ -13,16 +13,31 @@
       </router-link>
 
       <nav class="side__nav">
-        <template v-for="grupo in gruposVisibles" :key="grupo.titulo">
-          <div v-if="grupo.titulo" class="side__group">{{ grupo.titulo }}</div>
-          <router-link v-for="it in grupo.items" :key="it.to" :to="it.to" class="side__item"
-            :class="{ 'side__item--on': esActivo(it) }" @click="cerrarMenu">
-            <AppIcon :name="it.icon" />
-            <span class="side__text">{{ it.texto }}</span>
-            <span v-if="it.badge === 'repuestos' && conConfirmacion && repuestosPendientes && puede(['repuesto_confirmar'])" class="side__badge" :title="`${repuestosPendientes} pedido(s) de repuestos esperando entrega`">{{ repuestosPendientes }}</span>
-            <span v-if="it.badge === 'posventa' && posventaHoy" class="side__badge" :title="`${posventaHoy} llamada(s) de posventa para hoy o atrasadas`">{{ posventaHoy }}</span>
-            <span v-if="it.badge === 'turnos' && confirmadosSinOt" class="side__badge" :title="`${confirmadosSinOt} turno(s) confirmado(s) esperando OT`">{{ confirmadosSinOt }}</span>
-          </router-link>
+        <template v-for="grupo in gruposVisibles" :key="grupo.id">
+          <!-- Categoría plegable: arranca cerrada y recuerda cómo la dejó cada usuario -->
+          <button v-if="grupo.titulo" type="button" class="side__group" :class="{ 'side__group--on': !abierto(grupo.id) && grupoActivo(grupo) }"
+            :aria-expanded="abierto(grupo.id)" :aria-controls="`menu-${grupo.id}`" @click="alternar(grupo.id)">
+            <AppIcon name="chevron-right" class="side__chev" :class="{ 'side__chev--open': abierto(grupo.id) }" />
+            <span class="side__group-text">{{ grupo.titulo }}</span>
+            <!-- Plegada: los avisos de adentro no se pierden, se suman en el título -->
+            <span v-if="!abierto(grupo.id) && avisosDe(grupo)" class="side__badge" :title="`${avisosDe(grupo)} aviso(s) pendiente(s) en ${grupo.titulo}`">{{ avisosDe(grupo) }}</span>
+            <span v-else-if="!abierto(grupo.id) && grupoActivo(grupo)" class="side__dot" title="Estás en esta sección" aria-hidden="true"></span>
+          </button>
+          <div v-show="!grupo.titulo || abierto(grupo.id)" :id="`menu-${grupo.id}`" class="side__items">
+            <template v-for="it in grupo.items" :key="it.to || it.texto">
+              <!-- Módulo que todavía no está: se muestra apagado, sin enlace y fuera del orden de tabulación -->
+              <span v-if="it.proximamente" class="side__item side__item--off" aria-disabled="true" title="Próximamente">
+                <AppIcon :name="it.icon" />
+                <span class="side__text">{{ it.texto }}</span>
+                <AppIcon name="clock" class="side__soon" />
+              </span>
+              <router-link v-else :to="it.to" class="side__item" :class="{ 'side__item--on': esActivo(it) }" @click="cerrarMenu">
+                <AppIcon :name="it.icon" />
+                <span class="side__text">{{ it.texto }}</span>
+                <span v-if="avisoDe(it)" class="side__badge" :title="`${avisoDe(it)} ${TITULOS_AVISO[it.badge]}`">{{ avisoDe(it) }}</span>
+              </router-link>
+            </template>
+          </div>
         </template>
       </nav>
 
@@ -66,12 +81,13 @@
 
 <script setup>
 import { alCambiar } from '../../composables/useCambios'
-import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
+import { ref, computed, watch, onMounted, onBeforeUnmount } from 'vue'
 import { useRoute, useRouter } from 'vue-router'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { useResumen } from '../../composables/useResumen'
 import { useModulos } from '../../composables/useModulos'
+import { claveDeUsuario, leerAbiertos, guardarAbiertos } from '../../utils/menuPlegable'
 
 const route = useRoute()
 const router = useRouter()
@@ -80,40 +96,67 @@ const configStore = useConfigStore()
 const { confirmadosSinOt, repuestosPendientes, posventaHoy, refrescarResumen } = useResumen()
 const { repuestosActivo, conConfirmacion } = useModulos()
 
+// Orden pensado como recorrido del trabajo: recibir al cliente → trabajar la unidad → pedir repuestos → llamar después → medir → administrar.
 // Cada ítem se muestra solo si el usuario tiene alguno de los permisos indicados (el servidor igual los valida).
+// `consulta` = parámetros de la dirección que identifican la pantalla (para marcarla como activa); `def` = valor cuando falta en la dirección.
+const PERM_CRM = ['crm_ver', 'crm_gestionar']
+// La app se muestra como si estuviera completa: los módulos que faltan aparecen apagados (con un reloj y el aviso "Próximamente"). Para ocultarlos, poner false.
+const MOSTRAR_PROXIMAMENTE = true
+const pronto = (icon, texto, modulo) => ({ proximamente: true, icon, texto, ...(modulo ? { modulo } : {}) })
 const GRUPOS = [
-  { titulo: '', items: [
+  { id: 'inicio', titulo: '', items: [
     { to: '/', icon: 'home', texto: 'Inicio', exacto: true, permisos: ['ot_ver_lista', 'turno_ver', 'tarea_gestionar_todas', 'usuario_gestionar'] }
   ] },
-  { titulo: 'Taller', items: [
-    { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
-    { to: '/tablero-procesos', path: '/tablero-procesos', vista: 'tablero', icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
-    { to: '/tablero-procesos?vista=repuestos', path: '/tablero-procesos', vista: 'repuestos', icon: 'box', texto: 'Check de repuestos', permisos: ['tablero_ver', 'tablero_gestionar', 'repuesto_confirmar'] },
-    { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', vista: 'facturas', icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'] },
-    { to: '/tablero-procesos?vista=indicadores', path: '/tablero-procesos', vista: 'indicadores', icon: 'trend', texto: 'Indicadores de procesos', permisos: ['tablero_ver', 'tablero_gestionar'] },
-    { to: '/taller', icon: 'users', texto: 'Vista general', permisos: ['turno_ver', 'turno_gestionar'] },
-    { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
-    { to: '/repuestos', icon: 'box', texto: 'Repuestos', permisos: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'], badge: 'repuestos', modulo: 'repuestos' },
-    { to: '/srt', icon: 'clock', texto: 'Tiempos SRT', permisos: ['srt_ver', 'srt_cargar', 'srt_gestionar'] }
-  ] },
-  { titulo: 'Agenda', items: [
+  { id: 'recepcion', titulo: 'Recepción', items: [
     { to: '/turnos', icon: 'calendar', texto: 'Turnos', permisos: ['turno_ver', 'turno_gestionar'], badge: 'turnos' },
     { to: '/presupuestos', icon: 'file', texto: 'Presupuestos', permisos: ['turno_ver', 'turno_gestionar'] },
-    { to: '/posventa', icon: 'phone', texto: 'Posventa', permisos: ['crm_ver', 'crm_gestionar'], badge: 'posventa' },
     { to: '/clientes', icon: 'user', texto: 'Clientes y unidades', permisos: ['ot_ver_lista'] }
   ] },
-  { titulo: 'Análisis', items: [
+  { id: 'taller', titulo: 'Taller', items: [
+    { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
+    { to: '/tablero-procesos', path: '/tablero-procesos', consulta: { vista: 'tablero' }, def: { vista: 'tablero' }, icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
+    { to: '/taller', icon: 'users', texto: 'Vista general', permisos: ['turno_ver', 'turno_gestionar'] },
+    { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
+    { to: '/srt', icon: 'clock', texto: 'Tiempos SRT', permisos: ['srt_ver', 'srt_cargar', 'srt_gestionar'] }
+  ] },
+  { id: 'repuestos', titulo: 'Repuestos', items: [
+    { to: '/repuestos', icon: 'box', texto: 'Repuestos', permisos: ['repuesto_ver', 'repuesto_gestionar', 'repuesto_confirmar', 'repuesto_cargar'], badge: 'repuestos', modulo: 'repuestos' },
+    { to: '/tablero-procesos?vista=repuestos', path: '/tablero-procesos', consulta: { vista: 'repuestos' }, def: { vista: 'tablero' }, icon: 'box', texto: 'Check de repuestos', permisos: ['tablero_ver', 'tablero_gestionar', 'repuesto_confirmar'] },
+    pronto('folder', 'Catálogo de repuestos', 'repuestos'),
+    pronto('box', 'Stock', 'repuestos'),
+    pronto('truck', 'Compras y pedidos', 'repuestos')
+  ] },
+  { id: 'crm', titulo: 'CRM', items: [
+    { to: '/posventa?tab=llamadas', path: '/posventa', consulta: { tab: 'llamadas', tipo: '' }, def: { tab: 'llamadas', tipo: '' }, icon: 'phone', texto: 'Llamadas de posventa', permisos: PERM_CRM, badge: 'posventa' },
+    { to: '/posventa?tab=llamadas&tipo=servicio', path: '/posventa', consulta: { tab: 'llamadas', tipo: 'servicio' }, def: { tab: 'llamadas', tipo: '' }, icon: 'wrench', texto: 'Próximo servicio', permisos: PERM_CRM },
+    { to: '/posventa?tab=llamadas&tipo=pdi', path: '/posventa', consulta: { tab: 'llamadas', tipo: 'pdi' }, def: { tab: 'llamadas', tipo: '' }, icon: 'check', texto: 'PDI / primer servicio', permisos: PERM_CRM },
+    { to: '/posventa?tab=llamadas&tipo=presupuesto', path: '/posventa', consulta: { tab: 'llamadas', tipo: 'presupuesto' }, def: { tab: 'llamadas', tipo: '' }, icon: 'file', texto: 'Presupuestos pendientes', permisos: PERM_CRM },
+    { to: '/posventa?tab=llamadas&tipo=encuesta', path: '/posventa', consulta: { tab: 'llamadas', tipo: 'encuesta' }, def: { tab: 'llamadas', tipo: '' }, icon: 'clipboard', texto: 'Encuestas por llamar', permisos: PERM_CRM },
+    { to: '/posventa?tab=inactivos', path: '/posventa', consulta: { tab: 'inactivos' }, def: { tab: 'llamadas' }, icon: 'user', texto: 'Clientes inactivos', permisos: PERM_CRM },
+    { to: '/posventa?tab=nps', path: '/posventa', consulta: { tab: 'nps' }, def: { tab: 'llamadas' }, icon: 'trend', texto: 'Encuestas y NPS', permisos: PERM_CRM },
+    { to: '/posventa?tab=reclamos', path: '/posventa', consulta: { tab: 'reclamos' }, def: { tab: 'llamadas' }, icon: 'alert', texto: 'Reclamos', permisos: PERM_CRM },
+    { to: '/posventa?tab=retrabajos', path: '/posventa', consulta: { tab: 'retrabajos' }, def: { tab: 'llamadas' }, icon: 'wrench', texto: 'Retrabajos', permisos: PERM_CRM },
+    { to: '/posventa?tab=produccion', path: '/posventa', consulta: { tab: 'produccion' }, def: { tab: 'llamadas' }, icon: 'bar-chart', texto: 'Mi producción', permisos: PERM_CRM }
+  ] },
+  { id: 'informes', titulo: 'Informes y tableros', items: [
     { to: '/tableros', icon: 'trend', texto: 'Tableros', permisos: ['informe_financiero', 'repuesto_ver', 'repuesto_gestionar'] },
-    { to: '/informes', icon: 'bar-chart', texto: 'Informes', permisos: ['informe_financiero', 'informe_operativo', 'informe_taller'] },
-    { to: '/rendimiento', icon: 'target', texto: 'Rendimiento', permisos: ['tarea_gestionar_todas'] }
+    { to: '/rendimiento', icon: 'target', texto: 'Rendimiento', permisos: ['tarea_gestionar_todas'] },
+    { to: '/tablero-procesos?vista=indicadores', path: '/tablero-procesos', consulta: { vista: 'indicadores' }, def: { vista: 'tablero' }, icon: 'trend', texto: 'Indicadores de procesos', permisos: ['tablero_ver', 'tablero_gestionar'] },
+    { to: '/informes?tab=mensual', path: '/informes', consulta: { tab: 'mensual' }, def: { tab: 'mensual' }, icon: 'bar-chart', texto: 'Informe del taller', permisos: ['informe_financiero', 'informe_operativo', 'informe_taller'] },
+    { to: '/informes?tab=turnos', path: '/informes', consulta: { tab: 'turnos' }, def: { tab: 'mensual' }, icon: 'calendar', texto: 'Turnos y presupuestos', permisos: ['informe_financiero', 'informe_operativo'] },
+    { to: '/informes?tab=motivos', path: '/informes', consulta: { tab: 'motivos' }, def: { tab: 'mensual' }, icon: 'clipboard', texto: 'Motivos y tareas', permisos: ['informe_operativo'] },
+    { to: '/informes?tab=csi', path: '/informes', consulta: { tab: 'csi' }, def: { tab: 'mensual' }, icon: 'user', texto: 'CSI (satisfacción)', permisos: ['informe_nps'] }
   ] },
-  { titulo: 'Equipo', items: [
-    { to: '/equipo', icon: 'users', texto: 'Legajos', permisos: ['ot_ver_lista'] }
+  { id: 'administracion', titulo: 'Administración', items: [
+    { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', consulta: { vista: 'facturas' }, def: { vista: 'tablero' }, icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'] },
+    pronto('user', 'Cuentas corrientes'),
+    pronto('truck', 'Proveedores'),
+    pronto('save', 'Caja'),
+    pronto('clipboard', 'Libros contables')
   ] },
-  { titulo: 'Cumplimiento', items: [
-    { to: '/auditoria', icon: 'shield', texto: 'Auditoría', permisos: ['auditoria_ver', 'auditoria_verificar', 'os_sellar', 'os_habilitar_a', 'os_habilitar_b'] }
-  ] },
-  { titulo: 'Administración', items: [
+  { id: 'sistema', titulo: 'Sistema', items: [
+    { to: '/equipo', icon: 'users', texto: 'Legajos del personal', permisos: ['ot_ver_lista'] },
+    { to: '/auditoria', icon: 'shield', texto: 'Auditoría', permisos: ['auditoria_ver', 'auditoria_verificar', 'os_sellar', 'os_habilitar_a', 'os_habilitar_b'] },
     { to: '/admin/usuarios', icon: 'lock', texto: 'Usuarios y accesos', permisos: ['usuario_gestionar'] },
     { to: '/admin/perfiles', icon: 'shield', texto: 'Perfiles y permisos', permisos: ['usuario_gestionar'] },
     { to: '/admin/configuracion', icon: 'sliders', texto: 'Configuración', permisos: ['usuario_gestionar'] }
@@ -122,10 +165,41 @@ const GRUPOS = [
 
 const permisosUsuario = computed(() => authStore.usuario?.permisos || [])
 const puede = (lista) => lista.some(p => permisosUsuario.value.includes(p))
+// Una categoría aparece solo si el usuario tiene acceso a algo real en ella; los módulos apagados ("Pronto") la acompañan, no la abren.
 const gruposVisibles = computed(() =>
-  GRUPOS.map(g => ({ ...g, items: g.items.filter(i => puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value)) })).filter(g => g.items.length > 0))
+  GRUPOS.map(g => {
+    const reales = g.items.filter(i => !i.proximamente && puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value))
+    if (!reales.length) return { ...g, items: [] }
+    const pronto = MOSTRAR_PROXIMAMENTE ? g.items.filter(i => i.proximamente && (i.modulo !== 'repuestos' || repuestosActivo.value)) : []
+    return { ...g, items: g.items.filter(i => reales.includes(i) || pronto.includes(i)) }
+  }).filter(g => g.items.length > 0))
 
-const esActivo = (it) => it.vista ? route.path === it.path && (route.query.vista || 'tablero') === it.vista : it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
+// Una pantalla con parámetros (pestaña, tipo de llamada, vista) está activa si coinciden todos; los que faltan valen su valor por defecto.
+const esActivo = (it) => it.path
+  ? route.path === it.path && Object.entries(it.consulta).every(([k, v]) => String(route.query[k] ?? it.def?.[k] ?? '') === v)
+  : it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
+
+// ─── Avisos (números rojos) ───
+const TITULOS_AVISO = { repuestos: 'pedido(s) de repuestos esperando entrega', posventa: 'llamada(s) de posventa para hoy o atrasadas', turnos: 'turno(s) confirmado(s) esperando OT' }
+const avisoDe = (it) => {
+  if (it.badge === 'repuestos') return conConfirmacion.value && puede(['repuesto_confirmar']) ? (repuestosPendientes.value || 0) : 0
+  if (it.badge === 'posventa') return posventaHoy.value || 0
+  if (it.badge === 'turnos') return confirmadosSinOt.value || 0
+  return 0
+}
+const avisosDe = (g) => g.items.reduce((n, it) => n + avisoDe(it), 0)
+
+// ─── Categorías plegables: todas cerradas al principio; la posición queda guardada por usuario ───
+const abiertos = ref({})
+const claveMenu = computed(() => claveDeUsuario(authStore.usuario))
+const idsGrupos = GRUPOS.filter(g => g.titulo).map(g => g.id)
+const abierto = (id) => !!abiertos.value[id]
+const alternar = (id) => {
+  abiertos.value = { ...abiertos.value, [id]: !abiertos.value[id] }
+  guardarAbiertos(window.localStorage, claveMenu.value, abiertos.value)
+}
+const grupoActivo = (g) => g.items.some(it => !it.proximamente && esActivo(it))
+watch(claveMenu, (k) => { abiertos.value = leerAbiertos(window.localStorage, k, idsGrupos) }, { immediate: true })
 
 const iniciales = computed(() => {
   const n = authStore.usuario?.nombre_completo || authStore.usuario?.email || '?'
@@ -196,7 +270,21 @@ onBeforeUnmount(() => { if (pararCambios) pararCambios(); document.removeEventLi
 .side__cta:hover { background: var(--primary-dark); }
 
 .side__nav { display: flex; flex-direction: column; gap: 2px; flex: 1; }
-.side__group { margin: 14px 10px 4px; font-size: 0.68rem; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-soft); }
+.side__group {
+  display: flex; align-items: center; gap: 6px; width: 100%; margin: 10px 0 2px; padding: 7px 10px; border: 0; border-radius: 8px; background: transparent; cursor: pointer;
+  font: inherit; font-size: 0.68rem; font-weight: 650; letter-spacing: 0.09em; text-transform: uppercase; color: var(--ink-soft); text-align: left;
+}
+.side__group:hover { background: var(--ink-hover); color: var(--ink-text); }
+.side__group:focus-visible { outline: 2px solid var(--primary-text); outline-offset: 1px; }
+.side__group--on { color: var(--ink-text); }
+.side__group-text { flex: 1; }
+.side__chev { font-size: 0.95rem; transition: transform 0.15s; }
+.side__chev--open { transform: rotate(90deg); }
+.side__dot { width: 7px; height: 7px; border-radius: 50%; background: var(--primary-text); }
+.side__items { display: flex; flex-direction: column; gap: 2px; }
+.side__item--off { opacity: 0.45; cursor: default; }
+.side__item--off:hover { background: transparent; color: var(--ink-soft); }
+.side__soon { font-size: 0.95rem; flex-shrink: 0; }
 .side__item {
   position: relative; display: flex; align-items: center; gap: 11px;
   min-height: 38px; padding: 0 10px; border-radius: 8px; text-decoration: none;
@@ -246,5 +334,5 @@ onBeforeUnmount(() => { if (pararCambios) pararCambios(); document.removeEventLi
   .top__title { display: none; }
   .top__search { flex: 1 1 auto; margin-left: 0; }
 }
-@media (prefers-reduced-motion: reduce) { .side { transition: none; } }
+@media (prefers-reduced-motion: reduce) { .side, .side__chev { transition: none; } }
 </style>

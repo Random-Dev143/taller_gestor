@@ -11,8 +11,6 @@
       </div>
     </div>
 
-    <PlanillaNpsPanel />
-
     <div class="dashboard-controls">
       <div class="date-group">
         <label>Desde:</label>
@@ -398,7 +396,6 @@ import { textoClase } from '../../utils/clasesServicio.js'
 import TableroOperativo from '../informes/TableroOperativo.vue'
 import BotonExportar from './BotonExportar.vue'
 import { hojaAutomatica, hojaDeResumen } from '../../utils/exportar.js'
-import PlanillaNpsPanel from '../informes/PlanillaNpsPanel.vue'
 
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, LineElement, PointElement, ArcElement)
 

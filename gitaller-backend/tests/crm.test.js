@@ -341,3 +341,26 @@ describe('producción por persona', () => {
         expect((await get('/api/crm/personas', { token })).data.length).toBeGreaterThanOrEqual(1);
     });
 });
+
+describe('seguimiento de los presupuestos numerados (módulo Presupuestos)', () => {
+    const cuerpo = (extra = {}) => ({ cliente: `Cliente Pres ${sufijo}`, telefono: '3794000000', unidad: 'Daily 70C16', patente: `PZ${sufijo}`, descripcion: 'Cambio de embrague', items: [{ tipo: 'repuesto', detalle: 'Embrague', cantidad: 1, precio_unitario: 1500 }], ...extra });
+    test('enviado y sin respuesta genera la llamada; al aprobarse se cierra sola', async () => {
+        const r = await post('/api/presupuestos', cuerpo(), { token });
+        expect(r.status).toBe(200);
+        const id = r.data.id;
+        // Solicitado todavía no genera llamada: falta enviarlo.
+        expect((await seguimientos('tipo=presupuesto')).filter(s => s.datos.presupuesto_id === id)).toHaveLength(0);
+        expect((await post(`/api/presupuestos/${id}/estado`, { estado: 'enviado' }, { token })).status).toBe(200);
+        const lista = (await seguimientos('tipo=presupuesto')).filter(s => s.datos.presupuesto_id === id);
+        expect(lista).toHaveLength(1);
+        expect(lista[0]).toMatchObject({ tipo: 'presupuesto', cliente: `CLIENTE PRES ${sufijo}`, telefono: '3794000000', estado: 'pendiente', patente: `PZ${sufijo}` });
+        expect(lista[0].datos).toMatchObject({ monto: 1500, version: 1 });
+        // Sigue pendiente en una segunda sincronización (no se duplica ni se cierra sola).
+        expect((await seguimientos('tipo=presupuesto')).filter(s => s.datos.presupuesto_id === id)).toHaveLength(1);
+        expect((await post(`/api/presupuestos/${id}/estado`, { estado: 'aprobado' }, { token })).status).toBe(200);
+        expect((await seguimientos('tipo=presupuesto')).filter(s => s.datos.presupuesto_id === id)).toHaveLength(0);
+        const cerrado = (await seguimientos('tipo=presupuesto&estado=cerrado')).filter(s => s.datos.presupuesto_id === id);
+        expect(cerrado).toHaveLength(1);
+        expect(cerrado[0].resultado).toBe('Presupuesto respondido');
+    });
+});

@@ -25,7 +25,7 @@
           <template v-else>Sin servicio registrado: se cuenta desde la entrega ({{ fechaCorta(s.datos.base) }}).</template>
           <template v-if="s.datos.km_dia"> Hace unos {{ s.datos.km_dia }} km por día.</template>
         </li>
-        <li v-if="s.tipo === 'presupuesto'">Presupuesto pendiente<template v-if="s.datos.monto"> por {{ moneda(s.datos.monto) }}</template>, sin turno ni orden de trabajo abierta.</li>
+        <li v-if="s.tipo === 'presupuesto'">Presupuesto<template v-if="s.datos.numero"> <strong>{{ String(s.datos.numero).padStart(8, '0') }}-{{ s.datos.version }}</strong></template> pendiente<template v-if="s.datos.monto"> por {{ moneda(s.datos.monto) }}</template>, sin turno ni orden de trabajo abierta.</li>
         <li v-if="s.tipo === 'encuesta'">Servicio controlado en la OT <strong>{{ s.ot }}</strong>. Llamar para saber cómo fue la atención.</li>
         <li v-if="s.tipo === 'inactivo'">
           Hace <strong>{{ s.datos.meses_sin_venir }} meses</strong> que no viene (última visita {{ fechaCorta(s.datos.ultima_visita) }}).

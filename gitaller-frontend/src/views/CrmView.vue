@@ -2,7 +2,7 @@
   <div class="crm">
     <header class="crm__cab">
       <div>
-        <h1>Posventa</h1>
+        <h1>CRM y posventa</h1>
         <p class="sub">Llamadas a clientes, encuestas de satisfacción, reclamos, retrabajos y lo que produjo cada persona.</p>
       </div>
       <div v-if="resumen" class="crm__resumen">
@@ -48,7 +48,8 @@ const tabs = [
 const valida = (t) => (tabs.some(x => x.clave === t) ? t : 'llamadas')
 const tab = ref(valida(route.query.tab))
 const resumen = ref(null)
-const ir = (t) => router.replace({ query: { ...route.query, tab: t } })
+// Al cambiar de pestaña se deja el tipo de llamada (es de la pestaña Llamadas).
+const ir = (t) => router.replace({ query: { tab: t } })
 watch(() => route.query.tab, (t) => { tab.value = valida(t) })
 </script>
 

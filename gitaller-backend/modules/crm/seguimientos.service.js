@@ -67,10 +67,31 @@ async function sincronizarPresupuestos(cfg, hoy) {
         await run(`INSERT OR IGNORE INTO seguimientos (tipo, clave, cliente_id, patente, ot, turno_id, documento_id, fecha_objetivo, datos) VALUES ('presupuesto', ?, ?, ?, ?, ?, ?, ?, ?)`,
             [`presupuesto:${d.id}`, u ? u.cliente_id : null, d.patente, d.ot, d.turno_id, d.id, f.utcALocal(d.subido_en, cfg.crm_presupuesto_horas), JSON.stringify({ monto: d.monto })]);
     }
+    // Presupuestos numerados (módulo Presupuestos) enviados y sin respuesta: misma llamada a las N horas del envío.
+    // Solo la última versión de cada número; si la unidad ya tiene turno u OT abierta no hace falta llamar.
+    const nums = await all(
+        `SELECT p.id, p.numero, p.version, p.cliente, p.telefono, p.patente, p.turno_id, p.monto_total, p.enviado_en
+         FROM presupuestos p
+         WHERE p.estado = 'enviado' AND p.enviado_en IS NOT NULL
+           AND p.version = (SELECT MAX(x.version) FROM presupuestos x WHERE x.numero = p.numero)`);
+    for (const n of nums) {
+        if (n.patente && activas.has(n.patente)) continue;
+        const u = n.patente ? await get(`SELECT cliente_id FROM unidades WHERE patente = ?`, [n.patente]) : null;
+        const datos = JSON.stringify({ monto: n.monto_total, presupuesto_id: n.id, numero: n.numero, version: n.version, cliente: n.cliente, telefono: n.telefono });
+        await run(`INSERT OR IGNORE INTO seguimientos (tipo, clave, cliente_id, patente, turno_id, fecha_objetivo, datos) VALUES ('presupuesto', ?, ?, ?, ?, ?, ?)`,
+            [`presupuesto-n:${n.id}`, u ? u.cliente_id : null, n.patente || null, n.turno_id, f.utcALocal(n.enviado_en, cfg.crm_presupuesto_horas), datos]);
+    }
     // Respondido o dado de baja → cerrar.
     await run(`UPDATE seguimientos SET estado = 'cerrado', resultado = 'Presupuesto respondido', cerrado_en = CURRENT_TIMESTAMP, cerrado_por = 'sistema'
-               WHERE tipo = 'presupuesto' AND estado IN ('pendiente','agendado')
+               WHERE tipo = 'presupuesto' AND documento_id IS NOT NULL AND estado IN ('pendiente','agendado')
                  AND NOT EXISTS (SELECT 1 FROM ot_documentos d WHERE d.id = seguimientos.documento_id AND d.estado_presupuesto = 'pendiente' AND d.borrado_en IS NULL)`);
+}
+
+async function cerrarPresupuestosNumerados() {
+    await run(`UPDATE seguimientos SET estado = 'cerrado', resultado = 'Presupuesto respondido', cerrado_en = CURRENT_TIMESTAMP, cerrado_por = 'sistema'
+               WHERE tipo = 'presupuesto' AND documento_id IS NULL AND clave LIKE 'presupuesto-n:%' AND estado IN ('pendiente','agendado')
+                 AND NOT EXISTS (SELECT 1 FROM presupuestos p WHERE p.id = json_extract(seguimientos.datos, '$.presupuesto_id') AND p.estado = 'enviado'
+                                   AND p.version = (SELECT MAX(x.version) FROM presupuestos x WHERE x.numero = p.numero))`);
 }
 
 // Si la unidad ya tiene turno u OT abierta, la llamada deja de hacer falta; si el turno se cae, vuelve a la lista.
@@ -103,6 +124,7 @@ async function sincronizar({ forzar = false } = {}) {
             const cfg = await configModulos.leer(), hoy = f.hoy();
             await sincronizarServicios(cfg, hoy);
             await sincronizarPresupuestos(cfg, hoy);
+            await cerrarPresupuestosNumerados();
             for (const g of generadoresExtra) await g(cfg, hoy);
             await reconciliarAgenda(hoy);
             ultimaSync = Date.now();
@@ -119,7 +141,7 @@ const decorar = (s) => {
 };
 
 const SELECT_BASE = `
-    SELECT s.*, c.nombre AS cliente, COALESCE(NULLIF(u.telefono,''), (SELECT u2.telefono FROM unidades u2 WHERE u2.cliente_id = s.cliente_id AND u2.telefono != '' ORDER BY u2.id DESC LIMIT 1), NULLIF(c.telefono,''), '') AS telefono, u.unidad,
+    SELECT s.*, COALESCE(c.nombre, json_extract(s.datos, '$.cliente')) AS cliente, COALESCE(NULLIF(u.telefono,''), (SELECT u2.telefono FROM unidades u2 WHERE u2.cliente_id = s.cliente_id AND u2.telefono != '' ORDER BY u2.id DESC LIMIT 1), NULLIF(c.telefono,''), NULLIF(json_extract(s.datos, '$.telefono'), ''), '') AS telefono, u.unidad,
            TRIM(COALESCE(u.contacto_nombre,'') || ' ' || COALESCE(u.contacto_apellido,'')) AS contacto
     FROM seguimientos s LEFT JOIN clientes c ON c.id = s.cliente_id LEFT JOIN unidades u ON u.patente = s.patente`;
 

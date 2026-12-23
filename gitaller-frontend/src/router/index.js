@@ -53,7 +53,7 @@ const routes = [
       { path: 'unidades/:patente', name: 'legajo-unidad', component: () => import('../views/LegajoUnidadView.vue'),
         meta: { title: 'Legajo de la unidad', anyPermission: ['agenda_ver', 'agenda_gestionar', 'turno_ver', 'turno_gestionar', 'ot_ver_detalle'] } },
       { path: 'informes', name: 'informes', component: () => import('../views/InformesView.vue'),
-        meta: { title: 'Informes', anyPermission: ['informe_financiero', 'informe_operativo', 'informe_taller'] } },
+        meta: { title: 'Informes', anyPermission: ['informe_financiero', 'informe_operativo', 'informe_taller', 'informe_nps'] } },
       { path: 'rendimiento', name: 'rendimiento', component: () => import('../components/jefe/TableroRendimiento.vue'),
         meta: { title: 'Rendimiento del taller', anyPermission: ['tarea_gestionar_todas'] } },
       { path: 'equipo', name: 'equipo', component: () => import('../components/asesor/AdminLegajos.vue'),
