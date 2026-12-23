@@ -1,6 +1,6 @@
 [package]
 name = "GiTalelr"
-version = "0.2.4"
+version = "1.0.0"
 description = "Gestor integral de taller"
 authors = ["Facundo Rua"]
 license = ""

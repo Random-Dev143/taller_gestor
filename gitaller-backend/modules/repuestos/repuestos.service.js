@@ -127,27 +127,31 @@ async function exigirControlStock() {
     if (!(await configModulos.leer()).repuestos_control_stock) throw err(409, 'El control de stock está desactivado en Configuración: no se pueden cargar ni ajustar existencias.');
 }
 
-async function ingresar(catalogoId, d = {}, usuario) {
-    exigirUsuario(usuario);
-    await exigirControlStock();
+// Núcleo del ingreso: sin transacción propia, para poder usarlo dentro de otra (recepciones, inventario físico).
+// Devuelve { pieza, lote_id, movimiento_id }.
+async function ingresarDentro(catalogoId, d = {}, usuario) {
     const cantidad = num(d.cantidad);
     if (!(cantidad > 0)) throw err(400, 'La cantidad tiene que ser mayor a 0.');
     const tipo = d.tipo || 'Ingreso_Manual';
     if (!TIPOS_INGRESO.includes(tipo)) throw err(400, `Tipo de ingreso inválido. Permitidos: ${TIPOS_INGRESO.join(', ')}.`);
     if (tipo === 'Ajuste_Positivo' && !String(d.motivo || '').trim()) throw err(400, 'Un ajuste de stock necesita el motivo.');
-    return withTransaction(async () => {
-        const p = await obtenerPieza(catalogoId);
-        if (p.estado !== 'Activo') throw err(409, 'La pieza está inactiva.');
-        const costo = Number.isFinite(num(d.costo_unitario)) ? num(d.costo_unitario) : p.costo_actual;
-        if (!(costo >= 0)) throw err(400, 'El costo no puede ser negativo.');
-        const precio = costo === p.costo_actual ? p.precio_venta_actual : precioDesde(costo, p.margen_ganancia);
-        const saldo = r3(p.stock_actual + cantidad);
-        const lote = await run(`INSERT INTO inventario_lotes (catalogo_id, movimiento_ingreso_id, cantidad_inicial, cantidad_disponible, costo_unitario) VALUES (?, 0, ?, ?, ?)`, [catalogoId, cantidad, cantidad, costo]);
-        const mov = await registrarMovimiento({ catalogo_id: catalogoId, lote_id: lote.lastID, tipo, cantidad, costo_unitario: costo, precio_venta: precio, saldo, referencia: d.referencia?.trim() || null, motivo: d.motivo?.trim() || null }, usuario);
-        await run(`UPDATE inventario_lotes SET movimiento_ingreso_id = ? WHERE id = ?`, [mov, lote.lastID]);
-        await run(`UPDATE catalogo_repuestos SET stock_actual = ?, costo_actual = ?, precio_venta_actual = ?, fecha_ultimo_ingreso = CURRENT_TIMESTAMP, fecha_ultima_actualizacion = CURRENT_TIMESTAMP WHERE id = ?`, [saldo, costo, precio, catalogoId]);
-        return obtenerPieza(catalogoId);
-    });
+    const p = await obtenerPieza(catalogoId);
+    if (p.estado !== 'Activo') throw err(409, 'La pieza está inactiva.');
+    const costo = Number.isFinite(num(d.costo_unitario)) ? num(d.costo_unitario) : p.costo_actual;
+    if (!(costo >= 0)) throw err(400, 'El costo no puede ser negativo.');
+    const precio = costo === p.costo_actual ? p.precio_venta_actual : precioDesde(costo, p.margen_ganancia);
+    const saldo = r3(p.stock_actual + cantidad);
+    const lote = await run(`INSERT INTO inventario_lotes (catalogo_id, movimiento_ingreso_id, cantidad_inicial, cantidad_disponible, costo_unitario) VALUES (?, 0, ?, ?, ?)`, [catalogoId, cantidad, cantidad, costo]);
+    const mov = await registrarMovimiento({ catalogo_id: catalogoId, lote_id: lote.lastID, tipo, cantidad, costo_unitario: costo, precio_venta: precio, saldo, referencia: d.referencia?.trim() || null, motivo: d.motivo?.trim() || null }, usuario);
+    await run(`UPDATE inventario_lotes SET movimiento_ingreso_id = ? WHERE id = ?`, [mov, lote.lastID]);
+    await run(`UPDATE catalogo_repuestos SET stock_actual = ?, costo_actual = ?, precio_venta_actual = ?, fecha_ultimo_ingreso = CURRENT_TIMESTAMP, fecha_ultima_actualizacion = CURRENT_TIMESTAMP WHERE id = ?`, [saldo, costo, precio, catalogoId]);
+    return { pieza: await obtenerPieza(catalogoId), lote_id: lote.lastID, movimiento_id: mov };
+}
+
+async function ingresar(catalogoId, d = {}, usuario) {
+    exigirUsuario(usuario);
+    await exigirControlStock();
+    return withTransaction(async () => (await ingresarDentro(catalogoId, d, usuario)).pieza);
 }
 
 // Saca `cantidad` de los lotes más viejos primero. Devuelve de qué lotes salió. Debe correr dentro de una transacción.
@@ -167,23 +171,25 @@ async function consumirFIFO(catalogoId, cantidad) {
 }
 
 // Baja de stock que no va a una OT (rotura, vencimiento, diferencia de inventario). Siempre con motivo.
-async function ajustarNegativo(catalogoId, d = {}, usuario) {
-    exigirUsuario(usuario);
-    await exigirControlStock();
+async function ajustarNegativoDentro(catalogoId, d = {}, usuario) {
     const cantidad = num(d.cantidad);
     if (!(cantidad > 0)) throw err(400, 'La cantidad tiene que ser mayor a 0.');
     if (!String(d.motivo || '').trim()) throw err(400, 'Un ajuste de stock necesita el motivo.');
-    return withTransaction(async () => {
-        const p = await obtenerPieza(catalogoId);
-        const usados = await consumirFIFO(catalogoId, cantidad);
-        let saldo = p.stock_actual;
-        for (const u of usados) {
-            saldo = r3(saldo - u.cantidad);
-            await registrarMovimiento({ catalogo_id: catalogoId, lote_id: u.lote_id, tipo: 'Ajuste_Negativo', cantidad: u.cantidad, costo_unitario: u.costo_unitario, precio_venta: p.precio_venta_actual, saldo, referencia: d.referencia?.trim() || null, motivo: d.motivo.trim() }, usuario);
-        }
-        await run(`UPDATE catalogo_repuestos SET stock_actual = ?, fecha_ultima_actualizacion = CURRENT_TIMESTAMP WHERE id = ?`, [saldo, catalogoId]);
-        return obtenerPieza(catalogoId);
-    });
+    const p = await obtenerPieza(catalogoId);
+    const usados = await consumirFIFO(catalogoId, cantidad);
+    let saldo = p.stock_actual;
+    for (const u of usados) {
+        saldo = r3(saldo - u.cantidad);
+        await registrarMovimiento({ catalogo_id: catalogoId, lote_id: u.lote_id, tipo: 'Ajuste_Negativo', cantidad: u.cantidad, costo_unitario: u.costo_unitario, precio_venta: p.precio_venta_actual, saldo, referencia: d.referencia?.trim() || null, motivo: d.motivo.trim() }, usuario);
+    }
+    await run(`UPDATE catalogo_repuestos SET stock_actual = ?, fecha_ultima_actualizacion = CURRENT_TIMESTAMP WHERE id = ?`, [saldo, catalogoId]);
+    return obtenerPieza(catalogoId);
+}
+
+async function ajustarNegativo(catalogoId, d = {}, usuario) {
+    exigirUsuario(usuario);
+    await exigirControlStock();
+    return withTransaction(() => ajustarNegativoDentro(catalogoId, d, usuario));
 }
 
 async function kardex(catalogoId, { limite = 100 } = {}) {
@@ -440,6 +446,6 @@ async function resumenPendientes() {
 }
 
 module.exports = {
-    buscar, obtenerPieza, crearPieza, actualizarPieza, ingresar, ajustarNegativo, kardex, stockBajo,
+    buscar, obtenerPieza, crearPieza, actualizarPieza, ingresar, ingresarDentro, ajustarNegativo, ajustarNegativoDentro, exigirControlStock, registrarMovimiento, kardex, stockBajo, err,
     solicitar, confirmar, completarCodigo, rechazar, anular, listarPorOt, pendientes, resumenPendientes, recalcularMontosOT
 };

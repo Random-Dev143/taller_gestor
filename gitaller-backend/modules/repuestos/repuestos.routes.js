@@ -20,6 +20,9 @@ router.use(async (req, res, next) => {
     } catch (e) { next(e); }
 });
 
+// Códigos/escáner, ubicaciones, etiquetas, recepciones, proveedores e inventario físico.
+router.use(require('./almacen.routes'));
+
 const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
