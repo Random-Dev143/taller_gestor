@@ -27,7 +27,13 @@ function responder500(res, origen, e, req) {
     console.error(`⚠️ ${origen}:`, e);
     registrar(origen, req, e);
     const motivo = String((e && e.message) || '').replace(/\s+/g, ' ').slice(0, 200);
-    return res.status(500).json({ error: motivo ? `Error interno del servidor: ${motivo}` : 'Error interno del servidor.' });
+    // Si la base no terminó de actualizarse, esa es la causa de fondo (tablas o columnas que faltan).
+    let fondo = '';
+    try {
+        const f = require('../db/migrator').estado.fallida;
+        if (f) fondo = ` — La base no terminó de actualizarse: falló la migración ${f.id} (${String(f.mensaje).replace(/\s+/g, ' ').slice(0, 160)}).`;
+    } catch (_) { /* sin dato */ }
+    return res.status(500).json({ error: motivo ? `Error interno del servidor: ${motivo}${fondo}` : `Error interno del servidor.${fondo}` });
 }
 
 module.exports = { responder500, registrar, archivoLog };

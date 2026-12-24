@@ -54,12 +54,19 @@
             <span v-if="ot.espera_tipo" :class="['tag', 'tag-espera', { 'tag-espera--vencida': ot.espera_vencida }]"
                   :title="textoEsperaOt(ot)"><AppIcon :name="ot.espera_vencida ? 'alert' : 'clock'" /> {{ chipEspera(ot) }}</span>
             <span v-if="ot.es_garantia" class="tag">Garantía</span>
-            <span v-if="ot.controlada" class="tag tag--ok"><AppIcon name="check" /> Controlada</span>
+            <span v-if="ot.controlada && !ot.entregada_en" class="tag tag--ok"><AppIcon name="check" /> Controlada</span>
+            <span v-if="ot.entregada_en" class="tag tag--entregada">Entregada</span>
+            <span v-if="ot.factura_nro" class="tag tag--facturada" :title="`Factura ${ot.factura_nro}`">Facturada</span>
+            <span v-else-if="ot.controlada && ot.cuenta_corriente" class="tag tag--cc" title="El cliente tiene cuenta corriente: se factura después">C/C</span>
           </td>
 
           <td class="actions-cell" data-label="" @click.stop>
-            <button v-if="esJefe && !ot.controlada && !ot.anulada && can('ot_controlar')" class="btn btn-sm btn-ok" @click="$emit('control-ot', ot.ot)"><AppIcon name="check" /> Controlar</button>
-            <button v-if="ot.controlada && !ot.anulada && ot.estado_actual === 'Finalizada' && can('factura_cargar')" class="btn btn-sm btn-primary" title="Cuenta corriente, importes, factura y entrega" @click="facturarOt = ot.ot"><AppIcon name="file" /> Facturar</button>
+            <template v-for="et in [etapaOt(ot, can, esJefe)]" :key="ot.ot">
+              <button v-if="et" type="button" :class="['btn btn-sm btn-etapa', `btn-etapa--${et.color}`, { 'btn-etapa--sin-permiso': !et.habilitado }]"
+                      :aria-disabled="!et.habilitado" :disabled="entregando === ot.ot" :title="tituloEtapa(et)" @click="pasoEtapa(ot, et)">
+                <AppIcon :name="et.clave === 'controlar' ? 'check' : 'file'" /> {{ et.texto }}
+              </button>
+            </template>
             <button v-if="hayAccionesMenu(ot)" type="button" class="btn btn-ghost btn-icon btn-sm btn-menu"
                     :aria-label="`Más acciones de la OT ${ot.ot}`" aria-haspopup="menu" :aria-expanded="menu && menu.ot.ot === ot.ot ? 'true' : 'false'"
                     @click.stop="abrirMenu(ot, $event)">
@@ -112,6 +119,8 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useResumen } from '../../composables/useResumen'
 import ModalFacturar from '../tablero/ModalFacturar.vue'
+import { etapaOt } from '../../utils/facturacion'
+import { nombrePermiso } from '../../utils/nombresPermisos'
 const props = defineProps({
   data: { type: Array, required: true },
   esJefe: { type: Boolean, default: false },
@@ -169,6 +178,24 @@ const cantidadColumnas = computed(() => columnas.length + 1)
 const facturarOt = ref(null)
 const { refrescarResumen } = useResumen()
 const alCambiarFactura = () => { refrescarResumen(); emit('refrescar') }
+
+// Botón de paso (Controlar / Facturar / Entregar): sin el permiso del paso queda gris, con el color del paso como marca de en qué estado está.
+const entregando = ref(null)
+const tituloEtapa = (et) => et.habilitado ? ({ controlar: 'Controlar la OT', facturar: 'Cuenta corriente, importes, factura y entrega', entregar: 'Entregar la unidad al cliente' })[et.clave]
+  : `Paso pendiente: ${et.texto.toLowerCase()}. Necesita el permiso «${et.permisos.map(nombrePermiso).join('» o «')}»${et.clave === 'controlar' ? ' (jefe de taller)' : ''}.`
+const pasoEtapa = async (ot, et) => {
+  if (!et.habilitado) { toast.error(tituloEtapa(et)); return }
+  if (et.clave === 'controlar') return emit('control-ot', ot.ot)
+  if (et.clave === 'facturar') { facturarOt.value = ot.ot; return }
+  if (!confirm(`¿Entregar la unidad de la OT ${ot.ot} a ${ot.cliente}?${ot.factura_nro ? '' : '\n\nEl cliente tiene cuenta corriente: queda pendiente facturar.'}`)) return
+  entregando.value = ot.ot
+  try {
+    await fetchJSON(`/tablero/facturas/${encodeURIComponent(ot.ot)}/entregar`, { method: 'POST', body: '{}' })
+    toast.success(`OT ${ot.ot} entregada`)
+    refrescarResumen(); emit('refrescar')
+  } catch (err) { toast.error(errMsg(err)) }
+  finally { entregando.value = null }
+}
 
 const iconoOrden = (key) => props.sortBy !== key ? 'sort' : (props.sortDir === 'asc' ? 'chevron-up' : 'chevron-down')
 
@@ -293,6 +320,20 @@ const abrirFila = (ot) => { if (can('ot_ver_detalle')) emit('view-detail', ot.ot
 
 .actions-cell { white-space: nowrap; text-align: right; }
 .actions-cell .btn + .btn { margin-left: 4px; }
+/* Pasos de la OT: verde = controlar, violeta = facturar, azul = entregar. Sin permiso: gris (conserva una franja del color del paso). */
+.btn-etapa { color: #fff; border: 1px solid transparent; border-left-width: 4px; font-weight: 650; }
+.btn-etapa--verde { background: #16a34a; border-color: #16a34a; }
+.btn-etapa--violeta { background: #7c3aed; border-color: #7c3aed; }
+.btn-etapa--azul { background: #2563eb; border-color: #2563eb; }
+.btn-etapa:hover { filter: brightness(1.1); }
+.btn-etapa--sin-permiso { background: var(--border-soft); color: var(--muted); cursor: not-allowed; filter: none; }
+.btn-etapa--sin-permiso.btn-etapa--verde { border-color: var(--border-soft); border-left-color: #16a34a; }
+.btn-etapa--sin-permiso.btn-etapa--violeta { border-color: var(--border-soft); border-left-color: #7c3aed; }
+.btn-etapa--sin-permiso.btn-etapa--azul { border-color: var(--border-soft); border-left-color: #2563eb; }
+.btn-etapa--sin-permiso:hover { filter: none; }
+.tag--facturada { background: rgba(124, 58, 237, .2); color: #a78bfa; }
+.tag--entregada { background: rgba(37, 99, 235, .2); color: #60a5fa; }
+.tag--cc { background: rgba(245, 158, 11, .2); color: #fbbf24; }
 .btn-menu { color: var(--text-soft); }
 
 /* Filas con estado: barra de color a la izquierda + tinte suave (sin !important) */

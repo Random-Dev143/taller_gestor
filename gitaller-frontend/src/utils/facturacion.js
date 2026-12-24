@@ -25,3 +25,18 @@ export function totales(filas) {
   const suma = (arr) => Math.round(arr.reduce((t, f) => t + (Number(f.monto_total) || 0), 0) * 100) / 100
   return { por_facturar: suma((filas || []).filter((f) => !f.facturada && f.controlada)), facturado: suma((filas || []).filter((f) => f.facturada)) }
 }
+
+// Paso que sigue para una OT en la vista del taller: controlar (verde) → facturar (violeta) o entregar (azul).
+//   · Sin controlar: Controlar.  · Controlada sin factura y sin C/C: Facturar.  · Con C/C o ya facturada: Entregar.
+//   · Entregada con C/C y sin factura: Facturar (queda pendiente).  · Entregada y facturada: no hay más pasos.
+// `ot` trae controlada, cuenta_corriente, factura_nro y entregada_en (GET /ordenes). `can` dice si el usuario tiene un permiso.
+// Si falta el permiso del paso, `habilitado` es false: el botón se muestra gris pero conserva el color del paso para saber en qué estado está.
+export function etapaOt(ot, can, esJefe = true) {
+  if (!ot || ot.anulada) return null
+  const facturada = !!ot.factura_nro, cc = !!ot.cuenta_corriente, entregada = !!ot.entregada_en
+  const permiso = (lista) => lista.some((p) => can(p))
+  if (!ot.controlada) return { clave: 'controlar', texto: 'Controlar', color: 'verde', habilitado: !!esJefe && can('ot_controlar'), permisos: ['ot_controlar'] }
+  if (entregada) return facturada ? null : { clave: 'facturar', texto: 'Facturar', color: 'violeta', habilitado: can('factura_cargar'), permisos: ['factura_cargar'] }
+  if (facturada || cc) return { clave: 'entregar', texto: 'Entregar', color: 'azul', habilitado: permiso(['tablero_gestionar', 'factura_cargar']), permisos: ['tablero_gestionar', 'factura_cargar'] }
+  return { clave: 'facturar', texto: 'Facturar', color: 'violeta', habilitado: can('factura_cargar'), permisos: ['factura_cargar'] }
+}

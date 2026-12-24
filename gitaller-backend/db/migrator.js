@@ -2,6 +2,10 @@ const fs = require('fs');
 const path = require('path');
 const { db, run, all, get, withTransaction } = require('./connection');
 
+// Si una migración falla, el arranque sigue (config/database.js solo lo imprime) pero la base queda a medio actualizar: acá se guarda
+// cuál fue y por qué, para dejarlo en errores.log y mostrarlo en los errores internos en vez de fallar en silencio.
+const estado = { fallida: null };
+
 async function ensureMigrationsTable() {
     await run(`CREATE TABLE IF NOT EXISTS schema_migrations (
         id TEXT PRIMARY KEY,
@@ -48,9 +52,11 @@ async function migrar() {
             console.log(`✅ Migración aplicada: ${id}`);
         } catch (error) {
             console.error(`❌ Error en migración ${id}:`, error.message);
+            estado.fallida = { id, mensaje: String(error.message || error) };
+            try { require('../services/errores').registrar(`MIGRACIÓN ${id} FALLÓ`, null, error); } catch (_) { /* el registro nunca debe tapar el error original */ }
             throw error;
         }
     }
 }
 
-module.exports = { migrar };
+module.exports = { migrar, estado };

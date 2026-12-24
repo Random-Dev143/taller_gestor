@@ -22,3 +22,23 @@ test('un error interno queda registrado y muestra el motivo', () => {
         jest.restoreAllMocks();
     }
 });
+
+test('si una migración falló, el error interno lo dice', () => {
+    const migrator = require('../db/migrator');
+    const { responder500 } = require('../services/errores');
+    jest.spyOn(console, 'error').mockImplementation(() => {});
+    const previo = process.env.APPDATA;
+    process.env.APPDATA = fs.mkdtempSync(path.join(os.tmpdir(), 'gitaller-err-'));
+    migrator.estado.fallida = { id: '049_finanzas', mensaje: 'SQLITE_ERROR: boom' };
+    try {
+        let cuerpo;
+        const res = { status() { return this; }, json(b) { cuerpo = b; return this; } };
+        responder500(res, 'presupuestos', new Error('no such table: fin_config'), null);
+        expect(cuerpo.error).toContain('no such table: fin_config');
+        expect(cuerpo.error).toContain('falló la migración 049_finanzas (SQLITE_ERROR: boom)');
+    } finally {
+        migrator.estado.fallida = null;
+        process.env.APPDATA = previo;
+        jest.restoreAllMocks();
+    }
+});

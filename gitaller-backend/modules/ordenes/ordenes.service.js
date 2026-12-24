@@ -98,7 +98,9 @@ async function listar(query) {
         : `ORDER BY CAST(o.ot AS INTEGER) DESC, o.fecha_apertura DESC`;
 
     const sql = `
-        SELECT o.*, u.unidad, c.nombre AS cliente, l.nombre AS nombre_asesor,
+        SELECT o.*, u.unidad, c.nombre AS cliente, l.nombre AS nombre_asesor, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
+               (SELECT NULLIF(f.factura_nro, '') FROM ot_facturacion f WHERE f.ot = o.ot) AS factura_nro,
+               (SELECT f.entregada_en FROM ot_facturacion f WHERE f.ot = o.ot) AS entregada_en,
                (SELECT leg.nombre FROM asignaciones a JOIN legajos leg ON a.legajo_mecanico = leg.legajo WHERE a.ot = o.ot ORDER BY a.id DESC LIMIT 1) AS mecanico,
                (SELECT COUNT(*) FROM actividades WHERE ot = o.ot AND estado != 'Finalizada') AS tareas_pendientes,
                (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) AS total_tareas,
