@@ -56,3 +56,12 @@ Migración `049_finanzas`: columnas nuevas en `clientes` y tablas `fin_config`, 
 ## PDF del presupuesto (modelo del taller)
 
 El PDF reproduce al detalle la hoja MODELO del Excel del taller: A4 vertical, mismos márgenes y proporciones de columnas, nombre de la empresa en Times New Roman azul, franjas celestes (#CCFFFF) en «PRESUPUESTO / N° / CANTIDAD / DETALLE / P.UNIT. / IMPORTE», franja azul claro (#DCE6F1) en el total, líneas finas negras, letra Calibri 12 en negrita, los 22 renglones del modelo (los que sobran quedan en blanco) y «NOTA:» subrayado. Si hay más de 22 renglones, sigue en otra hoja repitiendo el encabezado de la tabla. El nombre de la empresa sale de Configuración › Nombre del taller y la línea de localidad (la de «SAN LUIS -CAPITAL») de Configuración › Dirección. La letra es Carlito (libre, SIL OFL), que tiene las mismas medidas que Calibri.
+
+## Presupuesto asociado a una OT
+
+- El presupuesto tiene un campo opcional **OT asociada** (`presupuestos.ot`). Tiene que existir y ser de la misma unidad (patente) que el presupuesto.
+- Al guardar con OT, o al usar **Asociar a una OT…** / **Guardar PDF en el legajo** en el detalle, o al marcar **Aprobó** / **Aprobó una parte** indicando la OT, la pantalla arma el PDF y el servidor lo guarda en el legajo digital de la OT (`POST /api/presupuestos/:id/legajo`). Aparece en el legajo de la unidad, sin descargar ni subir nada a mano.
+- Requiere el permiso `ot_documento_subir` para guardar el PDF (sin él solo se asocia) y la carpeta de documentos configurada.
+- Si la OT ya tenía un presupuesto, el nuevo entra como **revisión** con el número del presupuesto como motivo. Al aprobar, aprobar en parte o rechazar el presupuesto, el estado y el monto del documento del legajo se actualizan solos.
+- Los repuestos del presupuesto se pasan a la OT asociada sin volver a preguntar el número.
+- Migración 053: `presupuestos.ot` y `presupuestos.documento_id`.

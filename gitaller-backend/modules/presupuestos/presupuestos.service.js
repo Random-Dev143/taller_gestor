@@ -71,13 +71,24 @@ function leerCabecera(b) {
         fecha, valido_hasta: valido, cliente, cond_venta: cond,
         cuit: txt(b.cuit), domicilio: txt(b.domicilio), contacto_nombre: txt(b.contacto_nombre), telefono: txt(b.telefono), correo: txt(b.correo),
         unidad: txt(b.unidad), chasis: txt(b.chasis), patente: txt(b.patente).replace(/[^a-zA-Z0-9-]/g, '').toUpperCase(),
-        descripcion: txt(b.descripcion), ing_brutos: txt(b.ing_brutos), nota: txt(b.nota), medio: txt(b.medio)
+        descripcion: txt(b.descripcion), ing_brutos: txt(b.ing_brutos), nota: txt(b.nota), medio: txt(b.medio),
+        ot: txt(b.ot)
     };
 }
 
 const normPatente = (p) => txt(p).replace(/[^a-zA-Z0-9]/g, '').toUpperCase();
 
 // Si el cliente (y la unidad) no existen en la base, se crean con lo ingresado; si existen, solo se completan los datos vacíos.
+// La OT asociada tiene que existir y ser de la misma unidad que el presupuesto (si ambos tienen patente).
+async function validarOt(ot, patente) {
+    if (!ot) return null;
+    const o = await get(`SELECT ot, patente FROM ordenes WHERE ot = ?`, [ot]);
+    if (!o) throw fail(404, `La OT ${ot} no existe.`);
+    const pp = normPatente(patente);
+    if (pp && normPatente(o.patente) !== pp) throw fail(409, `La OT ${ot} es de la unidad ${o.patente}, no de ${pp}. Revisá el número de OT o la patente.`);
+    return o.ot;
+}
+
 async function asegurarClienteYUnidad(c) {
     let cli = await get(`SELECT id FROM clientes WHERE nombre = ?`, [c.cliente]);
     let creado = false;
@@ -156,15 +167,16 @@ async function crear(body, usuario, { numero = null, version = 1 } = {}) {
     const items = await leerItems(body.items);
     const t = totales(items);
     const asesor = txt(body.asesor_legajo) || (usuario && usuario.legajo) || null;
+    c.ot = await validarOt(c.ot, c.patente);
     return withTransaction(async () => {
         const alta = await asegurarClienteYUnidad(c);
         const n = numero ?? ((await get(`SELECT COALESCE(MAX(numero), 0) AS n FROM presupuestos`)).n + 1);
         const r = await run(
             `INSERT INTO presupuestos (numero, version, estado, fecha, valido_hasta, cliente, cuit, domicilio, contacto_nombre, telefono, correo, unidad, chasis, patente,
-                descripcion, cond_venta, ing_brutos, nota, medio, monto_mano_obra, monto_repuestos, monto_cargos_directos, monto_total, asesor_legajo, creado_por)
-             VALUES (?, ?, 'solicitado', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+                descripcion, cond_venta, ing_brutos, nota, medio, monto_mano_obra, monto_repuestos, monto_cargos_directos, monto_total, asesor_legajo, creado_por, ot)
+             VALUES (?, ?, 'solicitado', ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [n, version, c.fecha, c.valido_hasta, c.cliente, c.cuit, c.domicilio, c.contacto_nombre, c.telefono, c.correo, c.unidad, c.chasis, c.patente,
-             c.descripcion, c.cond_venta, c.ing_brutos, c.nota, c.medio, t.monto_mano_obra, t.monto_repuestos, t.monto_cargos_directos, t.monto_total, asesor, nombreUsuario(usuario)]);
+             c.descripcion, c.cond_venta, c.ing_brutos, c.nota, c.medio, t.monto_mano_obra, t.monto_repuestos, t.monto_cargos_directos, t.monto_total, asesor, nombreUsuario(usuario), c.ot || null]);
         await guardarItems(r.lastID, items);
         await evento(r.lastID, 'creado', version > 1 ? `Nueva versión (${n}-${version}).` : 'Presupuesto cargado.', nombreUsuario(usuario));
         return { status: 'Presupuesto creado', id: r.lastID, codigo: codigoDe({ numero: n, version }), monto_total: t.monto_total, ...alta };
@@ -220,12 +232,13 @@ async function actualizar(id, body, usuario) {
     const c = leerCabecera({ ...p, ...body });
     const items = await leerItems(body.items ?? p.items);
     const t = totales(items);
+    c.ot = await validarOt(c.ot, c.patente);
     await withTransaction(async () => {
         await asegurarClienteYUnidad(c);
         await run(`UPDATE presupuestos SET fecha=?, valido_hasta=?, cliente=?, cuit=?, domicilio=?, contacto_nombre=?, telefono=?, correo=?, unidad=?, chasis=?, patente=?,
-                descripcion=?, cond_venta=?, ing_brutos=?, nota=?, medio=?, monto_mano_obra=?, monto_repuestos=?, monto_cargos_directos=?, monto_total=?, actualizado_en=CURRENT_TIMESTAMP WHERE id=?`,
+                descripcion=?, cond_venta=?, ing_brutos=?, nota=?, medio=?, monto_mano_obra=?, monto_repuestos=?, monto_cargos_directos=?, monto_total=?, ot=?, actualizado_en=CURRENT_TIMESTAMP WHERE id=?`,
             [c.fecha, c.valido_hasta, c.cliente, c.cuit, c.domicilio, c.contacto_nombre, c.telefono, c.correo, c.unidad, c.chasis, c.patente,
-             c.descripcion, c.cond_venta, c.ing_brutos, c.nota, c.medio, t.monto_mano_obra, t.monto_repuestos, t.monto_cargos_directos, t.monto_total, id]);
+             c.descripcion, c.cond_venta, c.ing_brutos, c.nota, c.medio, t.monto_mano_obra, t.monto_repuestos, t.monto_cargos_directos, t.monto_total, c.ot || null, id]);
         await guardarItems(id, items);
         await evento(id, 'editado', `Presupuesto modificado (total ${t.monto_total} sin IVA).`, nombreUsuario(usuario));
     });
@@ -260,7 +273,40 @@ async function cambiarEstado(id, body, usuario) {
                  respondido_en = CASE WHEN ? IN ('aprobado','aprobado_parcial','rechazado') THEN CURRENT_TIMESTAMP ELSE respondido_en END,
                  actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`, [estado, montoAprobado, motivo, estado, estado, id]);
     await evento(id, 'estado', `${p.estado} → ${estado}${motivo ? `: ${motivo}` : ''}${estado === 'aprobado_parcial' ? ` (${montoAprobado} sin IVA)` : ''}`, nombreUsuario(usuario));
+    await sincronizarDocumento(id);
     return { status: 'Estado actualizado', id, estado };
+}
+
+// El PDF guardado en el legajo refleja cómo respondió el cliente (pendiente / aprobado / aprobado parcial / rechazado) y por cuánto.
+async function sincronizarDocumento(id) {
+    const p = await get(`SELECT estado, monto_total, monto_aprobado, documento_id FROM presupuestos WHERE id = ?`, [id]);
+    if (!p || !p.documento_id) return;
+    const est = { aprobado: 'aprobado', aprobado_parcial: 'aprobado_parcial', rechazado: 'rechazado' }[p.estado] || 'pendiente';
+    const monto = p.estado === 'aprobado' ? p.monto_total : p.estado === 'aprobado_parcial' ? p.monto_aprobado : p.monto_total;
+    await run(`UPDATE ot_documentos SET estado_presupuesto = ?, monto = ?, estado_actualizado_en = CURRENT_TIMESTAMP WHERE id = ? AND borrado_en IS NULL`, [est, monto, p.documento_id]);
+}
+
+// Asocia el presupuesto a una OT y, si viene el PDF, lo guarda en el legajo de la OT (y por lo tanto de la unidad) sin pasos manuales.
+// Si la OT ya tenía un presupuesto cargado, el nuevo entra como revisión (versión siguiente) con el número del presupuesto como motivo.
+async function guardarEnLegajo(id, body, archivo, usuario) {
+    const docs = require('../turnos/documentos.service');
+    const p = await obtener(id);
+    if (p.estado === 'anulado') throw fail(409, 'El presupuesto está anulado.');
+    const ot = await validarOt(txt(body.ot) || p.ot, p.patente);
+    if (!ot) throw fail(400, 'Indicá el número de la OT.');
+    let documentoId = null;
+    if (archivo) {
+        const previos = (await get(`SELECT COUNT(*) AS n FROM ot_documentos WHERE ot = ? AND tipo = 'presupuesto' AND borrado_en IS NULL`, [ot])).n;
+        const r = await docs.subir(ot, archivo, {
+            tipo: 'presupuesto', monto: p.monto_total, es_revision: previos > 0,
+            revision_motivo: `Presupuesto ${p.codigo}`
+        }, usuario);
+        documentoId = r.id;
+    }
+    await run(`UPDATE presupuestos SET ot = ?, documento_id = COALESCE(?, documento_id), actualizado_en = CURRENT_TIMESTAMP WHERE id = ?`, [ot, documentoId, id]);
+    await sincronizarDocumento(id);
+    await evento(id, 'ot', documentoId ? `Asociado a la OT ${ot}; PDF guardado en el legajo.` : `Asociado a la OT ${ot}.`, nombreUsuario(usuario));
+    return { status: documentoId ? 'PDF guardado en el legajo' : 'Presupuesto asociado a la OT', id, ot, documento_id: documentoId };
 }
 
 // Genera el turno con los datos del presupuesto aprobado y los deja vinculados.
@@ -290,7 +336,7 @@ async function pasarARepuestosOT(id, body, usuario) {
     const rep = require('../repuestos/repuestos.service');
     const p = await obtener(id);
     if (!['aprobado', 'aprobado_parcial'].includes(p.estado)) throw fail(409, 'Primero registrá que el cliente aprobó el presupuesto.');
-    const ot = txt(body.ot) || p.turno_ot;
+    const ot = txt(body.ot) || p.ot || p.turno_ot;
     if (!ot) throw fail(409, 'El presupuesto todavía no tiene OT: abrí la OT del turno o indicá el número.');
     const pendientes = p.items.filter((x) => x.tipo === 'repuesto' && !x.cargo_id);
     if (!pendientes.length) throw fail(409, 'No quedan repuestos por pasar a la OT.');
@@ -306,4 +352,4 @@ async function pasarARepuestosOT(id, body, usuario) {
     return { status: 'Repuestos pasados a la OT', ot, pasados };
 }
 
-module.exports = { pasarARepuestosOT, buscarClientes, crear, obtener, listar, resumen, actualizar, nuevaVersion, cambiarEstado, generarTurno, ESTADOS, TIPOS_ITEM };
+module.exports = { guardarEnLegajo, pasarARepuestosOT, buscarClientes, crear, obtener, listar, resumen, actualizar, nuevaVersion, cambiarEstado, generarTurno, ESTADOS, TIPOS_ITEM };

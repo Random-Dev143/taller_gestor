@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const svc = require('./presupuestos.service');
+const { recibirPdf } = require('../turnos/recibir-pdf');
 
 const ver = requireAuth(['turno_ver', 'turno_gestionar']);
 const gestionar = requireAuth(['turno_gestionar']);
@@ -30,6 +31,11 @@ router.put('/:id', gestionar, manejar((req) => svc.actualizar(Number(req.params.
 router.post('/:id/version', gestionar, manejar((req) => svc.nuevaVersion(Number(req.params.id), req.usuario)));
 router.post('/:id/estado', gestionar, manejar((req) => svc.cambiarEstado(Number(req.params.id), req.body || {}, req.usuario)));
 router.post('/:id/turno', gestionar, manejar((req) => svc.generarTurno(Number(req.params.id), req.body || {}, req.usuario)));
+// Asocia a una OT y guarda el PDF (generado por la pantalla) en el legajo de la OT/unidad. `archivo` es opcional: sin PDF solo asocia.
+router.post('/:id/legajo', gestionar, recibirPdf, manejar((req) => {
+    if (req.file && !(req.usuario.permisos || []).includes('ot_documento_subir')) throw Object.assign(new Error('No tenés permiso para guardar documentos en el legajo de la OT.'), { status: 403 });
+    return svc.guardarEnLegajo(Number(req.params.id), req.body || {}, req.file, req.usuario);
+}));
 router.post('/:id/pasar-a-ot', gestionar, manejar((req) => svc.pasarARepuestosOT(Number(req.params.id), req.body || {}, req.usuario)));
 
 module.exports = router;

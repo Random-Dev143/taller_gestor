@@ -59,6 +59,7 @@
             <label class="campo">Unidad<input v-model="form.unidad" class="form-control" placeholder="IVECO TECTOR" /></label>
             <label class="campo">Dominio (patente)<input v-model="form.patente" class="form-control" autocomplete="off" @input="buscarCliente(form.patente)" @blur="cerrarSugeridos" /></label>
             <label class="campo">Chasis<input v-model="form.chasis" class="form-control" /></label>
+            <label class="campo">OT asociada <small class="sub">(opcional: el PDF se guarda solo en el legajo de la unidad)</small><input v-model="form.ot" class="form-control" autocomplete="off" inputmode="numeric" placeholder="N.º de la OT ya abierta" /></label>
             <label class="campo g3">Descripción del trabajo<input v-model="form.descripcion" class="form-control" placeholder="SUSTITUCIÓN DE COMPRESOR" /></label>
             <label class="campo">Fecha<input v-model="form.fecha" class="form-control" type="date" required /></label>
             <label class="campo">Válido hasta<input v-model="form.valido_hasta" class="form-control" type="date" /></label>
@@ -123,6 +124,7 @@
         </div>
         <p v-if="det.monto_aprobado != null && det.estado === 'aprobado_parcial'" class="sub">Aprobado por el cliente: <strong>{{ peso(det.monto_aprobado) }}</strong> sin IVA.</p>
         <p v-if="det.motivo_cierre" class="sub">Motivo: {{ det.motivo_cierre }}</p>
+        <p v-if="det.ot" class="sub">OT: <strong>{{ det.ot }}</strong> · <template v-if="det.documento_id">PDF guardado en el legajo de la unidad ✓</template><template v-else>el PDF todavía no está en el legajo</template></p>
         <p v-if="det.turno_codigo" class="sub">Turno: <router-link :to="`/turnos?turno=${det.turno_id}`">{{ det.turno_codigo }}</router-link></p>
         <p v-if="det.versiones.length > 1" class="sub">Versiones:
           <a v-for="v in det.versiones" :key="v.id" href="#" class="ver" :class="{ 'ver--on': v.id === det.id }" @click.prevent="abrir(v.id)">v{{ v.version }}</a>
@@ -134,10 +136,11 @@
             <button v-if="!CERRADOS.includes(det.estado)" class="btn btn-ghost" @click="editar">Editar</button>
             <button v-if="det.estado === 'solicitado'" class="btn btn-primary" @click="cambiar({ estado: 'enviado' })">Marcar como enviado</button>
             <template v-if="['solicitado', 'enviado'].includes(det.estado)">
-              <button class="btn btn-success" @click="cambiar({ estado: 'aprobado' })">Aprobó</button>
+              <button class="btn btn-success" @click="aprobar">Aprobó</button>
               <button class="btn btn-ghost" @click="parcial">Aprobó una parte…</button>
               <button class="btn btn-danger" @click="cerrar('rechazado')">Rechazó…</button>
             </template>
+            <button v-if="det.estado !== 'anulado'" class="btn btn-ghost" @click="botonLegajo">{{ det.documento_id ? 'Actualizar PDF en el legajo' : det.ot ? 'Guardar PDF en el legajo' : 'Asociar a una OT…' }}</button>
             <button v-if="det.versiones[det.versiones.length - 1].id === det.id && det.estado !== 'anulado'" class="btn btn-ghost" @click="version">Nueva versión</button>
             <button v-if="['aprobado', 'aprobado_parcial'].includes(det.estado) && det.items.some(i => i.tipo === 'repuesto' && !i.cargo_id)" class="btn btn-secondary" @click="pasarAOt">Pasar repuestos a la OT</button>
             <button v-if="['aprobado', 'aprobado_parcial'].includes(det.estado) && !det.turno_id" class="btn btn-success" @click="turno = { fecha_hora: '', horas_estimadas: '' }">Generar turno…</button>
@@ -147,7 +150,8 @@
 
         <form v-if="accion" class="accion" @submit.prevent="confirmarAccion">
           <label v-if="accion.tipo === 'parcial'" class="campo">Monto aprobado (sin IVA)<input v-model="accion.monto" class="form-control" inputmode="decimal" required /></label>
-          <label v-else class="campo">Motivo<input v-model="accion.motivo" class="form-control" required /></label>
+          <label v-else-if="!['aprobar', 'ot'].includes(accion.tipo)" class="campo">Motivo<input v-model="accion.motivo" class="form-control" required /></label>
+          <label v-if="['aprobar', 'parcial', 'ot'].includes(accion.tipo)" class="campo">OT <small class="sub">{{ accion.tipo === 'ot' ? '(se guarda el PDF en el legajo de la unidad)' : '(opcional: si la indicás, el PDF queda guardado en su legajo)' }}</small><input v-model="accion.ot" class="form-control" autocomplete="off" inputmode="numeric" placeholder="N.º de la OT ya abierta" :required="accion.tipo === 'ot'" /></label>
           <button class="btn btn-primary">Confirmar</button>
         </form>
         <form v-if="turno" class="accion" @submit.prevent="generarTurno">
@@ -175,7 +179,7 @@ import { usePdfOutput } from '../composables/usePdfOutput'
 import PiezaBuscador from '../components/finanzas/PiezaBuscador.vue'
 import { generarPresupuestoPdf, peso, fechaAr, NOTA_POR_DEFECTO } from '../utils/presupuestoPdf'
 
-const { fetchJSON } = useApi()
+const { fetchJSON, API_BASE, getToken } = useApi()
 const auth = useAuthStore()
 const config = useConfigStore()
 const toast = useToast()
@@ -233,7 +237,7 @@ const agregarPieza = (p) => {
   const fila = { tipo: 'repuesto', cantidad: '1', detalle: `${p.np} ${p.descripcion}`, precio_unitario: String(p.precio_venta_actual), catalogo_id: p.id }
   if (hueco >= 0) form.value.items.splice(hueco, 1, fila); else form.value.items.push(fila)
 }
-const nuevo = () => { error.value = ''; form.value = { cliente: '', cuit: '', domicilio: '', contacto_nombre: '', telefono: '', correo: '', unidad: '', patente: '', chasis: '', descripcion: '', fecha: hoy(), valido_hasta: '', cond_venta: 'contado', ing_brutos: '', medio: '', nota: '', items: [itemVacio()] } }
+const nuevo = () => { error.value = ''; form.value = { cliente: '', cuit: '', domicilio: '', contacto_nombre: '', telefono: '', correo: '', unidad: '', patente: '', chasis: '', descripcion: '', fecha: hoy(), valido_hasta: '', cond_venta: 'contado', ing_brutos: '', medio: '', nota: '', ot: '', items: [itemVacio()] } }
 const editar = () => { error.value = ''; form.value = { ...det.value, items: det.value.items.map(i => ({ tipo: i.tipo, cantidad: String(i.cantidad), detalle: i.detalle, precio_unitario: String(i.precio_unitario), catalogo_id: i.catalogo_id || null })) }; det.value = null }
 
 const guardar = async () => {
@@ -244,21 +248,53 @@ const guardar = async () => {
       ? await fetchJSON(`/presupuestos/${form.value.id}`, { method: 'PUT', body: JSON.stringify(body) })
       : await fetchJSON('/presupuestos', { method: 'POST', body: JSON.stringify(body) })
     toast.success(form.value.id ? 'Presupuesto actualizado.' : `Presupuesto ${r.codigo} cargado.${r.cliente_creado ? ' Se creó el cliente nuevo.' : ''}`)
+    const conOt = String(body.ot || '').trim()
     form.value = null; await cargar(); await abrir(r.id)
+    if (conOt && puedeLegajo.value) await asociarALegajo(conOt, { enSilencio: true })
   } catch (e) { error.value = errMsg(e) } finally { enviando.value = false }
 }
 
 const abrir = async (id) => { error.value = ''; accion.value = null; turno.value = null; try { det.value = await fetchJSON(`/presupuestos/${id}`) } catch (e) { toast.error(errMsg(e)) } }
 const cambiar = async (body) => {
   error.value = ''
-  try { await fetchJSON(`/presupuestos/${det.value.id}/estado`, { method: 'POST', body: JSON.stringify(body) }); accion.value = null; await abrir(det.value.id); await cargar() }
-  catch (e) { error.value = errMsg(e) }
+  try { await fetchJSON(`/presupuestos/${det.value.id}/estado`, { method: 'POST', body: JSON.stringify(body) }); accion.value = null; await abrir(det.value.id); await cargar(); return true }
+  catch (e) { error.value = errMsg(e); return false }
 }
 const parcial = () => { accion.value = { tipo: 'parcial', monto: '' } }
 const cerrar = (estado) => { accion.value = { tipo: estado, motivo: '' } }
-const confirmarAccion = () => accion.value.tipo === 'parcial'
-  ? cambiar({ estado: 'aprobado_parcial', monto_aprobado: num(accion.value.monto) })
-  : cambiar({ estado: accion.value.tipo, motivo: accion.value.motivo })
+const aprobar = () => { accion.value = { tipo: 'aprobar', ot: det.value.ot || det.value.turno_ot || '' } }
+const confirmarAccion = async () => {
+  const a = accion.value
+  if (a.tipo === 'ot') return asociarALegajo(a.ot)
+  const ot = (a.ot || '').trim()
+  const ok = a.tipo === 'parcial' ? await cambiar({ estado: 'aprobado_parcial', monto_aprobado: num(a.monto) })
+    : a.tipo === 'aprobar' ? await cambiar({ estado: 'aprobado' })
+    : await cambiar({ estado: a.tipo, motivo: a.motivo })
+  // Si ya estaba asociado con su PDF en el legajo, el servidor solo actualizó su estado: no se vuelve a subir otra copia.
+  if (ok && ot && !(ot === det.value.ot && det.value.documento_id)) await asociarALegajo(ot, { enSilencio: true })
+}
+const botonLegajo = () => { det.value.ot ? asociarALegajo(det.value.ot) : (accion.value = { tipo: 'ot', ot: det.value.turno_ot || '' }) }
+
+// Asocia el presupuesto a la OT y guarda el PDF (armado acá, con el estado actual) en el legajo, sin descargar ni subir nada a mano.
+const puedeLegajo = computed(() => (auth.usuario?.permisos || []).includes('ot_documento_subir'))
+const asociarALegajo = async (ot, { enSilencio = false } = {}) => {
+  const n = String(ot || '').trim()
+  if (!n) return false
+  error.value = ''
+  try {
+    const fd = new FormData()
+    fd.append('ot', n)
+    if (puedeLegajo.value) fd.append('archivo', await generarPresupuestoPdf(det.value, { taller: config.config.nombre_taller, localidad: config.config.direccion }), `Presupuesto ${det.value.codigo}.pdf`)
+    const res = await fetch(`${API_BASE}/presupuestos/${det.value.id}/legajo`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd })
+    const data = await res.json().catch(() => ({}))
+    if (!res.ok) throw new Error(data.error || 'No se pudo guardar en el legajo')
+    toast.success(puedeLegajo.value ? `Presupuesto asociado a la OT ${data.ot} y PDF guardado en el legajo.` : `Presupuesto asociado a la OT ${data.ot} (sin permiso para guardar el PDF en el legajo).`)
+    accion.value = null; await abrir(det.value.id); return true
+  } catch (e) {
+    const m = `${enSilencio ? 'El presupuesto quedó guardado, pero no se pudo guardar el PDF en el legajo: ' : ''}${errMsg(e)}`
+    error.value = m; toast.error(m); return false
+  }
+}
 const version = async () => {
   try { const r = await fetchJSON(`/presupuestos/${det.value.id}/version`, { method: 'POST' }); toast.success(`Versión ${r.codigo} creada.`); await cargar(); await abrir(r.id) }
   catch (e) { error.value = errMsg(e) }
