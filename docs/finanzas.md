@@ -50,3 +50,9 @@ Migración `049_finanzas`: columnas nuevas en `clientes` y tablas `fin_config`, 
 **Estado de cuenta en la ficha y el CRM**: saldo, vencido, aviso o bloqueo del cliente en el legajo de la unidad y en la tarjeta de llamada del CRM.
 
 **Repuestos sugeridos por servicio** (CRM › legajo de la unidad): con lo que se usó en servicios anteriores del mismo modelo (o de la flota, si hay pocos) y lo del último servicio de la unidad: cantidad habitual, cuántas veces se usó, stock y precio de hoy.
+
+---
+
+## PDF del presupuesto (modelo del taller)
+
+El PDF reproduce al detalle la hoja MODELO del Excel del taller: A4 vertical, mismos márgenes y proporciones de columnas, nombre de la empresa en Times New Roman azul, franjas celestes (#CCFFFF) en «PRESUPUESTO / N° / CANTIDAD / DETALLE / P.UNIT. / IMPORTE», franja azul claro (#DCE6F1) en el total, líneas finas negras, letra Calibri 12 en negrita, los 22 renglones del modelo (los que sobran quedan en blanco) y «NOTA:» subrayado. Si hay más de 22 renglones, sigue en otra hoja repitiendo el encabezado de la tabla. El nombre de la empresa sale de Configuración › Nombre del taller y la línea de localidad (la de «SAN LUIS -CAPITAL») de Configuración › Dirección. La letra es Carlito (libre, SIL OFL), que tiene las mismas medidas que Calibri.

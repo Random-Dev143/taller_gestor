@@ -343,11 +343,14 @@
 
       <hr class="divider" />
 
+      <RankingClientes v-if="verRankingCompleto" :desde="store.desde" :hasta="store.hasta" @cerrar="verRankingCompleto = false" />
       <div class="charts-grid">
-        <div class="section-block" ref="clientesRef" v-if="store.financiero.top_clientes?.length">
+        <div class="section-block" ref="clientesRef">
           <h3>Clientes Recurrentes (Top 10)</h3>
-          <p class="chart-hint">Clientes que más facturación generaron en el período, ordenados de mayor a menor.</p>
-          <div class="table-wrapper">
+          <p class="chart-hint">Clientes que más facturación generaron en el período, ordenados de mayor a menor.
+            <button type="button" class="btn btn-ghost btn-sm" @click="verRankingCompleto = true">Ver ranking completo (todos los clientes)</button></p>
+          <p v-if="!store.financiero.top_clientes?.length" class="chart-hint">Todavía no hay OTs finalizadas en el período; el ranking completo igual muestra a los clientes que ingresaron.</p>
+          <div v-else class="table-wrapper">
             <table>
               <thead><tr><th>Cliente</th><th>OTs</th><th>Facturación</th></tr></thead>
               <tbody>
@@ -395,6 +398,7 @@ import { useModulos } from '../../composables/useModulos'
 import { textoClase } from '../../utils/clasesServicio.js'
 import TableroOperativo from '../informes/TableroOperativo.vue'
 import BotonExportar from './BotonExportar.vue'
+import RankingClientes from '../informes/RankingClientes.vue'
 import { hojaAutomatica, hojaDeResumen } from '../../utils/exportar.js'
 
 ChartJS.register(Title, Tooltip, Legend, BarElement, CategoryScale, LinearScale, LineElement, PointElement, ArcElement)
@@ -435,6 +439,7 @@ const composicionRef = ref(null)
 const repuestosManoObraRef = ref(null)
 const garantiaRef = ref(null)
 const clientesRef = ref(null)
+const verRankingCompleto = ref(false)
 const rentabilidadRef = ref(null)
 
 const exportarPDF = async () => {

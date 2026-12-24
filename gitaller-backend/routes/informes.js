@@ -1,6 +1,6 @@
 const express = require('express');
 const router = express.Router();
-const { getFinanciero, getOperativo, getTaller, motivos } = require('../services/informes.service');
+const { getFinanciero, getRankingClientes, getOperativo, getTaller, motivos } = require('../services/informes.service');
 const configModulos = require('../services/config-modulos');
 const { requireAuth } = require('../middlewares/auth');
 
@@ -31,6 +31,12 @@ function parseFechas(req) {
 router.get('/mensual/financiero', async (req, res) => {
     const { inicio, fin, inicioAnterior, finAnterior } = parseFechas(req);
     res.json(await getFinanciero(inicio, fin, inicioAnterior, finAnterior));
+});
+
+// Ranking completo de clientes del período (visitas y facturación): lo ve quien puede ver el informe financiero.
+router.get('/mensual/clientes', requireAuth(['informe_financiero']), async (req, res) => {
+    const { inicio, fin } = parseFechas(req);
+    res.json(await getRankingClientes(inicio, fin));
 });
 
 router.get('/mensual/operativo', async (req, res) => {

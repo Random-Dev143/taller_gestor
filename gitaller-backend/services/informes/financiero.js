@@ -110,4 +110,31 @@ async function getFinanciero(inicio, fin, inicioAnterior, finAnterior) {
     return { resumen, resumen_anterior, servicios_en_plazo, facturacion_diaria, facturacion_por_marca, rentabilidad_unidad, top_clientes };
 }
 
-module.exports = { getFinanciero };
+// Ranking completo de clientes del período: todos los que ingresaron (visitas = OTs abiertas en el período) o facturaron
+// (OTs Finalizadas con cierre en el período, mismo criterio que el resto del informe financiero). Ordena y recorta el frontend.
+async function getRankingClientes(inicio, fin) {
+    const monto = `(o.monto_repuestos + o.monto_mano_obra + o.monto_repuestos_garantia + o.monto_mano_obra_garantia - ${DESCUENTO_AUTORIZADO})`;
+    const abre = `(o.fecha_apertura >= ? AND o.fecha_apertura < ?)`;
+    const cierra = `(o.estado_actual = 'Finalizada' AND o.fecha_cierre IS NOT NULL AND o.fecha_cierre >= ? AND o.fecha_cierre < ?)`;
+    const filas = await all(`
+        SELECT COALESCE(c.id, 0) AS cliente_id, COALESCE(c.nombre, 'SIN CLIENTE') AS cliente,
+               COUNT(DISTINCT o.patente) AS unidades,
+               SUM(CASE WHEN ${abre} THEN 1 ELSE 0 END) AS visitas,
+               SUM(CASE WHEN ${cierra} THEN 1 ELSE 0 END) AS ots_finalizadas,
+               ROUND(SUM(CASE WHEN ${cierra} THEN ${monto} ELSE 0 END), 2) AS facturacion_total,
+               MAX(CASE WHEN ${abre} THEN substr(o.fecha_apertura, 1, 10) END) AS ultima_visita
+        FROM ordenes o LEFT JOIN unidades u ON o.patente = u.patente LEFT JOIN clientes c ON u.cliente_id = c.id
+        WHERE COALESCE(o.anulada, 0) = 0 AND o.ot != '0000' AND (${abre} OR ${cierra})
+        GROUP BY COALESCE(c.id, 0)`,
+        [inicio, fin, inicio, fin, inicio, fin, inicio, fin, inicio, fin, inicio, fin]);
+    const total = filas.reduce((t, f) => t + f.facturacion_total, 0);
+    return {
+        total_clientes: filas.length,
+        visitas: filas.reduce((t, f) => t + f.visitas, 0),
+        facturacion_total: Math.round(total * 100) / 100,
+        clientes: filas.map((f) => ({ ...f, ticket_promedio: f.ots_finalizadas ? Math.round(f.facturacion_total / f.ots_finalizadas * 100) / 100 : 0,
+            porcentaje: total > 0 ? Math.round(f.facturacion_total / total * 1000) / 10 : 0 }))
+    };
+}
+
+module.exports = { getRankingClientes, getFinanciero };

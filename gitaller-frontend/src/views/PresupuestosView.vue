@@ -278,7 +278,7 @@ const generarTurno = async () => {
   } catch (e) { error.value = errMsg(e) }
 }
 const pdf = async () => {
-  try { const blob = await generarPresupuestoPdf(det.value, { taller: config.config.nombre_taller }); await previsualizarPDF(blob, `Presupuesto ${det.value.codigo}.pdf`) }
+  try { const blob = await generarPresupuestoPdf(det.value, { taller: config.config.nombre_taller, localidad: config.config.direccion }); await previsualizarPDF(blob, `Presupuesto ${det.value.codigo}.pdf`) }
   catch (e) { toast.error(errMsg(e)) }
 }
 
