@@ -1,0 +1,24 @@
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+test('un error interno queda registrado y muestra el motivo', () => {
+    const dir = fs.mkdtempSync(path.join(os.tmpdir(), 'gitaller-err-'));
+    const previo = process.env.APPDATA;
+    process.env.APPDATA = dir;
+    try {
+        const { responder500 } = require('../services/errores');
+        let status, cuerpo;
+        const res = { status(s) { status = s; return this; }, json(b) { cuerpo = b; return this; } };
+        jest.spyOn(console, 'error').mockImplementation(() => {});
+        responder500(res, 'presupuestos', new Error('SQLITE_ERROR: no such column: x'), { method: 'POST', originalUrl: '/api/presupuestos?q=1' });
+        expect(status).toBe(500);
+        expect(cuerpo.error).toBe('Error interno del servidor: SQLITE_ERROR: no such column: x');
+        const log = fs.readFileSync(path.join(dir, 'GITaller', 'errores.log'), 'utf8');
+        expect(log).toContain('presupuestos POST /api/presupuestos');
+        expect(log).not.toContain('q=1');
+    } finally {
+        process.env.APPDATA = previo;
+        jest.restoreAllMocks();
+    }
+});

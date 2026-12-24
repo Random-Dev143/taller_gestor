@@ -9,6 +9,7 @@ const ubic = require('./ubicaciones.service');
 const rec = require('./recepciones.service');
 const inv = require('./inventario.service');
 const rpt = require('./reportes.service');
+const { responder500 } = require('../../services/errores');
 
 const ver = requireAuth(['repuesto_ver', 'repuesto_gestionar', 'repuesto_solicitar', 'repuesto_cargar', 'repuesto_confirmar']);
 const gestionar = requireAuth(['repuesto_gestionar']);
@@ -17,8 +18,7 @@ const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message, ...(e.duplicada ? { duplicada: e.duplicada } : {}) });
-        console.error('⚠️ repuestos (almacén):', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'repuestos (almacén)', e, req);
     }
 };
 const id = (req) => Number(req.params.id);

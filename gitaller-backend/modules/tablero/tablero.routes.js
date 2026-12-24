@@ -7,6 +7,7 @@ const compras = require('./compras.service');
 const claims = require('./claims.service');
 const correo = require('./correo.service');
 const indic = require('./indicadores.service');
+const { responder500 } = require('../../services/errores');
 
 const ver = requireAuth(['tablero_ver', 'tablero_gestionar']);
 const verFacturacion = requireAuth(['tablero_ver', 'tablero_gestionar', 'factura_cargar']);
@@ -21,8 +22,7 @@ const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ tablero:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'tablero', e, req);
     }
 };
 const num = (v) => Number(v);

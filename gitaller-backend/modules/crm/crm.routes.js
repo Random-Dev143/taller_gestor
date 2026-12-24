@@ -12,6 +12,7 @@ const produccion = require('./produccion.service');
 const inactivos = require('./clientes-inactivos.service');
 const tableros = require('./tableros.service');
 const f = require('./fechas');
+const { responder500 } = require('../../services/errores');
 
 const quien = (req) => (req.usuario && (req.usuario.nombre_completo || req.usuario.email)) || '';
 const GESTIONA = requireAuth(['crm_gestionar']);
@@ -19,8 +20,7 @@ const manejar = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ crm:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'crm', e, req);
     }
 };
 

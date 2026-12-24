@@ -1,0 +1,33 @@
+// Errores internos (500): se guardan con su detalle en %APPDATA%\GITaller\errores.log y la pantalla muestra el motivo,
+// así un "Error interno del servidor" se puede diagnosticar sin abrir la consola. Nunca se registran cuerpos ni claves.
+const fs = require('fs');
+const os = require('os');
+const path = require('path');
+
+const MAX_LOG = 512 * 1024;
+
+function archivoLog() {
+    const base = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'Roaming');
+    return path.join(base, 'GITaller', 'errores.log');
+}
+
+function registrar(origen, req, e) {
+    try {
+        const f = archivoLog();
+        fs.mkdirSync(path.dirname(f), { recursive: true });
+        try { if (fs.statSync(f).size > MAX_LOG) fs.renameSync(f, f + '.old'); } catch (_) { /* no existe todavía */ }
+        const ruta = req ? `${req.method} ${String(req.originalUrl || '').split('?')[0]}` : '';
+        const pila = String((e && e.stack) || e).split('\n').slice(0, 6).join('\n');
+        fs.appendFileSync(f, `[${new Date().toISOString()}] ${origen} ${ruta}\n${pila}\n\n`);
+    } catch (_) { /* el registro nunca debe romper la respuesta */ }
+}
+
+// Responde el 500 con el motivo ("Error interno del servidor: no such column…") y lo deja registrado.
+function responder500(res, origen, e, req) {
+    console.error(`⚠️ ${origen}:`, e);
+    registrar(origen, req, e);
+    const motivo = String((e && e.message) || '').replace(/\s+/g, ' ').slice(0, 200);
+    return res.status(500).json({ error: motivo ? `Error interno del servidor: ${motivo}` : 'Error interno del servidor.' });
+}
+
+module.exports = { responder500, registrar, archivoLog };

@@ -63,7 +63,7 @@
                 v-model="form.permisos"
               />
               <div class="checkbox-text">
-                <span class="clave">{{ p.clave }}</span>
+                <span class="clave" :title="p.clave">{{ nombrePermiso(p.clave) }}</span>
                 <span class="desc">{{ p.descripcion }}</span>
               </div>
             </label>
@@ -87,6 +87,7 @@
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
+import { nombrePermiso } from '../../utils/nombresPermisos'
 
 const { fetchJSON } = useApi()
 const toast = useToast()

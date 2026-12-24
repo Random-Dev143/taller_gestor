@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const srt = require('./srt.service');
+const { responder500 } = require('../../services/errores');
 
 const ver = requireAuth(['srt_ver', 'srt_cargar', 'srt_gestionar', 'ot_editar', 'tarea_gestionar_todas']);
 const cargar = requireAuth(['srt_cargar', 'srt_gestionar']);
@@ -12,8 +13,7 @@ const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ srt:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'srt', e, req);
     }
 };
 

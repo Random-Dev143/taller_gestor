@@ -4,6 +4,7 @@ const multer = require('multer');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const docs = require('./documentos.service');
+const { responder500 } = require('../../services/errores');
 
 // PDFs en memoria (se validan y se escriben en la carpeta configurada); tope de 15 MB.
 const subida = multer({
@@ -24,8 +25,7 @@ const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ ot-documentos:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'ot-documentos', e, req);
     }
 };
 

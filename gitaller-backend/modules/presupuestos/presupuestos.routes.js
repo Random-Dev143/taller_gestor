@@ -11,8 +11,7 @@ const manejar = (fn) => async (req, res) => {
     try { res.json(await fn(req)); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ presupuestos:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'presupuestos', e, req);
     }
 };
 
@@ -22,6 +21,7 @@ router.get('/resumen', ver, manejar(() => svc.resumen()));
 router.get('/', ver, manejar((req) => svc.listar({ ...req.query, ultimas: req.query.todas !== '1' })));
 router.get('/:id', ver, manejar((req) => svc.obtener(Number(req.params.id))));
 const finanzas = require('../finanzas/finanzas.service');
+const { responder500 } = require('../../services/errores');
 router.post('/', gestionar, manejar(async (req) => {
     await finanzas.exigirClienteHabilitado({ cliente_nombre: req.body?.cliente, patente: req.body?.patente }, req.usuario);
     return svc.crear(req.body || {}, req.usuario);

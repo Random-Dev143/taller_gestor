@@ -3,6 +3,7 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const turnos = require('./turnos.service');
+const { responder500 } = require('../../services/errores');
 
 const ver = requireAuth(['turno_ver', 'turno_gestionar']);
 const gestionar = requireAuth(['turno_gestionar']);
@@ -11,8 +12,7 @@ const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ turnos:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'turnos', e, req);
     }
 };
 

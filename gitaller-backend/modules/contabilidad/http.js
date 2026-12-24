@@ -2,6 +2,7 @@
 // Manejador común de las rutas de Finanzas, Compras, Tesorería y Contabilidad: traduce los errores del servicio a respuestas HTTP y,
 // después de cualquier cambio, pone al día el libro diario para que los asientos estén listos cuando la pantalla vuelva a consultar.
 const conta = require('./contabilidad.service');
+const { responder500 } = require('../../services/errores');
 
 const manejar = (fn) => async (req, res) => {
     try {
@@ -10,8 +11,7 @@ const manejar = (fn) => async (req, res) => {
         res.json(out);
     } catch (e) {
         if (e.status && e.status < 500) return res.status(e.status).json({ error: e.message, ...(e.duplicado ? { duplicado: e.duplicado } : {}), ...(e.bloqueado ? { bloqueado: true } : {}) });
-        console.error('⚠️ finanzas:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'finanzas', e, req);
     }
 };
 module.exports = { manejar };

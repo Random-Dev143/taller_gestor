@@ -3,13 +3,13 @@ const express = require('express');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const analitica = require('./analitica.service');
+const { responder500 } = require('../../services/errores');
 
 const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
     catch (e) {
         if (e.status) return res.status(e.status).json({ error: e.message });
-        console.error('⚠️ analitica:', e);
-        res.status(500).json({ error: 'Error interno del servidor.' });
+        return responder500(res, 'analitica', e, req);
     }
 };
 
