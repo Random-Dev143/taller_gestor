@@ -116,6 +116,7 @@ import { diasDesde } from '../../utils/fechas'
 import { resumenEspera, fechaCorta } from '../../utils/esperas.js'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
+import { usePdfGenerator } from '../../composables/usePdfGenerator'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useResumen } from '../../composables/useResumen'
 import ModalFacturar from '../tablero/ModalFacturar.vue'
@@ -137,6 +138,7 @@ const can = (permiso) => (authStore.usuario?.permisos || []).includes(permiso)
 // ─── Anulación (solo con el permiso 'ot_anular', la opción se oculta si no lo tiene) ───
 const { fetchJSON } = useApi()
 const toast = useToast()
+const { guardarOrdenCierreEnLegajo } = usePdfGenerator()
 const anulando = ref(null)
 const motivoAnulacion = ref('')
 const procesando = ref(false)
@@ -193,6 +195,7 @@ const pasoEtapa = async (ot, et) => {
     await fetchJSON(`/tablero/facturas/${encodeURIComponent(ot.ot)}/entregar`, { method: 'POST', body: '{}' })
     toast.success(`OT ${ot.ot} entregada`)
     refrescarResumen(); emit('refrescar')
+    await guardarOrdenCierreEnLegajo(ot.ot)
   } catch (err) { toast.error(errMsg(err)) }
   finally { entregando.value = null }
 }

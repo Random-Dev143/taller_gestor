@@ -184,6 +184,7 @@ import { useApi } from '../composables/useApi'
 import { useAlCambiar } from '../composables/useCambios'
 import { useAuthStore } from '../stores/useAuthStore'
 import { useToast, errMsg } from '../composables/useToast'
+import { usePdfGenerator } from '../composables/usePdfGenerator'
 import { useResumen } from '../composables/useResumen'
 import PanelIndicadores from '../components/tablero/PanelIndicadores.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
@@ -196,6 +197,7 @@ import { parseUtc } from '../utils/fechas'
 const { fetchJSON } = useApi()
 const authStore = useAuthStore()
 const toast = useToast()
+const { guardarOrdenCierreEnLegajo } = usePdfGenerator()
 const permisos = computed(() => authStore.usuario?.permisos || [])
 const tiene = (...ps) => ps.some(p => permisos.value.includes(p))
 const puedeGestionar = computed(() => tiene('tablero_gestionar'))
@@ -316,7 +318,12 @@ const accion = async (fn, ok) => {
 }
 
 const diagnostico = (hecho) => accion(() => fetchJSON(`/tablero/turnos/${sel.value.turno_id}/diagnostico`, { method: 'POST', body: JSON.stringify({ hecho }) }), hecho ? 'Diagnóstico registrado' : 'Diagnóstico reabierto')
-const entregar = () => accion(() => fetchJSON(`/tablero/tarjetas/${sel.value.id}/entregar`, { method: 'POST', body: '{}' }), 'Entregada')
+const entregar = () => accion(async () => {
+  const ot = sel.value.ot
+  const r = await fetchJSON(`/tablero/tarjetas/${sel.value.id}/entregar`, { method: 'POST', body: '{}' })
+  if (ot) guardarOrdenCierreEnLegajo(ot)   // la orden de cierre queda sola en el legajo (avisa si no se pudo)
+  return r
+}, 'Entregada')
 const cargarRepuesto = () => accion(async () => {
   const r = await fetchJSON(`/tablero/turnos/${sel.value.turno_id}/repuestos`, { method: 'POST', body: JSON.stringify({ descripcion: nuevoRep.value.descripcion, cantidad: nuevoRep.value.cantidad }) })
   nuevoRep.value = { descripcion: '', cantidad: 1 }

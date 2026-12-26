@@ -56,8 +56,12 @@ async function listar(query) {
     let where = " WHERE o.ot != '0000'";
     const params = [];
 
-    if (query.estado === 'activas') where += ` AND o.estado_actual != 'Finalizada'`;
-    else if (query.estado === 'finalizadas') where += ` AND o.estado_actual = 'Finalizada'`;
+    // Una OT controlada pero todavía no entregada sigue en la pantalla del taller (con su botón de facturar / entregar);
+    // pasa a Finalizadas recién cuando se entrega. Las finalizadas viejas (sin control) siguen en Finalizadas.
+    const PEND_ENTREGA = `(COALESCE(o.controlada, 0) = 1 AND COALESCE(o.anulada, 0) = 0
+        AND NOT EXISTS (SELECT 1 FROM ot_facturacion fe WHERE fe.ot = o.ot AND fe.entregada_en IS NOT NULL))`;
+    if (query.estado === 'activas') where += ` AND (o.estado_actual != 'Finalizada' OR ${PEND_ENTREGA})`;
+    else if (query.estado === 'finalizadas') where += ` AND o.estado_actual = 'Finalizada' AND NOT ${PEND_ENTREGA}`;
     else if (query.estado) { where += ` AND o.estado_actual = ?`; params.push(query.estado); }
 
     // Filtros de atención (los de las tarjetas del Inicio): estancadas | listas | sin_tareas.

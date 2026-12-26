@@ -2,6 +2,7 @@ import { useApi } from './useApi'
 import { useToast, errMsg } from './useToast'
 import { useConfigStore } from '../stores/useConfigStore'
 import { usePdfOutput } from './usePdfOutput'
+import { useAuthStore } from '../stores/useAuthStore'
 
 // Escapa el texto del usuario (antes se inyectaba tal cual en innerHTML, así que
 // un "<" o un "&" escrito por el mecánico rompía o ensuciaba el PDF) y convierte
@@ -28,10 +29,12 @@ export function usePdfGenerator() {
   const { fetchJSON, API_BASE } = useApi()
   const toast = useToast()
   const configStore = useConfigStore()
+  const authStore = useAuthStore()
   const { previsualizarPDF } = usePdfOutput()
 
-  const generarExplicacionPDF = async (ot) => {
-    try {
+  // Arma la orden de cierre (explicación de la OT) y devuelve el PDF como Blob; no lo muestra ni lo guarda.
+  const armarExplicacionPDF = async (ot) => {
+    {
       // jsPDF + html2canvas pesan ~600kb juntos y antes se importaban de
       // forma estática al inicio del archivo, así que Vite los metía en el
       // bundle principal de la app (se descargaban en cada visita, aunque
@@ -177,40 +180,59 @@ export function usePdfGenerator() {
       `
 
       document.body.appendChild(div)
+      try {
+        await new Promise(r => setTimeout(r, 500))   // deja cargar las firmas (imágenes) antes de capturar
+        const canvas = await html2canvas(div, { scale: 2, useCORS: true })
+        const imgData = canvas.toDataURL('image/png')
+        const pdf = new jsPDF('p', 'mm', 'a4')
+        const imgWidth = 210
+        const imgHeight = (canvas.height * imgWidth) / canvas.width
 
-      setTimeout(async () => {
-        try {
-          const canvas = await html2canvas(div, { scale: 2, useCORS: true })
-          const imgData = canvas.toDataURL('image/png')
-          const pdf = new jsPDF('p', 'mm', 'a4')
-          const imgWidth = 210
-          const imgHeight = (canvas.height * imgWidth) / canvas.width
-          
-          // Con saltos de línea el contenido puede superar una hoja A4. Si es
-          // así, se reparte en páginas; si entra en una, queda igual que antes.
-          const alturaUtil = 287 // 297mm - 10mm de margen superior
-          pdf.addImage(imgData, 'PNG', 0, 10, imgWidth, imgHeight)
-          // Páginas siguientes: la misma imagen desplazada hacia arriba; lo
-          // que queda fuera de la hoja no se imprime. Si entra en una hoja,
-          // el bucle no corre y el resultado es idéntico al anterior.
-          for (let n = 1; n * alturaUtil < imgHeight; n++) {
-            pdf.addPage()
-            pdf.addImage(imgData, 'PNG', 0, -n * alturaUtil, imgWidth, imgHeight)
-          }
-          const pdfBlob = pdf.output('blob')
-          await previsualizarPDF(pdfBlob, `explicacion_ot_${orden.ot || ot}.pdf`)
-          
-          document.body.removeChild(div)
-        } catch (err) {
-          toast.error('Error generando PDF: ' + err.message)
-          if (document.body.contains(div)) document.body.removeChild(div)
+        // Con saltos de línea el contenido puede superar una hoja A4. Si es
+        // así, se reparte en páginas; si entra en una, queda igual que antes.
+        const alturaUtil = 287 // 297mm - 10mm de margen superior
+        pdf.addImage(imgData, 'PNG', 0, 10, imgWidth, imgHeight)
+        // Páginas siguientes: la misma imagen desplazada hacia arriba; lo
+        // que queda fuera de la hoja no se imprime.
+        for (let n = 1; n * alturaUtil < imgHeight; n++) {
+          pdf.addPage()
+          pdf.addImage(imgData, 'PNG', 0, -n * alturaUtil, imgWidth, imgHeight)
         }
-      }, 500)
-
-    } catch (err) {
-      toast.error('Error al obtener datos para el PDF: ' + errMsg(err))
+        return { blob: pdf.output('blob'), nombre: `explicacion_ot_${orden.ot || ot}.pdf` }
+      } finally {
+        if (document.body.contains(div)) document.body.removeChild(div)
+      }
     }
   }
 
-  return { generarExplicacionPDF }
+  const generarExplicacionPDF = async (ot) => {
+    let pdf
+    try { pdf = await armarExplicacionPDF(ot) } catch (err) { toast.error('Error generando el PDF: ' + errMsg(err)); return }
+    await previsualizarPDF(pdf.blob, pdf.nombre)
+  }
+
+  // Al entregar la unidad: genera la orden de cierre y la guarda sola en el legajo de la OT (y de la unidad), sin descargar ni subir nada.
+  const { getToken } = useApi()
+  const guardarOrdenCierreEnLegajo = async (ot) => {
+    if (!(authStore.usuario?.permisos || []).includes('ot_documento_subir')) {
+      toast.error(`La OT ${ot} se entregó, pero no tenés permiso para guardar la orden de cierre en el legajo.`)
+      return false
+    }
+    try {
+      const { blob, nombre } = await armarExplicacionPDF(ot)
+      const fd = new FormData()
+      fd.append('tipo', 'otro')
+      fd.append('archivo', blob, `Orden de cierre - OT ${ot}.pdf`)
+      const res = await fetch(`${API_BASE}/ot-documentos/${encodeURIComponent(ot)}`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd })
+      const data = await res.json().catch(() => ({}))
+      if (!res.ok) throw new Error(data.error || 'No se pudo guardar en el legajo')
+      toast.success(`Orden de cierre de la OT ${ot} guardada en el legajo.`)
+      return true
+    } catch (err) {
+      toast.error(`La OT ${ot} se entregó, pero no se pudo guardar la orden de cierre en el legajo: ${errMsg(err)}`)
+      return false
+    }
+  }
+
+  return { generarExplicacionPDF, armarExplicacionPDF, guardarOrdenCierreEnLegajo }
 }

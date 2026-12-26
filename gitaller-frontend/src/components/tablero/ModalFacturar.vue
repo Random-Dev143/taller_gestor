@@ -65,6 +65,7 @@ import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useToast, errMsg } from '../../composables/useToast'
+import { usePdfGenerator } from '../../composables/usePdfGenerator'
 import { moneda } from '../../utils/formato'
 import { estadoFacturacion, puedeEntregar } from '../../utils/facturacion'
 import ModalImportesOT from './ModalImportesOT.vue'
@@ -75,6 +76,7 @@ const props = defineProps({ ot: { type: String, required: true } })
 const emit = defineEmits(['close', 'cambio'])
 const { fetchJSON } = useApi()
 const toast = useToast()
+const { guardarOrdenCierreEnLegajo } = usePdfGenerator()
 const authStore = useAuthStore()
 
 const f = ref(null); const cargando = ref(true); const error = ref(''); const enviando = ref(false); const importes = ref(false)
@@ -99,7 +101,11 @@ const guardar = () => accion(async () => {
   return r
 }, 'Factura registrada')
 const quitar = () => { if (window.confirm('¿Quitar la factura de esta OT?')) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'DELETE' }), 'Factura quitada') }
-const entregar = () => accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/entregar`, { method: 'POST', body: JSON.stringify({}) }), 'OT entregada')
+const entregar = () => accion(async () => {
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/entregar`, { method: 'POST', body: JSON.stringify({}) })
+  guardarOrdenCierreEnLegajo(props.ot)   // la orden de cierre queda sola en el legajo (avisa si no se pudo)
+  return r
+}, 'OT entregada')
 
 onMounted(cargar)
 </script>

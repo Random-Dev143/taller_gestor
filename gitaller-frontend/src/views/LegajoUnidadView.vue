@@ -237,7 +237,7 @@ const DocFila = defineComponent({
   setup(props, { emit }) {
     return () => h('div', { class: 'doc' }, [
       h('span', { class: 'doc__tit' }, [
-        props.d.tipo === 'presupuesto' ? `Presupuesto v${props.d.version}${props.d.es_revision ? ' (revisión)' : ''}` : 'Documento',
+        props.d.tipo === 'presupuesto' ? `Presupuesto v${props.d.version}${props.d.es_revision ? ' (revisión)' : ''}` : /^Orden de cierre/i.test(props.d.nombre_original || '') ? 'Orden de cierre' : 'Documento',
         props.conOt ? ` · OT ${props.d.ot}` : '', props.d.nombre_original ? ` · ${props.d.nombre_original}` : ''
       ]),
       props.d.monto ? h('span', { class: 'doc__monto' }, moneda(props.d.monto)) : null,

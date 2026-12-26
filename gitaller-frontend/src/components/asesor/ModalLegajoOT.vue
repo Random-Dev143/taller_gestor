@@ -42,7 +42,7 @@
           <p v-if="docsVisibles.length === 0" class="vacio">Todavía no hay documentos cargados.</p>
           <div v-for="d in docsVisibles" :key="d.id" class="doc" :class="{ 'doc--baja': d.borrado_en }">
             <div class="doc__cab">
-              <strong>{{ d.tipo === 'presupuesto' ? 'Presupuesto' : 'Documento' }} v{{ d.version }}</strong>
+              <strong>{{ d.tipo === 'presupuesto' ? 'Presupuesto' : /^Orden de cierre/i.test(d.nombre_original || '') ? 'Orden de cierre' : 'Documento' }} v{{ d.version }}</strong>
               <span v-if="d.es_revision" class="etiqueta">Ampliación / nueva versión</span>
               <span class="sub">{{ d.nombre_original }} · {{ fechaHora(d.subido_en) }} · {{ d.subido_por }}</span>
             </div>

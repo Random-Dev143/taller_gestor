@@ -28,7 +28,8 @@ test('con cuenta corriente o ya facturada: Entregar (azul)', () => {
     assert.equal(etapaOt({ ...base, controlada: 1, cuenta_corriente: 1 }, ninguno).habilitado, false);
 });
 
-test('entregada: con C/C sin factura queda Facturar; facturada ya no tiene pasos; anulada tampoco', () => {
+test('entregada: con C/C sin factura queda Facturar; facturada, o sin C/C, ya no tiene pasos; anulada tampoco', () => {
+    assert.equal(etapaOt({ ...base, controlada: 1, entregada_en: '2026-12-01' }, todos), null);
     assert.equal(etapaOt({ ...base, controlada: 1, cuenta_corriente: 1, entregada_en: '2026-12-01' }, todos).clave, 'facturar');
     assert.equal(etapaOt({ ...base, controlada: 1, factura_nro: 'X', entregada_en: '2026-12-01' }, todos), null);
     assert.equal(etapaOt({ ...base, anulada: 1 }, todos), null);
