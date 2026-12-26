@@ -62,4 +62,20 @@ router.post('/diagnostico/reiniciar', requireAuth(['usuario_gestionar']), (req, 
     res.json({ ok: true });
 });
 
+// GET /api/sistema/migraciones — qué migraciones corrieron, cuáles faltan, si alguna falló, tablas que faltan y errores recientes.
+router.get('/migraciones', requireAuth(['usuario_gestionar']), async (req, res) => {
+    try { res.json(await require('../services/estado-base').estado()); }
+    catch (e) { res.status(500).json({ error: e.message }); }
+});
+
+// POST /api/sistema/migraciones/reintentar — vuelve a correr las migraciones pendientes y la reparación de Finanzas.
+router.post('/migraciones/reintentar', requireAuth(['usuario_gestionar']), async (req, res) => {
+    try { res.json(await require('../services/estado-base').reintentar()); }
+    catch (e) {
+        require('../services/errores').registrar('MIGRACIÓN (reintento manual) FALLÓ', req, e);
+        const f = require('../db/migrator').estado.fallida;
+        res.status(500).json({ error: `No se pudo completar${f ? ` (migración ${f.id})` : ''}: ${e.message}` });
+    }
+});
+
 module.exports = router;

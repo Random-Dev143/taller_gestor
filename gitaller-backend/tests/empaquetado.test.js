@@ -28,6 +28,26 @@ describe('Empaquetado con pkg', () => {
         expect(assets).toContain('db/migrations/**/*.js');
     });
 
+    test('todo lo que una migración carga con require entra al .exe (pkg no sigue los require de los assets: tiene que estar en assets o requerido estáticamente desde migrator.js)', () => {
+        // Bug real: 050_contabilidad requiere ../plan_base, que solo ella usaba -> no entró al .exe -> migrar() fallaba al cargar la 050
+        // y no se aplicaba NINGUNA migración nueva (045 en adelante) sin ningún aviso.
+        const assets = ((pkgJson.pkg && pkgJson.pkg.assets) || []).map(a => path.normalize(a));
+        const dirMig = path.join(RAIZ, 'db', 'migrations');
+        const migrator = fs.readFileSync(path.join(RAIZ, 'db', 'migrator.js'), 'utf8');
+        const sinCubrir = [];
+        for (const f of fs.readdirSync(dirMig).filter(x => x.endsWith('.js'))) {
+            const txt = fs.readFileSync(path.join(dirMig, f), 'utf8');
+            for (const m of txt.matchAll(/require\(\s*'(\.{1,2}\/[^']+)'\s*\)/g)) {
+                const destino = path.relative(RAIZ, path.resolve(dirMig, m[1])).replace(/\.js$/, '') + '.js';
+                if (destino.startsWith(path.join('db', 'migrations') + path.sep)) continue;   // otra migración: ya es asset
+                const asset = assets.includes(path.normalize(destino));
+                const estatico = migrator.includes(`require('./${path.basename(destino, '.js')}')`);
+                if (!asset && !estatico) sinCubrir.push(`${f} -> ${destino}`);
+            }
+        }
+        expect(sinCubrir).toEqual([]);
+    });
+
     test('la plantilla de la planilla NPS está declarada como asset y existe en disco', () => {
         // services/reporte-nps.service.js la lee en runtime con fs (no con require):
         // si no está en pkg.assets, el .exe falla recién al generar el informe.

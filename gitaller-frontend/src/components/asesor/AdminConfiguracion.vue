@@ -275,6 +275,7 @@
 
     <!-- Diagnóstico y mantenimiento de la base -->
     <AdminDiagnostico v-can="'usuario_gestionar'" />
+    <AdminEstadoBase v-can="'usuario_gestionar'" />
 
     <!-- 5. Logotipo -->
     <section class="card config-block">
@@ -297,6 +298,7 @@
 import ConfigCorreoRepuestos from './ConfigCorreoRepuestos.vue'
 import ConfigActualizaciones from './ConfigActualizaciones.vue'
 import AdminDiagnostico from './AdminDiagnostico.vue'
+import AdminEstadoBase from './AdminEstadoBase.vue'
 import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { ref, onMounted, watch } from 'vue'
 import { useApi } from '../../composables/useApi'

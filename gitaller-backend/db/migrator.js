@@ -13,12 +13,22 @@ async function ensureMigrationsTable() {
     )`);
 }
 
+// Referencia estática a lo que las migraciones cargan con require: `pkg` (el que arma el .exe) solo empaqueta lo que ve por análisis
+// estático, y las migraciones se cargan en runtime, así que sin esta línea db/plan_base.js NO entraba al .exe, la 050 no se podía cargar
+// y no corría NINGUNA migración nueva (la base se quedaba en la 044 sin avisar).
+require('./plan_base');
+
+// Cada archivo se carga por separado: si uno no se puede cargar, queda registrado cuál (y no se pierde el resto del arranque en silencio).
 function cargarMigraciones() {
     const dir = path.join(__dirname, 'migrations');
     return fs.readdirSync(dir)
         .filter(f => f.endsWith('.js'))
         .sort() // el prefijo numérico (001_, 002_...) define el orden de aplicación
-        .map(f => ({ id: f.replace('.js', ''), mod: require(path.join(dir, f)) }));
+        .map(f => {
+            const id = f.replace('.js', '');
+            try { return { id, mod: require(path.join(dir, f)) }; }
+            catch (errorCarga) { return { id, mod: null, errorCarga }; }
+        });
 }
 
 // Cada migración es idempotente por diseño (verifica columnas/tablas antes de tocar
@@ -43,10 +53,11 @@ async function migrar() {
     const aplicadas = new Set((await all(`SELECT id FROM schema_migrations`)).map(r => r.id));
     const migraciones = cargarMigraciones();
 
-    for (const { id, mod } of migraciones) {
+    for (const { id, mod, errorCarga } of migraciones) {
         if (aplicadas.has(id)) continue;
         console.log(`⏳ Aplicando migración: ${id}`);
         try {
+            if (!mod) throw new Error(`no se pudo cargar el archivo de la migración: ${errorCarga.message}`);
             await mod.up({ db, run, all, get, withTransaction });
             await run(`INSERT INTO schema_migrations (id) VALUES (?)`, [id]);
             console.log(`✅ Migración aplicada: ${id}`);
