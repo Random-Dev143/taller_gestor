@@ -1,12 +1,18 @@
 const express = require('express');
 const router = express.Router();
 const actividadesService = require('./actividades.service');
+const { requireAuth } = require('../../middlewares/auth');
 const { exigirIdentidad } = require('../auditoria/identidad');
 
 function manejarError(error, res) {
     if (error.status) return res.status(error.status).json({ error: error.message });
     throw error;
 }
+
+// Vista del jefe de taller: qué hace cada mecánico ahora, qué tiene pendiente y cuántas horas lleva hoy. Solo quien gestiona las tareas.
+router.get('/equipo', requireAuth(['tarea_gestionar_todas']), async (req, res) => {
+    res.json(await actividadesService.equipo());
+});
 
 router.post('/orden/:ot', async (req, res) => {
     try {

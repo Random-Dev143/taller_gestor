@@ -46,6 +46,8 @@ const routes = [
         meta: { title: 'Catálogo SRT', anyPermission: ['srt_ver', 'srt_cargar', 'srt_gestionar'] } },
       { path: 'tablero-procesos', name: 'tablero-procesos', component: () => import('../views/TableroProcesosView.vue'),
         meta: { title: 'Tablero de procesos', anyPermission: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] } },
+      { path: 'equipo', name: 'equipo-taller', component: () => import('../views/JefeTallerView.vue'),
+        meta: { title: 'Equipo del taller', anyPermission: ['tarea_gestionar_todas'] } },
       { path: 'taller', name: 'taller-general', component: () => import('../views/TallerGeneralView.vue'),
         meta: { title: 'Vista general del taller', anyPermission: ['turno_ver', 'turno_gestionar'] } },
       { path: 'posventa', name: 'posventa', component: () => import('../views/CrmView.vue'),

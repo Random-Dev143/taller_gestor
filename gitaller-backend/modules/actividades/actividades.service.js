@@ -244,6 +244,46 @@ async function listarPorMecanico(legajo) {
     `, [legajo]);
 }
 
+// Vista del jefe de taller: qué está haciendo cada mecánico ahora (sesión abierta), qué tiene pendiente y cuántas horas lleva hoy.
+// Estado: «trabajando» (tiene una tarea en marcha), «con_tareas» (pausado o sin arrancar, pero con tareas asignadas) o «libre».
+async function equipo() {
+    const personas = await all(`SELECT legajo, nombre, rol FROM legajos WHERE rol IN ('mecanico', 'jefe') ORDER BY nombre COLLATE NOCASE`);
+    const abiertas = await all(`
+        SELECT t.legajo_mecanico AS legajo, t.inicio, a.id AS actividad_id, a.ot, a.descripcion, a.tiempo_estimado, o.patente, u.unidad
+        FROM tiempos_actividad t
+        JOIN actividades a ON a.id = t.actividad_id
+        JOIN ordenes o ON o.ot = a.ot
+        LEFT JOIN unidades u ON u.patente = o.patente
+        WHERE t.fin IS NULL AND t.legajo_mecanico IS NOT NULL
+        ORDER BY t.id DESC`);
+    const pendientes = await all(`
+        SELECT am.legajo_mecanico AS legajo, am.estado AS mi_estado, a.id AS actividad_id, a.ot, a.descripcion, a.tiempo_estimado, a.es_rutina, o.patente, u.unidad
+        FROM actividad_mecanicos am
+        JOIN actividades a ON a.id = am.actividad_id
+        JOIN ordenes o ON o.ot = a.ot
+        LEFT JOIN unidades u ON u.patente = o.patente
+        WHERE am.estado != 'Finalizada' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual != 'Finalizada'
+        ORDER BY o.fecha_apertura, a.id`);
+    const hoy = await all(`
+        SELECT legajo_mecanico AS legajo, COALESCE(SUM((julianday(COALESCE(fin, CURRENT_TIMESTAMP)) - julianday(inicio)) * 24), 0) AS horas
+        FROM tiempos_actividad
+        WHERE legajo_mecanico IS NOT NULL AND date(inicio, 'localtime') = date('now', 'localtime')
+        GROUP BY legajo_mecanico`);
+    const horasHoy = new Map(hoy.map(h => [h.legajo, Math.round(h.horas * 100) / 100]));
+    const mecanicos = personas.map(p => {
+        const ahora = abiertas.find(a => a.legajo === p.legajo) || null;
+        const mias = pendientes.filter(x => x.legajo === p.legajo && !(x.ot === '0000' && x.es_rutina));
+        const estado = ahora ? 'trabajando' : (mias.length ? 'con_tareas' : 'libre');
+        return {
+            legajo: p.legajo, nombre: p.nombre, rol: p.rol, estado,
+            ahora: ahora && { actividad_id: ahora.actividad_id, ot: ahora.ot, descripcion: ahora.descripcion, patente: ahora.patente, unidad: ahora.unidad, desde: ahora.inicio, horas_estimadas: ahora.tiempo_estimado },
+            pendientes: mias.filter(x => !ahora || x.actividad_id !== ahora.actividad_id).map(x => ({ actividad_id: x.actividad_id, ot: x.ot, descripcion: x.descripcion, patente: x.patente, unidad: x.unidad, estado: x.mi_estado, horas_estimadas: x.tiempo_estimado })),
+            horas_hoy: horasHoy.get(p.legajo) || 0
+        };
+    });
+    return { actualizado: new Date().toISOString(), mecanicos };
+}
+
 async function agregarTiempo(id, { inicio, fin, legajo_mecanico }) {
     if (!inicio) {
         const error = new Error('El inicio es obligatorio');
@@ -354,5 +394,5 @@ async function actualizar(id, { legajos_mecanicos, descripcion, tiempo_estimado,
 
 module.exports = {
     asignarAOrden, corregirTiempo, cambiarEstadoMiembro, cerrarPorJefe, guardarInforme,
-    eliminar, listarPorMecanico, agregarTiempo, eliminarTiempo, actualizar
+    eliminar, listarPorMecanico, agregarTiempo, eliminarTiempo, actualizar, equipo
 };

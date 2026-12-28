@@ -6,10 +6,13 @@
 
       <form @submit.prevent="submitAsignacion">
         <div class="form-group">
-          <label>Mecánicos (Mantén presionado Ctrl/Cmd para elegir varios)</label>
-          <select v-model="form.legajos" multiple required class="form-control" style="height: 100px;">
-            <option v-for="m in mecanicos" :key="m.legajo" :value="m.legajo">{{ m.nombre }}</option>
-          </select>
+          <label>Mecánicos (tocá para elegir uno o varios)</label>
+          <div class="mecs" role="group" aria-label="Mecánicos">
+            <label v-for="m in mecanicos" :key="m.legajo" class="mec" :class="{ 'mec--on': form.legajos.includes(m.legajo) }">
+              <input v-model="form.legajos" type="checkbox" :value="m.legajo" /> {{ m.nombre }}
+            </label>
+          </div>
+          <small v-if="sinMecanico" class="mecs__err">Elegí al menos un mecánico.</small>
         </div>
         <div v-if="puedeVerSrt" class="form-group">
           <label>Operación SRT {{ isEdit ? '(se puede completar ahora o después)' : '(opcional)' }}</label>
@@ -85,6 +88,7 @@ import { textoOperacionSrt } from '../../utils/repuestos'
 const props = defineProps({ 
   ot: { type: String, required: true }, 
   mecanicos: { type: Array, default: () => [] },
+  mecanicoInicial: { type: String, default: '' },   // preselecciona a un mecánico (desde la vista del jefe)
   actividadEdit: { type: Object, default: null } // Nueva prop para recibir los datos a editar
 })
 const emit = defineEmits(['close', 'confirm'])
@@ -110,7 +114,8 @@ const aplicarSrt = (op) => {
   if (op.clase_servicio) form.value.clase_servicio = op.clase_servicio   // clase aprendida de la vez anterior
   form.value.es_servicio = !!op.es_servicio
 }
-const form = ref({ id: null, legajos: [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false, clase_servicio: 'ligero', srt_id: null, es_servicio: undefined })
+const sinMecanico = ref(false)
+const form = ref({ id: null, legajos: props.mecanicoInicial ? [props.mecanicoInicial] : [], descripcion: '', tiempo_estimado: 1, tiempo_real: 0, fecha_inicio: '', fecha_fin: '', es_rutina: false, clase_servicio: 'ligero', srt_id: null, es_servicio: undefined })
 
 const fechasOriginales = { inicio: null, fin: null }
 let tiempoRealMostrado = 0
@@ -146,6 +151,8 @@ const parseNum = (val) => {
 }
 
 const submitAsignacion = () => {
+  sinMecanico.value = form.value.legajos.length === 0
+  if (sinMecanico.value) return
   if (isEdit.value && srtElegida.value) {
     if (usarTiempoSrt.value) form.value.tiempo_estimado = Math.max(srtElegida.value.horas, 0.1)
     if (usarDescripcionSrt.value) form.value.descripcion = textoOperacionSrt(srtElegida.value)
@@ -172,6 +179,11 @@ const submitAsignacion = () => {
 </script>
 
 <style scoped>
+.mecs { display: grid; grid-template-columns: repeat(auto-fill, minmax(150px, 1fr)); gap: 6px; }
+.mec { display: flex; align-items: center; gap: 8px; padding: 10px 12px; border: 1px solid var(--border-soft); border-radius: 8px; cursor: pointer; font-weight: 500; min-height: 44px; }
+.mec--on { border-color: var(--primary, #2563eb); background: color-mix(in srgb, var(--primary, #2563eb) 12%, transparent); }
+.mec input { width: 18px; height: 18px; }
+.mecs__err { color: var(--danger, #b91c1c); display: block; margin-top: 4px; }
 .srt-actual { margin: 0 0 6px; font-size: .86rem; color: var(--text-soft); }
 .form-group { margin-bottom: 15px; }
 .form-group label { display: block; margin-bottom: 5px; font-weight: 600; font-size: 0.9rem; color: var(--text-soft); }

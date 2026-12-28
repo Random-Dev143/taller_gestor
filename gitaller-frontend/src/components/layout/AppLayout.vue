@@ -115,6 +115,7 @@ const GRUPOS = [
   { id: 'taller', titulo: 'Taller', items: [
     { to: '/ordenes', icon: 'wrench', texto: 'En taller', permisos: ['ot_ver_lista'] },
     { to: '/tablero-procesos', path: '/tablero-procesos', consulta: { vista: 'tablero' }, def: { vista: 'tablero' }, icon: 'target', texto: 'Tablero de procesos', permisos: ['tablero_ver', 'tablero_gestionar', 'factura_cargar'] },
+    { to: '/equipo', icon: 'users', texto: 'Equipo ahora', permisos: ['tarea_gestionar_todas'] },
     { to: '/taller', icon: 'users', texto: 'Vista general', permisos: ['turno_ver', 'turno_gestionar'] },
     { to: '/finalizadas', icon: 'check', texto: 'Finalizadas', permisos: ['ot_ver_lista'] },
     { to: '/srt', icon: 'clock', texto: 'Tiempos SRT', permisos: ['srt_ver', 'srt_cargar', 'srt_gestionar'] }
