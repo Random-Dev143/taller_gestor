@@ -6,6 +6,7 @@
     <InformesMensuales v-if="tab === 'mensual'" />
     <InformesCruzados v-else-if="tab === 'turnos'" />
     <InformesMotivos v-else-if="tab === 'motivos'" />
+    <FacturacionMensual v-else-if="tab === 'facturacion'" />
     <section v-else-if="tab === 'csi'" class="csi">
       <p class="text-muted csi__intro">Índice de satisfacción del cliente: la planilla de encuestas NPS (marca, unidad y concesionario) para cargar en el sistema de la marca. Las respuestas se cargan en CRM → Encuestas y NPS.</p>
       <PlanillaNpsPanel />
@@ -20,6 +21,7 @@ import { useAuthStore } from '../stores/useAuthStore'
 import InformesMensuales from '../components/common/InformesMensuales.vue'
 import InformesCruzados from '../components/informes/InformesCruzados.vue'
 import InformesMotivos from '../components/informes/InformesMotivos.vue'
+import FacturacionMensual from '../components/informes/FacturacionMensual.vue'
 import PlanillaNpsPanel from '../components/informes/PlanillaNpsPanel.vue'
 
 const route = useRoute()
@@ -31,6 +33,7 @@ const tiene = (...lista) => lista.some(p => permisos.value.includes(p))
 // Cada informe es su propia pestaña (y su propio acceso en el menú): el informe del taller ya no lleva pegada la planilla del CSI.
 const pestanas = computed(() => [
   ...(tiene('informe_financiero', 'informe_operativo', 'informe_taller') ? [{ id: 'mensual', texto: 'Informe del taller' }] : []),
+  ...(tiene('informe_financiero') ? [{ id: 'facturacion', texto: 'Facturado y trabajo del mes' }] : []),
   ...(tiene('informe_operativo', 'informe_financiero') ? [{ id: 'turnos', texto: 'Turnos y presupuestos' }] : []),
   ...(tiene('informe_operativo') ? [{ id: 'motivos', texto: 'Motivos y tareas' }] : []),
   ...(tiene('informe_nps') ? [{ id: 'csi', texto: 'CSI (satisfacción)' }] : [])

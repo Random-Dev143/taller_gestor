@@ -24,4 +24,8 @@ router.get('/panel', manejar(async (req, res) => {
 router.get('/turnos-presupuestos', requireAuth(['informe_operativo', 'informe_financiero']),
     manejar(async (req, res) => res.json(await analitica.turnosPresupuestos(req.query))));
 
+// Facturación mensual en dos miradas: lo facturado (fecha de factura) y el trabajo que corresponde al mes (fecha de cierre).
+router.get('/facturacion-mensual', requireAuth(['informe_financiero']),
+    manejar(async (req, res) => res.json(await require('./facturacion-mensual.service').mensual(req.query.mes))));
+
 module.exports = router;

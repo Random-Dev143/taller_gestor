@@ -69,8 +69,8 @@ test('importación SRT: informa cada línea con problema y sigue con las demás'
 import { normalizarModulos } from '../src/utils/modulos.js'
 
 test('módulos: sin configuración todo viene apagado y 1 UT = 6 minutos', () => {
-  assert.deepEqual(normalizarModulos(undefined), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', tipoServicioObligatorio: true, nombreMetrica: 'Servicios en plazo' })
-  assert.deepEqual(normalizarModulos({ repuestos_modo: 'raro', minutos_por_ut: 0 }), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', tipoServicioObligatorio: true, nombreMetrica: 'Servicios en plazo' })
+  assert.deepEqual(normalizarModulos(undefined), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', tipoServicioObligatorio: true, contabilidadActiva: true, nombreMetrica: 'Servicios en plazo' })
+  assert.deepEqual(normalizarModulos({ repuestos_modo: 'raro', minutos_por_ut: 0 }), { minutosPorUt: 6, modoRepuestos: 'apagado', repuestosActivo: false, conConfirmacion: false, controlStock: false, marcaNombre: '', tipoServicioObligatorio: true, contabilidadActiva: true, nombreMetrica: 'Servicios en plazo' })
 })
 
 test('módulos: el tipo de servicio es obligatorio salvo que se apague explícitamente', () => {

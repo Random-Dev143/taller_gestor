@@ -5,6 +5,7 @@
 //     Su monto es lo que pagó la marca; se refleja en el reclamo (factura de la marca y monto pagado) para comparar con lo reclamado.
 const { run, all, get } = require('../../config/database');
 const finanzas = require('../finanzas/finanzas.service');
+const configModulos = require('../../services/config-modulos');
 const sincronizar = (o) => require('./tablero.service').sincronizar(o);   // perezoso: tablero.service también usa este módulo
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => String(v ?? '').trim();
@@ -16,7 +17,7 @@ async function listar(ots) {
     const res = new Map(lista.map(ot => [ot, []]));
     for (let i = 0; i < lista.length; i += 400) {
         const trozo = lista.slice(i, i + 400);
-        const filas = await all(`SELECT id, ot, tipo, numero, monto_neto, concepto, creado_por, creado_en FROM ot_facturas
+        const filas = await all(`SELECT id, ot, tipo, numero, monto_neto, concepto, fecha_factura, creado_por, creado_en FROM ot_facturas
                                  WHERE anulada_en IS NULL AND ot IN (${trozo.map(() => '?').join(',')}) ORDER BY id`, trozo);
         for (const f of filas) res.get(f.ot).push(f);
     }
@@ -35,7 +36,8 @@ async function reflejarEnReclamo(ot, usuario) {
                    actualizado_por = excluded.actualizado_por, actualizado_en = CURRENT_TIMESTAMP`, [ot, numeros, pagado, nombreUsuario(usuario)]);
 }
 
-async function agregar(ot, { tipo, numero, monto_neto, concepto } = {}, usuario) {
+async function agregar(ot, { tipo, numero, monto_neto, concepto, fecha_factura } = {}, usuario) {
+    const fecha = await require('./tablero.service').fechaDeFactura(fecha_factura);
     const o = await get(`SELECT ot, COALESCE(controlada,0) AS controlada, COALESCE(anulada,0) AS anulada, COALESCE(es_garantia,0) AS es_garantia FROM ordenes WHERE ot = ?`, [String(ot)]);
     if (!o) throw fail(404, 'La OT no existe.');
     if (o.anulada) throw fail(409, 'La OT está anulada.');
@@ -61,9 +63,9 @@ async function agregar(ot, { tipo, numero, monto_neto, concepto } = {}, usuario)
         if (!garantia) throw fail(409, 'Esta OT no es de garantía ni de PDI: no hay factura a la marca.');
     }
     const quien = nombreUsuario(usuario);
-    const r = await run(`INSERT INTO ot_facturas (ot, tipo, numero, monto_neto, concepto, creado_por) VALUES (?, ?, ?, ?, ?, ?)`, [o.ot, t, nro, neto, txt(concepto).slice(0, 120), quien]);
+    const r = await run(`INSERT INTO ot_facturas (ot, tipo, numero, monto_neto, concepto, creado_por, fecha_factura) VALUES (?, ?, ?, ?, ?, ?, ?)`, [o.ot, t, nro, neto, txt(concepto).slice(0, 120), quien, fecha]);
     if (t === 'cliente') {
-        try { await finanzas.registrarFacturaExtraOt({ ot: o.ot, id: r.lastID, factura_nro: nro, neto }, usuario); }
+        try { if ((await configModulos.leer()).contabilidad_activa) await finanzas.registrarFacturaExtraOt({ ot: o.ot, id: r.lastID, factura_nro: nro, neto }, usuario); }
         catch (e) { console.error('⚠️ finanzas: no se registró la factura adicional de la OT', o.ot, e.message); }
     } else await reflejarEnReclamo(o.ot, usuario);
     await sincronizar({ usuario: quien, origen: 'manual', causa: `Factura ${nro} (${t === 'marca' ? 'a la marca' : 'al cliente'}) agregada a la OT ${o.ot}` });
@@ -73,7 +75,7 @@ async function agregar(ot, { tipo, numero, monto_neto, concepto } = {}, usuario)
 async function quitar(ot, id, usuario) {
     const f = await get(`SELECT id, ot, tipo, numero FROM ot_facturas WHERE id = ? AND ot = ? AND anulada_en IS NULL`, [Number(id), String(ot)]);
     if (!f) throw fail(404, 'La factura no existe.');
-    if (f.tipo === 'cliente') await finanzas.quitarFacturaExtraOt(f.ot, f.id, usuario);   // 409 si ya tiene cobranzas imputadas
+    if (f.tipo === 'cliente' && (await configModulos.leer()).contabilidad_activa) await finanzas.quitarFacturaExtraOt(f.ot, f.id, usuario);   // 409 si ya tiene cobranzas imputadas
     await run(`UPDATE ot_facturas SET anulada_en = CURRENT_TIMESTAMP WHERE id = ?`, [f.id]);
     if (f.tipo === 'marca') await reflejarEnReclamo(f.ot, usuario);
     await sincronizar({ usuario: nombreUsuario(usuario), origen: 'manual', causa: `Factura ${f.numero} quitada de la OT ${f.ot}` });

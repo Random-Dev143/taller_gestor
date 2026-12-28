@@ -55,10 +55,11 @@
 
         <section v-if="!f.reclamable" class="mf__bloque">
           <h3>Factura</h3>
-          <p v-if="f.facturada" class="mf__ok">N.º <strong>{{ f.factura_nro }}</strong><span v-if="f.facturada_en" class="sub"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por" class="sub"> · {{ f.facturada_por }}</span></p>
+          <p v-if="f.facturada" class="mf__ok">N.º <strong>{{ f.factura_nro }}</strong><span v-if="f.fecha_factura" class="sub"> · del {{ diaCorto(f.fecha_factura) }}</span><span v-else-if="f.facturada_en" class="sub"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por" class="sub"> · {{ f.facturada_por }}</span></p>
           <form v-if="puedeFacturar && f.controlada" class="mf__form" @submit.prevent="guardar">
             <input v-model="nro" class="form-control" :placeholder="f.facturada ? `Cambiar el N.º (${f.factura_nro})` : 'A-0001-00001234'" maxlength="40" aria-label="Número de factura" />
             <input v-model="monto" class="form-control mf__monto" inputmode="decimal" :placeholder="`${moneda(f.monto_total)} sin IVA`" aria-label="Monto facturado sin IVA" title="Monto de la factura sin IVA. Vacío = el total de la OT" />
+            <input v-model="fechaFac" type="date" class="form-control mf__fecha" :max="hoy" aria-label="Fecha de la factura" title="Fecha de emisión de la factura (la que ordena lo facturado por mes)" />
             <button class="btn btn-success" :disabled="!nro.trim() || enviando">{{ f.facturada ? 'Cambiar' : 'Guardar factura' }}</button>
           </form>
           <button v-if="puedeFacturar && f.facturada && !f.entregada" class="btn btn-ghost btn-sm" @click="quitar">Quitar la factura</button>
@@ -71,6 +72,7 @@
             <li v-for="x in f.facturas_extra" :key="x.id">
               <span :class="['mf__tipo', x.tipo === 'marca' ? 'mf__tipo--marca' : 'mf__tipo--cli']">{{ x.tipo === 'marca' ? 'A la marca' : 'Al cliente' }}</span>
               <strong>{{ x.numero }}</strong>
+              <span v-if="x.fecha_factura" class="sub">{{ diaCorto(x.fecha_factura) }}</span>
               <span v-if="x.monto_neto !== null && x.monto_neto !== undefined" class="sub">{{ moneda(x.monto_neto) }} sin IVA</span>
               <span v-if="x.concepto" class="sub">· {{ x.concepto }}</span>
               <button v-if="puedeFacturar" class="btn btn-ghost btn-sm" :disabled="enviando" @click="quitarExtra(x)">Quitar</button>
@@ -84,6 +86,7 @@
             </select>
             <input v-model="ex.numero" class="form-control" placeholder="A-0001-00001234" maxlength="40" aria-label="Número de la factura" />
             <input v-model="ex.monto" class="form-control mf__monto" inputmode="decimal" :placeholder="ex.tipo === 'marca' ? 'Monto pagado' : 'Monto sin IVA'" aria-label="Monto sin IVA" />
+            <input v-model="ex.fecha" type="date" class="form-control mf__fecha" :max="hoy" aria-label="Fecha de la factura" title="Fecha de emisión de la factura" />
             <input v-model="ex.concepto" class="form-control" placeholder="Concepto (opcional)" maxlength="120" aria-label="Concepto" />
             <button class="btn btn-success" :disabled="!ex.numero.trim() || enviando">Agregar</button>
           </form>
@@ -125,6 +128,10 @@ const authStore = useAuthStore()
 
 const f = ref(null); const cargando = ref(true); const error = ref(''); const enviando = ref(false); const importes = ref(false)
 const nro = ref(''); const monto = ref('')
+const hoyLocal = () => { const d = new Date(); return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}` }
+const hoy = hoyLocal()
+const fechaFac = ref(hoy)
+const diaCorto = (s) => { const [a, m, d] = String(s).slice(0, 10).split('-'); return a && m && d ? `${d}/${m}/${a}` : s }
 const permisos = computed(() => authStore.usuario?.permisos || [])
 const puedeFacturar = computed(() => permisos.value.includes('factura_cargar'))
 const estado = computed(() => estadoFacturacion(f.value))
@@ -140,8 +147,8 @@ const accion = async (fn, ok) => {
 }
 const alternarCc = () => accion(() => fetchJSON(`/tablero/clientes/${f.value.cliente_id}/cuenta-corriente`, { method: 'PUT', body: JSON.stringify({ cuenta_corriente: !f.value.cuenta_corriente }) }))
 const guardar = () => accion(async () => {
-  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'POST', body: JSON.stringify({ factura_nro: nro.value.trim(), monto_neto: monto.value.trim() || undefined }) })
-  nro.value = ''; monto.value = ''
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'POST', body: JSON.stringify({ factura_nro: nro.value.trim(), monto_neto: monto.value.trim() || undefined, fecha_factura: fechaFac.value || undefined }) })
+  nro.value = ''; monto.value = ''; fechaFac.value = hoyLocal()
   return r
 }, 'Factura registrada')
 const quitar = () => { if (window.confirm('¿Quitar la factura de esta OT?')) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'DELETE' }), 'Factura quitada') }
@@ -153,11 +160,11 @@ const rechazar = () => accion(async () => {
   return r
 }, 'Rechazo registrado')
 const quitarRechazo = () => accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/claim-rechazado`, { method: 'DELETE' }), 'Rechazo quitado')
-const ex = ref({ tipo: 'cliente', numero: '', monto: '', concepto: '' })
+const ex = ref({ tipo: 'cliente', numero: '', monto: '', concepto: '', fecha: hoy })
 const agregarExtra = () => accion(async () => {
   const tipo = ex.value.tipo
-  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/extra`, { method: 'POST', body: JSON.stringify({ tipo, numero: ex.value.numero.trim(), monto_neto: ex.value.monto.trim() || undefined, concepto: ex.value.concepto.trim() }) })
-  ex.value = { tipo: ex.value.tipo, numero: '', monto: '', concepto: '' }
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/extra`, { method: 'POST', body: JSON.stringify({ tipo, numero: ex.value.numero.trim(), monto_neto: ex.value.monto.trim() || undefined, concepto: ex.value.concepto.trim(), fecha_factura: ex.value.fecha || undefined }) })
+  ex.value = { tipo: ex.value.tipo, numero: '', monto: '', concepto: '', fecha: hoyLocal() }
   return r
 }, 'Factura agregada')
 const quitarExtra = (x) => { if (confirm(`¿Quitar la factura ${x.numero}?`)) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/extra/${x.id}`, { method: 'DELETE' }), 'Factura quitada') }
@@ -181,6 +188,7 @@ onMounted(async () => { await cargar(); if (f.value && !f.value.facturada && (f.
 .est--rojo { background: rgba(239, 68, 68, .2); color: #f87171; }
 .est--ambar { background: rgba(245, 158, 11, .2); color: #fbbf24; }
 .est--gris { background: var(--border-soft); color: var(--muted); }
+.mf__fecha { width: auto; }
 .mf__extras { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
 .mf__extras li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
 .mf__tipo { border-radius: 999px; padding: 0 8px; font-size: .75rem; font-weight: 650; }

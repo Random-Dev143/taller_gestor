@@ -175,6 +175,11 @@
             <small class="hint">Dejalo apagado mientras no se pueda cargar el stock: el catálogo se arma de a poco con las piezas que se usan y no se pide ni se descuenta nada del inventario.</small>
           </div>
         </div>
+        <h4 class="subtitulo">Contabilidad</h4>
+        <div class="form-group">
+          <label class="check-line"><input type="checkbox" v-model="modulos.contabilidad_activa" /> Usar cuentas corrientes, compras, tesorería y libros</label>
+          <small class="hint">Apagado: se ocultan esos cuatro módulos y al facturar no se arman comprobantes ni cuentas corrientes. La factura, su fecha y su monto siguen cargándose y alimentan Informes → «Facturado y trabajo del mes».</small>
+        </div>
         <h4 class="subtitulo">Órdenes de trabajo</h4>
         <div class="form-group">
           <label class="check-line"><input type="checkbox" v-model="modulos.tipo_servicio_obligatorio" /> Exigir al menos un tipo de servicio al crear o editar una OT</label>
@@ -372,7 +377,7 @@ const elegirCarpeta = async () => {
 
 // ─── Módulos y tiempos (UT, repuestos) ───
 const guardandoModulos = ref(false)
-const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false, marca_nombre: '', eficiencia_nombre: '', eficiencia_horas: 24, eficiencia_meta_pct: 100, eficiencia_clases: ['ligero'], crm_anticipo_dias: 7, crm_intervalo_meses: 12, crm_presupuesto_horas: 48, nps_objetivo: 85, crm_inactivo_meses: 12, crm_inactivo_visitas: 3, tipo_servicio_obligatorio: true })
+const modulos = ref({ minutos_por_ut: 6, repuestos_modo: 'apagado', repuestos_control_stock: false, marca_nombre: '', eficiencia_nombre: '', eficiencia_horas: 24, eficiencia_meta_pct: 100, eficiencia_clases: ['ligero'], crm_anticipo_dias: 7, crm_intervalo_meses: 12, crm_presupuesto_horas: 48, nps_objetivo: 85, crm_inactivo_meses: 12, crm_inactivo_visitas: 3, tipo_servicio_obligatorio: true, contabilidad_activa: true })
 const cargarModulos = async () => {
   try { modulos.value = await fetchJSON('/configuracion/modulos') } catch (err) { toast.error(errMsg(err)) }
 }
@@ -382,7 +387,7 @@ const guardarModulos = async () => {
     const m = modulos.value
     await fetchJSON('/configuracion/modulos', { method: 'PUT', body: JSON.stringify({ minutos_por_ut: Number(m.minutos_por_ut), repuestos_modo: m.repuestos_modo, repuestos_control_stock: !!m.repuestos_control_stock,
       marca_nombre: m.marca_nombre || '', eficiencia_nombre: m.eficiencia_nombre || '', eficiencia_horas: Number(m.eficiencia_horas), eficiencia_meta_pct: Number(m.eficiencia_meta_pct), eficiencia_clases: m.eficiencia_clases,
-      crm_anticipo_dias: Number(m.crm_anticipo_dias), crm_intervalo_meses: Number(m.crm_intervalo_meses), crm_presupuesto_horas: Number(m.crm_presupuesto_horas), nps_objetivo: Number(m.nps_objetivo), crm_inactivo_meses: Number(m.crm_inactivo_meses), crm_inactivo_visitas: Number(m.crm_inactivo_visitas), tipo_servicio_obligatorio: !!m.tipo_servicio_obligatorio }) })
+      crm_anticipo_dias: Number(m.crm_anticipo_dias), crm_intervalo_meses: Number(m.crm_intervalo_meses), crm_presupuesto_horas: Number(m.crm_presupuesto_horas), nps_objetivo: Number(m.nps_objetivo), crm_inactivo_meses: Number(m.crm_inactivo_meses), crm_inactivo_visitas: Number(m.crm_inactivo_visitas), tipo_servicio_obligatorio: !!m.tipo_servicio_obligatorio, contabilidad_activa: !!m.contabilidad_activa }) })
     await configStore.cargarConfig()
     toast.success('Módulos y tiempos guardados')
   } catch (err) { toast.error(errMsg(err)) }

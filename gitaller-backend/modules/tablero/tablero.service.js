@@ -8,6 +8,7 @@ const { getFeriadosSet } = require('../../services/feriados.service');
 const correo = require('./correo.service');
 const { desglose } = require('../../services/montos-ot');
 const reclamable = require('../../services/reclamable');
+const configModulos = require('../../services/config-modulos');
 const cambios = require('../../services/cambios');
 const finanzas = require('../finanzas/finanzas.service');
 
@@ -445,7 +446,7 @@ async function vistaFacturas({ q, estado, ot } = {}) {
                (SELECT g.numero FROM ot_garantia_claim x JOIN garantia_claims g ON g.id = x.claim_id WHERE x.ot = o.ot) AS claim_numero,
                (SELECT gr.factura_marca FROM garantias_reclamos gr WHERE gr.ot = o.ot) AS factura_marca,
                EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot) AS arrastre,
-               f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
+               f.factura_nro, f.facturada_en, f.facturada_por, f.fecha_factura, f.entregada_en,
                f.fact_mano_obra, f.fact_repuestos, f.fact_cargos_directos, f.fact_descuento, f.monto_neto
         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
@@ -517,7 +518,17 @@ async function resumenFacturas() {
     return r;
 }
 
-async function cargarFactura(ot, { factura_nro, monto_neto } = {}, usuario) {
+// Día en que se emitió la factura (AAAA-MM-DD). Si no se indica, hoy; no puede ser futuro.
+async function fechaDeFactura(valor) {
+    const hoy = (await get(`SELECT date('now', '-3 hours') AS d`)).d;
+    const v = txt(valor);
+    if (!v) return hoy;
+    if (!/^\d{4}-\d{2}-\d{2}$/.test(v) || isNaN(Date.parse(v))) throw fail(400, 'La fecha de la factura tiene que ser AAAA-MM-DD.');
+    if (v > hoy) throw fail(400, 'La fecha de la factura no puede ser futura.');
+    return v;
+}
+
+async function cargarFactura(ot, { factura_nro, monto_neto, fecha_factura } = {}, usuario) {
     const o = await get(`SELECT ot, controlada, estado_actual, COALESCE(anulada,0) AS anulada FROM ordenes WHERE ot = ?`, [ot]);
     if (!o) throw fail(404, 'La OT no existe.');
     if (o.anulada) throw fail(409, 'La OT está anulada: no se factura.');
@@ -533,14 +544,15 @@ async function cargarFactura(ot, { factura_nro, monto_neto } = {}, usuario) {
         if (!Number.isFinite(neto) || neto < 0 || neto > 1e10) throw fail(400, 'El monto facturado tiene que ser un número mayor o igual a 0 (sin IVA).');
         neto = Math.round(neto * 100) / 100;
     }
+    const fecha = await fechaDeFactura(fecha_factura);
     const quien = nombreUsuario(usuario);
-    await run(`INSERT INTO ot_facturacion (ot, factura_nro, facturada_en, facturada_por, fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto)
-               VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?)
+    await run(`INSERT INTO ot_facturacion (ot, factura_nro, facturada_en, facturada_por, fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, fecha_factura)
+               VALUES (?, ?, CURRENT_TIMESTAMP, ?, ?, ?, ?, ?, ?, ?)
                ON CONFLICT(ot) DO UPDATE SET factura_nro = excluded.factura_nro, facturada_en = CURRENT_TIMESTAMP, facturada_por = excluded.facturada_por,
                    fact_mano_obra = excluded.fact_mano_obra, fact_repuestos = excluded.fact_repuestos, fact_cargos_directos = excluded.fact_cargos_directos,
-                   fact_descuento = excluded.fact_descuento, monto_neto = excluded.monto_neto`, [ot, nro, quien, d.mano_obra, d.repuestos, d.cargos_directos, d.descuento, neto]);
+                   fact_descuento = excluded.fact_descuento, monto_neto = excluded.monto_neto, fecha_factura = excluded.fecha_factura`, [ot, nro, quien, d.mano_obra, d.repuestos, d.cargos_directos, d.descuento, neto, fecha]);
     // La factura también queda en la cuenta corriente del cliente (Finanzas). Si por algo no se puede registrar, la carga de la OT no se frena.
-    try { await finanzas.registrarFacturaOt({ ot, factura_nro: nro, neto }, usuario); } catch (e) { console.error('⚠️ finanzas: no se registró la factura de la OT', ot, e.message); }
+    try { if ((await configModulos.leer()).contabilidad_activa) await finanzas.registrarFacturaOt({ ot, factura_nro: nro, neto }, usuario); } catch (e) { console.error('⚠️ finanzas: no se registró la factura de la OT', ot, e.message); }
     await sincronizar({ usuario: quien, origen: 'manual', causa: `Factura ${nro} cargada a la OT ${ot} (${neto} sin IVA)` });
     // Una misma factura puede cubrir varias OT, así que solo se avisa.
     return { status: 'Factura registrada', aviso: repetida ? `Ese número también está cargado en la OT ${repetida.ot}.` : null };
@@ -550,8 +562,8 @@ async function quitarFactura(ot, usuario) {
     const f = await get(`SELECT factura_nro, entregada_en FROM ot_facturacion WHERE ot = ?`, [ot]);
     if (!f || !f.factura_nro) throw fail(404, 'La OT no tiene factura cargada.');
     if (f.entregada_en) throw fail(409, 'La OT ya fue entregada.');
-    await finanzas.quitarFacturaOt(ot, usuario);   // 409 si ya tiene cobranzas imputadas
-    await run(`UPDATE ot_facturacion SET factura_nro = NULL, facturada_en = NULL, facturada_por = '', fact_mano_obra = NULL, fact_repuestos = NULL, fact_cargos_directos = NULL, fact_descuento = NULL, monto_neto = NULL WHERE ot = ?`, [ot]);
+    if ((await configModulos.leer()).contabilidad_activa) await finanzas.quitarFacturaOt(ot, usuario);   // 409 si ya tiene cobranzas imputadas
+    await run(`UPDATE ot_facturacion SET factura_nro = NULL, facturada_en = NULL, facturada_por = '', fact_mano_obra = NULL, fact_repuestos = NULL, fact_cargos_directos = NULL, fact_descuento = NULL, monto_neto = NULL, fecha_factura = NULL WHERE ot = ?`, [ot]);
     await sincronizar({ usuario: nombreUsuario(usuario), origen: 'manual', causa: `Factura quitada de la OT ${ot}` });
     return { status: 'Factura quitada' };
 }
@@ -589,7 +601,7 @@ async function entregarOt(ot, usuario) {
 }
 
 module.exports = {
-    repuestosDeTurno,
+    repuestosDeTurno, fechaDeFactura,
     ETAPAS, decidir, diasHabilesHasta, etapaDeFecha, reunir, sincronizar, tablero, historial,
     cargarRepuestos, reenviarPedido, quitarRepuesto, confirmarRepuesto, confirmarTodos, vistaRepuestos,
     marcarDiagnostico, vistaFacturas, resumenFacturas, entregarOt, cargarFactura, quitarFactura, cuentaCorriente, entregar,

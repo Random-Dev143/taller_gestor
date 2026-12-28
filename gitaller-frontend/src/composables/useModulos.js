@@ -14,6 +14,7 @@ export function useModulos() {
     controlStock: computed(() => m.value.controlStock),
     marcaNombre: computed(() => m.value.marcaNombre),
     tipoServicioObligatorio: computed(() => m.value.tipoServicioObligatorio),
+    contabilidadActiva: computed(() => m.value.contabilidadActiva),
     nombreMetrica: computed(() => m.value.nombreMetrica)
   }
 }

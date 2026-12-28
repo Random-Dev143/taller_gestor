@@ -94,7 +94,7 @@ const router = useRouter()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
 const { confirmadosSinOt, turnosPorConfirmar, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen } = useResumen()
-const { repuestosActivo, conConfirmacion } = useModulos()
+const { repuestosActivo, conConfirmacion, contabilidadActiva } = useModulos()
 
 // Orden pensado como recorrido del trabajo: recibir al cliente → trabajar la unidad → pedir repuestos → llamar después → medir → administrar.
 // Cada ítem se muestra solo si el usuario tiene alguno de los permisos indicados (el servidor igual los valida).
@@ -144,16 +144,17 @@ const GRUPOS = [
     { to: '/rendimiento', icon: 'target', texto: 'Rendimiento', permisos: ['tarea_gestionar_todas'] },
     { to: '/tablero-procesos?vista=indicadores', path: '/tablero-procesos', consulta: { vista: 'indicadores' }, def: { vista: 'tablero' }, icon: 'trend', texto: 'Indicadores de procesos', permisos: ['tablero_ver', 'tablero_gestionar'] },
     { to: '/informes?tab=mensual', path: '/informes', consulta: { tab: 'mensual' }, def: { tab: 'mensual' }, icon: 'bar-chart', texto: 'Informe del taller', permisos: ['informe_financiero', 'informe_operativo', 'informe_taller'] },
+    { to: '/informes?tab=facturacion', path: '/informes', consulta: { tab: 'facturacion' }, def: { tab: 'mensual' }, icon: 'trend', texto: 'Facturado y trabajo del mes', permisos: ['informe_financiero'] },
     { to: '/informes?tab=turnos', path: '/informes', consulta: { tab: 'turnos' }, def: { tab: 'mensual' }, icon: 'calendar', texto: 'Turnos y presupuestos', permisos: ['informe_financiero', 'informe_operativo'] },
     { to: '/informes?tab=motivos', path: '/informes', consulta: { tab: 'motivos' }, def: { tab: 'mensual' }, icon: 'clipboard', texto: 'Motivos y tareas', permisos: ['informe_operativo'] },
     { to: '/informes?tab=csi', path: '/informes', consulta: { tab: 'csi' }, def: { tab: 'mensual' }, icon: 'user', texto: 'CSI (satisfacción)', permisos: ['informe_nps'] }
   ] },
   { id: 'administracion', titulo: 'Administración', items: [
     { to: '/tablero-procesos?vista=facturas', path: '/tablero-procesos', consulta: { vista: 'facturas' }, def: { vista: 'tablero' }, icon: 'check', texto: 'Facturación', permisos: ['tablero_ver', 'factura_cargar'], badge: 'facturas' },
-    { to: '/finanzas', icon: 'user', texto: 'Cuentas corrientes y comprobantes', permisos: ['finanzas_ver', 'finanzas_gestionar', 'finanzas_cobrar', 'finanzas_bloquear', 'finanzas_configurar'] },
-    { to: '/compras', icon: 'truck', texto: 'Compras y proveedores', permisos: ['compras_gestionar', 'compras_pagar'] },
-    { to: '/tesoreria', icon: 'save', texto: 'Tesorería (caja y bancos)', permisos: ['tesoreria_ver', 'tesoreria_gestionar'] },
-    { to: '/contabilidad', icon: 'clipboard', texto: 'Contabilidad y libros', permisos: ['contabilidad_ver', 'contabilidad_gestionar'] }
+    { to: '/finanzas', modulo: 'contabilidad', icon: 'user', texto: 'Cuentas corrientes y comprobantes', permisos: ['finanzas_ver', 'finanzas_gestionar', 'finanzas_cobrar', 'finanzas_bloquear', 'finanzas_configurar'] },
+    { to: '/compras', modulo: 'contabilidad', icon: 'truck', texto: 'Compras y proveedores', permisos: ['compras_gestionar', 'compras_pagar'] },
+    { to: '/tesoreria', modulo: 'contabilidad', icon: 'save', texto: 'Tesorería (caja y bancos)', permisos: ['tesoreria_ver', 'tesoreria_gestionar'] },
+    { to: '/contabilidad', modulo: 'contabilidad', icon: 'clipboard', texto: 'Contabilidad y libros', permisos: ['contabilidad_ver', 'contabilidad_gestionar'] }
   ] },
   { id: 'sistema', titulo: 'Sistema', items: [
     { to: '/equipo', icon: 'users', texto: 'Legajos del personal', permisos: ['ot_ver_lista'] },
@@ -169,7 +170,7 @@ const puede = (lista) => lista.some(p => permisosUsuario.value.includes(p))
 // Una categoría aparece solo si el usuario tiene acceso a algo real en ella; los módulos apagados ("Pronto") la acompañan, no la abren.
 const gruposVisibles = computed(() =>
   GRUPOS.map(g => {
-    const reales = g.items.filter(i => !i.proximamente && puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value))
+    const reales = g.items.filter(i => !i.proximamente && puede(i.permisos) && (i.modulo !== 'repuestos' || repuestosActivo.value) && (i.modulo !== 'contabilidad' || contabilidadActiva.value))
     if (!reales.length) return { ...g, items: [] }
     const pronto = MOSTRAR_PROXIMAMENTE ? g.items.filter(i => i.proximamente && (i.modulo !== 'repuestos' || repuestosActivo.value)) : []
     return { ...g, items: g.items.filter(i => reales.includes(i) || pronto.includes(i)) }

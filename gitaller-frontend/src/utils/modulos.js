@@ -18,6 +18,8 @@ export function normalizarModulos(config) {
     marcaNombre: String(c.marca_nombre || '').trim(),
     // Exigir al menos un tipo de servicio en la OT (Configuración); solo un 0 explícito lo apaga.
     tipoServicioObligatorio: Number(c.tipo_servicio_obligatorio) !== 0,
+    // Contabilidad (cuentas corrientes, compras, tesorería, libros): solo un 0 explícito la apaga.
+    contabilidadActiva: Number(c.contabilidad_activa) !== 0,
     nombreMetrica: String(c.eficiencia_nombre || '').trim() || 'Servicios en plazo'
   }
 }
