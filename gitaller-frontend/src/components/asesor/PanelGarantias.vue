@@ -65,7 +65,7 @@
               <td>{{ f.numero_sap || '—' }}</td>
               <td>{{ f.numero_proforma || '—' }}</td>
               <td>{{ f.factura_marca || '—' }}</td>
-              <td><span class="badge pg-estado" :class="'pg-estado--' + estadoDe(f).clase">{{ estadoDe(f).texto }}</span></td>
+              <td><span class="badge pg-estado" :class="'pg-estado--' + estadoDe(f).clase" :title="estadoDe(f).causa || ''">{{ estadoDe(f).texto }}</span><div v-if="estadoDe(f).causa" class="pg-causa">{{ estadoDe(f).causa }}</div></td>
               <td class="pg-acciones">
                 <button class="btn btn-outline btn-sm" v-can="'ot_editar'" @click="editar(f)">
                   {{ estadoDe(f).clase === 'vacio' ? 'Cargar reclamo' : 'Editar' }}
@@ -180,6 +180,7 @@ const difDe = (f) => {
   return d > 0 ? { clase: 'mas', texto: `Pagó ${moneda.format(d)} de más` } : { clase: 'menos', texto: `Pagó ${moneda.format(-d)} de menos` }
 }
 const estadoDe = (f) => {
+  if (f.rechazo_en) return { clase: 'rechazado', texto: 'Rechazado', causa: f.rechazo_causa }
   if (f.monto_pagado !== null && f.monto_pagado !== undefined) return { clase: 'pagado', texto: 'Pagado' }
   if (f.fecha_reclamo || f.numero_proforma || (f.monto_solicitado !== null && f.monto_solicitado !== undefined)) return { clase: 'reclamado', texto: 'Reclamado' }
   return { clase: 'vacio', texto: 'Sin cargar' }
@@ -213,5 +214,7 @@ const fmtFechaHora = (s) => {
 .pg-dif--igual { color: var(--status-progress-text); }
 .pg-dif--mas { color: #38bdf8; }
 .pg-dif--menos { color: #f87171; font-weight: 600; }
+.pg-estado--rechazado { background: rgba(239, 68, 68, .18); color: #f87171; }
+.pg-causa { font-size: .75rem; color: var(--muted); max-width: 220px; margin-top: 2px; }
 .pg-estado--vacio { background: var(--status-wait-bg); color: var(--status-wait-text); }
 </style>

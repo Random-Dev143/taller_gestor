@@ -29,6 +29,7 @@ async function reflejarEnReclamo(ot, usuario) {
     const numeros = marca.map(m => m.numero).join(', ').slice(0, 200) || null;
     const conMonto = marca.filter(m => m.monto_neto !== null && m.monto_neto !== undefined);
     const pagado = conMonto.length ? r2(conMonto.reduce((a, m) => a + Number(m.monto_neto), 0)) : null;
+    if (marca.length) await run(`UPDATE garantias_reclamos SET rechazo_causa = NULL, rechazo_en = NULL, rechazo_por = NULL WHERE ot = ?`, [ot]);
     await run(`INSERT INTO garantias_reclamos (ot, factura_marca, monto_pagado, actualizado_por, actualizado_en) VALUES (?, ?, ?, ?, CURRENT_TIMESTAMP)
                ON CONFLICT(ot) DO UPDATE SET factura_marca = excluded.factura_marca, monto_pagado = excluded.monto_pagado,
                    actualizado_por = excluded.actualizado_por, actualizado_en = CURRENT_TIMESTAMP`, [ot, numeros, pagado, nombreUsuario(usuario)]);

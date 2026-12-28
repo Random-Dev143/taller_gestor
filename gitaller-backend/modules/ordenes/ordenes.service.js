@@ -104,6 +104,7 @@ async function listar(query) {
     const sql = `
         SELECT o.*, u.unidad, c.nombre AS cliente, l.nombre AS nombre_asesor, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
                (SELECT NULLIF(f.factura_nro, '') FROM ot_facturacion f WHERE f.ot = o.ot) AS factura_nro,
+               EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot) AS arrastre,
                (SELECT f.entregada_en FROM ot_facturacion f WHERE f.ot = o.ot) AS entregada_en,
                (SELECT leg.nombre FROM asignaciones a JOIN legajos leg ON a.legajo_mecanico = leg.legajo WHERE a.ot = o.ot ORDER BY a.id DESC LIMIT 1) AS mecanico,
                (SELECT COUNT(*) FROM actividades WHERE ot = o.ot AND estado != 'Finalizada') AS tareas_pendientes,
@@ -120,7 +121,7 @@ async function listar(query) {
     const rows = await all(sql, [...params, limit, offset]);
     // PDI / garantía sin trabajos a cargo del cliente: en lugar de «Facturar» llevan «Reclamado» (solo importa una vez controladas).
     const rec = await require('../../services/reclamable').estados(rows.filter(r => r.controlada).map(r => r.ot));
-    for (const r of rows) { const e = rec.get(r.ot); r.reclamable = !!(e && e.reclamable); r.reclamado = !!(e && e.reclamado); }
+    for (const r of rows) { const e = rec.get(r.ot); r.reclamable = !!(e && e.reclamable); r.reclamado = !!(e && e.reclamado); r.lleva_reclamo = !!(e && e.lleva_reclamo); }
 
     return { data: rows, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
 }
@@ -509,7 +510,7 @@ async function listarGarantias(query = {}) {
     const data = await all(`
         SELECT o.ot, c.nombre AS cliente, o.patente, u.unidad, o.fecha_cierre,
                (COALESCE(o.monto_repuestos_garantia, 0) + COALESCE(o.monto_mano_obra_garantia, 0)) AS monto_ot_garantia,
-               g.fecha_reclamo, g.monto_solicitado, g.monto_pagado, g.numero_proforma, g.numero_sap, g.factura_marca, g.actualizado_en
+               g.fecha_reclamo, g.monto_solicitado, g.monto_pagado, g.numero_proforma, g.numero_sap, g.factura_marca, g.rechazo_causa, g.rechazo_en, g.actualizado_en
         ${base}
         ORDER BY COALESCE(o.fecha_cierre, o.fecha_apertura) DESC, o.ot DESC
         LIMIT ?`, [...params, limite]);

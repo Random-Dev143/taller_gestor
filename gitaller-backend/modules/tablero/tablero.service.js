@@ -443,13 +443,19 @@ async function vistaFacturas({ q, estado, ot } = {}) {
         SELECT o.ot, o.estado_actual, COALESCE(o.controlada, 0) AS controlada, c.id AS cliente_id, COALESCE(c.nombre, '(sin cliente)') AS cliente, c.cuit, COALESCE(c.cuenta_corriente, 0) AS cuenta_corriente,
                o.patente, COALESCE(u.unidad, '') AS unidad, COALESCE(o.es_garantia, 0) AS es_garantia,
                (SELECT g.numero FROM ot_garantia_claim x JOIN garantia_claims g ON g.id = x.claim_id WHERE x.ot = o.ot) AS claim_numero,
+               (SELECT gr.factura_marca FROM garantias_reclamos gr WHERE gr.ot = o.ot) AS factura_marca,
+               EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot) AS arrastre,
                f.factura_nro, f.facturada_en, f.facturada_por, f.entregada_en,
                f.fact_mano_obra, f.fact_repuestos, f.fact_cargos_directos, f.fact_descuento, f.monto_neto
         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
         WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'
           ${ot ? 'AND o.ot = ?' : `AND (COALESCE(f.factura_nro, '') = ''
-               OR f.entregada_en IS NULL OR date(f.entregada_en, '-3 hours') >= date('now', '-3 hours', '-7 days'))`}
+               OR f.entregada_en IS NULL OR date(f.entregada_en, '-3 hours') >= date('now', '-3 hours', '-7 days')
+               -- garantía con parte facturada al cliente: no sale de la lista hasta que exista la factura a la marca
+               OR (COALESCE(o.es_garantia, 0) = 1 AND COALESCE((SELECT gr.factura_marca FROM garantias_reclamos gr WHERE gr.ot = o.ot), '') = ''
+                   AND NOT EXISTS (SELECT 1 FROM garantias_reclamos gr WHERE gr.ot = o.ot AND gr.rechazo_en IS NOT NULL)
+                   AND NOT EXISTS (SELECT 1 FROM ot_facturas m WHERE m.ot = o.ot AND m.tipo = 'marca' AND m.anulada_en IS NULL)))`}
         ORDER BY o.fecha_cierre DESC`, ot ? [String(ot)] : []);
     const buscar = txt(q).toLowerCase();
     // Montos sin IVA. Si ya se facturó, vale lo que quedó guardado al facturar; si no, lo que tiene la OT hoy.
@@ -465,17 +471,25 @@ async function vistaFacturas({ q, estado, ot } = {}) {
         const { fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, ...resto } = f;
         const controlada = !!f.controlada, facturada = !!f.factura_nro, cc = !!f.cuenta_corriente, entregada = !!f.entregada_en;
         // etapa: los mismos nombres y colores del tablero de procesos
-        const e = rec.get(f.ot) || { reclamable: false, reclamado: false };
+        const e = rec.get(f.ot) || { reclamable: false, reclamado: false, lleva_reclamo: false };
         const aReclamar = e.reclamable && !facturada;          // PDI / garantía sin trabajos del cliente: se reclama a la marca, no se factura
         const etapa = !controlada ? 'a_controlar' : (facturada || cc || aReclamar ? 'listo' : 'a_facturar');
-        return { ...resto, controlada, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: cc, factura_nro: f.factura_nro || '', facturada, entregada, etapa,
+        return { ...resto, arrastre: !!f.arrastre, controlada, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: cc, factura_nro: f.factura_nro || '', facturada, entregada, etapa,
                  reclamable: aReclamar, reclamado: aReclamar && e.reclamado, facturas_extra: extras.get(f.ot) || [],
-                 alerta: controlada && !facturada && !cc && !entregada && !aReclamar,         // hay que facturar ahora: sin factura no se entrega
+                 // Garantía / PDI (aunque tenga una parte facturada al cliente): el reclamo y la factura a la marca tienen que existir sí o sí.
+                 lleva_reclamo: e.lleva_reclamo, reclamo_hecho: e.lleva_reclamo && e.reclamado,
+                 claim_rechazado: e.lleva_reclamo && e.rechazado, rechazo_causa: e.lleva_reclamo && e.rechazado ? e.rechazo_causa : '',
+                 // Sin factura a la marca solo vale si rechazaron el claim (y queda la causa).
+                 falta_factura_marca: e.lleva_reclamo && !e.rechazado && !(extras.get(f.ot) || []).some(x => x.tipo === 'marca') && !f.factura_marca,
+                 alerta: controlada && !facturada && !cc && !entregada && !aReclamar && !f.arrastre,         // hay que facturar ahora: sin factura no se entrega
                  monto_mano_obra: m.mano_obra, monto_repuestos: m.repuestos, monto_cargos_directos: m.cargos_directos, monto_descuento: m.descuento, monto_total: m.total };
     });
     // Lo que se reclama a la marca no queda eternamente como «pendiente de facturar»; ya entregado, sale de esta lista a la semana como el resto.
     const haceUnaSemana = Date.now() - 7 * 86400000;
     if (!ot) r = r.filter(f => !(f.reclamable && f.reclamado && f.entregada && f.entregada_en && new Date(String(f.entregada_en).replace(' ', 'T') + 'Z').getTime() < haceUnaSemana));
+    // Las de arrastre (facturadas por fuera, se importan más adelante) no aparecen salvo que se pidan o se abra una OT puntual.
+    if (txt(estado) === 'arrastre') r = r.filter(f => f.arrastre);
+    else if (!ot) r = r.filter(f => !f.arrastre);
     if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada && !f.reclamable);
     if (buscar) r = r.filter(f => [f.ot, f.cliente, f.cuit, f.factura_nro, f.patente].some(v => String(v || '').toLowerCase().includes(buscar)));
     // Primero lo urgente, después lo que falta facturar, después lo sin controlar, al final lo facturado.
@@ -490,12 +504,14 @@ async function resumenFacturas() {
                COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = '' THEN 1 ELSE 0 END), 0) AS por_facturar,
                COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 0 THEN 1 ELSE 0 END), 0) AS sin_controlar
         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id LEFT JOIN ot_facturacion f ON f.ot = o.ot
-        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'`);
+        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'
+          AND NOT EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot)`);
     // Las de PDI / garantía sin trabajos del cliente no se facturan: no cuentan como «hay que facturar».
     const cand = await all(`
         SELECT o.ot, (COALESCE(c.cuenta_corriente,0) = 0 AND f.entregada_en IS NULL) AS urgente
         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id LEFT JOIN ot_facturacion f ON f.ot = o.ot
-        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada' AND COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = ''`);
+        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada' AND COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = ''
+          AND NOT EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot)`);
     const rec = await reclamable.estados(cand.map(x => x.ot));
     for (const x of cand) { if (!(rec.get(x.ot) || {}).reclamable) continue; r.por_facturar -= 1; if (x.urgente) r.urgentes -= 1; }
     return r;

@@ -47,6 +47,10 @@ router.post('/turnos/:id/diagnostico', gestionar, manejar(async (req, res) => re
 
 // Facturas (vista OT · cliente · CUIT · c/c · factura)
 router.get('/facturas', verFacturacion, manejar(async (req, res) => res.json(await t.vistaFacturas(req.query))));
+// Facturación de arrastre: OT viejas ya entregadas cuya factura se importa más adelante (no alertan ni suman en «por facturar»).
+router.get('/arrastre', verFacturacion, manejar(async (req, res) => res.json(req.query.hasta ? await require('./arrastre.service').vista(req.query.hasta) : await require('./arrastre.service').resumen())));
+router.post('/arrastre', facturar, manejar(async (req, res) => res.json(await require('./arrastre.service').marcar((req.body || {}).hasta, req.usuario))));
+router.delete('/arrastre/:ot', facturar, manejar(async (req, res) => res.json(await require('./arrastre.service').quitar(req.params.ot))));
 router.get('/facturas/resumen', verFacturacion, manejar(async (req, res) => res.json(await t.resumenFacturas())));
 router.get('/facturas/:ot', verFacturacion, manejar(async (req, res) => {
     const f = (await t.vistaFacturas({ ot: req.params.ot }))[0];
@@ -55,6 +59,8 @@ router.get('/facturas/:ot', verFacturacion, manejar(async (req, res) => {
 }));
 // «Reclamado»: PDI / garantía sin trabajos a cargo del cliente (se reclama a la marca en lugar de facturar).
 router.post('/facturas/:ot/reclamar', requireAuth(['factura_cargar', 'ot_editar']), manejar(async (req, res) => res.json(await require('../../services/reclamable').reclamar(req.params.ot, ((req.usuario && (req.usuario.nombre_completo || req.usuario.email)) || ''), req.body))));
+router.post('/facturas/:ot/claim-rechazado', requireAuth(['factura_cargar', 'ot_editar']), manejar(async (req, res) => res.json(await require('../../services/reclamable').rechazar(req.params.ot, (req.body || {}).causa, (req.usuario && (req.usuario.nombre_completo || req.usuario.email)) || ''))));
+router.delete('/facturas/:ot/claim-rechazado', requireAuth(['factura_cargar', 'ot_editar']), manejar(async (req, res) => res.json(await require('../../services/reclamable').quitarRechazo(req.params.ot, (req.usuario && (req.usuario.nombre_completo || req.usuario.email)) || ''))));
 router.post('/facturas/:ot/extra', facturar, manejar(async (req, res) => res.json(await require('./facturas-extra.service').agregar(req.params.ot, req.body, req.usuario))));
 router.delete('/facturas/:ot/extra/:id', facturar, manejar(async (req, res) => res.json(await require('./facturas-extra.service').quitar(req.params.ot, req.params.id, req.usuario))));
 router.post('/facturas/:ot/entregar', requireAuth(['tablero_gestionar', 'factura_cargar']), manejar(async (req, res) => res.json(await t.entregarOt(req.params.ot, req.usuario))));

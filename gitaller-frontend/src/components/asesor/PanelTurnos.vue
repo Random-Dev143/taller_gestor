@@ -1,5 +1,22 @@
 <template>
   <div class="panel-turnos">
+    <!-- Buscador: en todas las fechas, por cliente, patente, contacto, teléfono, motivo, OT o código -->
+    <div class="buscador" ref="buscadorRef">
+      <AppIcon name="search" class="buscador__lupa" />
+      <input v-model="q" type="search" class="form-control buscador__input" placeholder="Buscar turno: cliente, patente, teléfono, OT…" aria-label="Buscar turnos" autocomplete="off"
+             @input="alEscribir" @focus="abierto = true" @keydown.esc="cerrarBusqueda" />
+      <div v-if="abierto && q.trim().length >= 2" class="buscador__res" role="listbox">
+        <p v-if="buscando" class="buscador__msg">Buscando…</p>
+        <p v-else-if="!resultados.length" class="buscador__msg">No hay turnos con «{{ q.trim() }}».</p>
+        <button v-for="r in resultados" :key="r.id" type="button" class="buscador__fila" role="option" @click="irAlTurno(r)">
+          <span class="dot" :class="`dot--${r.estado}`"></span>
+          <span class="buscador__cuando">{{ fechaCorta(r.fecha_hora) }}</span>
+          <span class="buscador__quien"><b>{{ r.cliente }}</b><small>{{ r.patente }} · {{ r.unidad }}<template v-if="r.ot"> · OT {{ r.ot }}</template></small></span>
+          <span class="buscador__est">{{ ESTADOS[r.estado]?.texto || r.estado }}</span>
+        </button>
+      </div>
+    </div>
+
     <div class="cabecera">
       <div class="rango" style="margin-right: auto;">
         <button class="btn btn-secondary btn-sm" @click="mover(-1)" :title="modo === 'mes' ? 'Mes anterior' : 'Semana anterior'" :aria-label="modo === 'mes' ? 'Mes anterior' : 'Semana anterior'"><AppIcon name="chevron-left" /></button>
@@ -183,7 +200,7 @@
 
 <script setup>
 import TurnoRepuestos from './TurnoRepuestos.vue'
-import { ref, computed, onMounted } from 'vue'
+import { ref, computed, onMounted, onBeforeUnmount } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { parseUtc } from '../../utils/fechas'
@@ -284,6 +301,39 @@ const nombreEvento = (t) => ({
   no_asistio: 'No asistió', ot_creada: 'OT creada', tarea_asignada: 'Tarea asignada'
 }[t] || t)
 
+// ── Buscador de turnos (todas las fechas) ──
+const q = ref('')
+const resultados = ref([])
+const buscando = ref(false)
+const abierto = ref(false)
+const buscadorRef = ref(null)
+let timerBusqueda = null
+let pedidoBusqueda = 0     // descarta respuestas viejas si se escribe más rápido de lo que responde el servidor
+const alEscribir = () => {
+  abierto.value = true
+  clearTimeout(timerBusqueda)
+  if (q.value.trim().length < 2) { resultados.value = []; buscando.value = false; return }
+  buscando.value = true
+  timerBusqueda = setTimeout(async () => {
+    const mio = ++pedidoBusqueda
+    try { const r = await fetchJSON(`/turnos/buscar?q=${encodeURIComponent(q.value.trim())}`); if (mio === pedidoBusqueda) resultados.value = r }
+    catch (err) { if (mio === pedidoBusqueda) { resultados.value = []; toast.error(errMsg(err)) } }
+    finally { if (mio === pedidoBusqueda) buscando.value = false }
+  }, 300)
+}
+const cerrarBusqueda = () => { abierto.value = false }
+// Lleva la agenda al día del turno y lo abre.
+const irAlTurno = async (r) => {
+  abierto.value = false
+  const d = parseUtc(r.fecha_hora)
+  if (d) desde.value = iso(d)
+  await cargar()
+  try { await seleccionar(r) } catch (e) { /* si no se pudo abrir, queda en el día */ }
+}
+const clickAfuera = (ev) => { if (buscadorRef.value && !buscadorRef.value.contains(ev.target)) abierto.value = false }
+onMounted(() => document.addEventListener('click', clickAfuera))
+onBeforeUnmount(() => { document.removeEventListener('click', clickAfuera); clearTimeout(timerBusqueda) })
+
 const cargar = async () => {
   cargando.value = true
   try {
@@ -368,6 +418,17 @@ defineExpose({ cargar, abrirNuevo })
 </script>
 
 <style scoped>
+.buscador { position: relative; margin-bottom: 12px; max-width: 520px; }
+.buscador__lupa { position: absolute; left: 10px; top: 50%; transform: translateY(-50%); color: var(--muted); pointer-events: none; }
+.buscador__input { padding-left: 34px; width: 100%; }
+.buscador__res { position: absolute; z-index: 30; left: 0; right: 0; top: calc(100% + 4px); max-height: 60vh; overflow-y: auto; background: var(--surface); border: 1px solid var(--border-soft); border-radius: 10px; box-shadow: 0 8px 24px rgba(0, 0, 0, .25); }
+.buscador__msg { margin: 0; padding: 12px; color: var(--muted); font-size: .88rem; }
+.buscador__fila { display: flex; align-items: center; gap: 10px; width: 100%; text-align: left; border: 0; border-bottom: 1px solid var(--border-soft); background: transparent; color: var(--text); padding: 10px 12px; cursor: pointer; min-height: 48px; }
+.buscador__fila:hover { background: var(--border-soft); }
+.buscador__cuando { font-size: .8rem; color: var(--muted); white-space: nowrap; }
+.buscador__quien { flex: 1; display: grid; min-width: 0; }
+.buscador__quien small { color: var(--muted); }
+.buscador__est { font-size: .75rem; color: var(--muted); white-space: nowrap; }
 .cabecera { display: flex; align-items: center; flex-wrap: wrap; gap: 12px; margin-bottom: 12px; }
 .rango { display: flex; align-items: center; gap: 6px; flex-wrap: wrap; }
 .modo { display: inline-flex; gap: 4px; margin-left: 8px; }

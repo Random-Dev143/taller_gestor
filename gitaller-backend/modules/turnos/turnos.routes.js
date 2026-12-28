@@ -17,6 +17,7 @@ const manejar = (fn) => async (req, res) => {
 };
 
 router.get('/', ver, manejar(async (req, res) => res.json(await turnos.listar(req.query))));
+router.get('/buscar', ver, manejar(async (req, res) => res.json(await turnos.buscar(req.query))));
 router.get('/resumen', ver, manejar(async (req, res) => res.json(await turnos.resumen())));
 router.get('/capacidad', ver, manejar(async (req, res) => res.json(await turnos.capacidad(req.query))));
 router.get('/disponibilidad', ver, manejar(async (req, res) => res.json(await turnos.disponibilidad(req.query))));

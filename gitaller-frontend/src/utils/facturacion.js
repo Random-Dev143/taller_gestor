@@ -39,6 +39,7 @@ export function totales(filas) {
 // `ot` trae controlada, cuenta_corriente, factura_nro y entregada_en (GET /ordenes). `can` dice si el usuario tiene un permiso.
 // Si falta el permiso del paso, `habilitado` es false: el botón se muestra gris pero conserva el color del paso para saber en qué estado está.
 export function etapaOt(ot, can, esJefe = true) {
+  if (ot && ot.arrastre) return null   // facturación de arrastre: se importa más adelante, no hay paso pendiente
   if (!ot || ot.anulada) return null
   const facturada = !!ot.factura_nro, cc = !!ot.cuenta_corriente, entregada = !!ot.entregada_en
   const permiso = (lista) => lista.some((p) => can(p))
@@ -50,6 +51,8 @@ export function etapaOt(ot, can, esJefe = true) {
     if (ot.reclamado) return null
     return { clave: 'reclamar', texto: 'Reclamado', color: 'amarillo', habilitado: permiso(['factura_cargar', 'ot_editar']), permisos: ['factura_cargar', 'ot_editar'] }
   }
+  // Garantía con una parte facturada al cliente: terminado lo del cliente, falta marcar el reclamo a la marca.
+  if (entregada && ot.lleva_reclamo && !ot.reclamado && !ot.reclamo_hecho && (facturada || !cc)) return { clave: 'reclamar', texto: 'Reclamado', color: 'amarillo', habilitado: permiso(['factura_cargar', 'ot_editar']), permisos: ['factura_cargar', 'ot_editar'] }
   if (entregada) return facturada || !cc ? null : { clave: 'facturar', texto: 'Facturar', color: 'violeta', habilitado: can('factura_cargar'), permisos: ['factura_cargar'] }
   if (facturada || cc) return { clave: 'entregar', texto: 'Entregar', color: 'azul', habilitado: permiso(['tablero_gestionar', 'factura_cargar']), permisos: ['tablero_gestionar', 'factura_cargar'] }
   return { clave: 'facturar', texto: 'Facturar', color: 'violeta', habilitado: can('factura_cargar'), permisos: ['factura_cargar'] }

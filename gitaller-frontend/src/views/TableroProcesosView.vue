@@ -101,6 +101,8 @@
         <label class="tp__solo"><input v-model="soloSinFactura" type="checkbox" @change="cargarFacturas" /> Solo sin factura</label>
         <label class="tp__solo"><input v-model="soloUrgentes" type="checkbox" /> Solo urgentes</label>
         <button class="btn btn-ghost btn-sm" @click="verClaims = true">Claims de garantía</button>
+        <label class="tp__solo"><input v-model="soloArrastre" type="checkbox" @change="cargarFacturas" /> Arrastre<span v-if="arrastreTotal"> ({{ arrastreTotal }})</span></label>
+        <button v-if="puedeFacturar" class="btn btn-ghost btn-sm" @click="verArrastre = true">Marcar arrastre…</button>
       </div>
       <p class="fac__resumen">
         <span v-if="urgentes" class="fac__urg">⚠ {{ urgentes }} para facturar ya</span>
@@ -108,14 +110,16 @@
         Por facturar: <strong>{{ moneda(tot.por_facturar) }}</strong> · Facturado: <strong>{{ moneda(tot.facturado) }}</strong>
         <span class="sub">· sin IVA</span>
       </p>
-      <p v-if="!filasFac.length" class="empty-state">No hay OT {{ soloUrgentes ? 'urgentes' : soloSinFactura ? 'sin factura' : 'para facturar' }}.</p>
+      <p v-if="!filasFac.length" class="empty-state">No hay OT {{ soloArrastre ? 'de arrastre' : soloUrgentes ? 'urgentes' : soloSinFactura ? 'sin factura' : 'para facturar' }}.</p>
       <table v-else class="tabla tabla--fac">
         <thead><tr><th></th><th>OT</th><th>Cliente</th><th class="c">C/C</th><th class="r" title="Sin IVA">Total</th><th>Estado</th><th>Factura N.º</th><th></th></tr></thead>
         <tbody>
           <tr v-for="f in paginaFac" :key="f.ot" :class="{ 'fila--urgente': f.alerta }">
             <td class="fac__punto"><span v-if="f.alerta" class="punto" title="Sin cuenta corriente y sin factura: no se puede entregar">!</span></td>
             <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span> {{ f.unidad }}</div>
-              <div v-if="f.es_garantia" class="sub"><span class="fac__gar">Garantía</span> {{ f.claim_numero ? `Claim ${f.claim_numero}` : 'Sin claim' }}</div></td>
+              <div v-if="f.es_garantia" class="sub"><span class="fac__gar">Garantía</span> {{ f.claim_numero ? `Claim ${f.claim_numero}` : 'Sin claim' }}</div>
+              <div v-if="f.claim_rechazado" class="sub fac__marca fac__marca--rech" :title="f.rechazo_causa">Claim rechazado: {{ f.rechazo_causa }}</div>
+              <div v-else-if="f.falta_factura_marca" class="sub fac__marca">{{ f.reclamo_hecho ? 'Falta la factura a la marca' : 'Falta reclamar a la marca' }}</div></td>
             <td>{{ f.cliente }}<div class="sub">{{ f.cuit || 'sin CUIT' }}</div></td>
             <td class="c"><span :class="['si-no', f.cuenta_corriente ? 'si-no--si' : 'si-no--no']" :title="'Cuenta corriente del cliente'">{{ f.cuenta_corriente ? 'Sí' : 'No' }}</span></td>
             <td class="r num"><strong>{{ moneda(f.monto_total) }}</strong><div v-if="f.monto_garantia" class="sub">+ garantía {{ moneda(f.monto_garantia) }}</div></td>
@@ -128,7 +132,8 @@
               <template v-else><strong v-if="f.factura_nro">{{ f.factura_nro }}</strong><span v-else class="sub">—</span>
                 <div v-if="f.factura_nro" class="sub"><span v-if="f.facturada_en">{{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por"> · {{ f.facturada_por }}</span></div></template>
             </td>
-            <td class="r"><button class="btn btn-ghost btn-sm" @click="facturaOt = f.ot">{{ f.controlada ? 'Abrir' : 'Ver' }}</button></td>
+            <td class="r"><button class="btn btn-ghost btn-sm" @click="facturaOt = f.ot">{{ f.controlada ? 'Abrir' : 'Ver' }}</button>
+              <button v-if="f.arrastre && puedeFacturar" class="btn btn-ghost btn-sm" @click="quitarArrastre(f)">Sacar de arrastre</button></td>
           </tr>
         </tbody>
       </table>
@@ -178,6 +183,7 @@
 
     <ModalDetalleOT v-if="otAbierta" :ot-id="String(otAbierta)" @close="otAbierta = null; cargar()" />
     <ModalClaims v-if="verClaims" @close="verClaims = false" />
+    <ModalArrastre v-if="verArrastre" @close="verArrastre = false" @cambio="alCambiarArrastre" />
     <ModalFacturar v-if="facturaOt" :ot="facturaOt" @close="facturaOt = null" @cambio="cambioFactura" />
   </div>
 </template>
@@ -193,6 +199,7 @@ import { usePdfGenerator } from '../composables/usePdfGenerator'
 import { useResumen } from '../composables/useResumen'
 import PanelIndicadores from '../components/tablero/PanelIndicadores.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import ModalArrastre from '../components/tablero/ModalArrastre.vue'
 import ModalFacturar from '../components/tablero/ModalFacturar.vue'
 import { estadoFacturacion, totales } from '../utils/facturacion'
 import ModalClaims from '../components/tablero/ModalClaims.vue'
@@ -241,6 +248,9 @@ const facturas = ref([])
 const { refrescarResumen } = useResumen()
 const facturaOt = ref(null)
 const verClaims = ref(false)
+const verArrastre = ref(false)
+const soloArrastre = ref(false)
+const arrastreTotal = ref(0)
 const soloUrgentes = ref(false)
 const filasFac = computed(() => (soloUrgentes.value ? facturas.value.filter(f => f.alerta) : facturas.value))
 // Paginación: la lista de facturas puede ser larga. Al guardar una factura se queda en la misma página (no se vuelve a la primera);
@@ -311,8 +321,16 @@ const cargarRepuestos = async () => {
   catch (e) { toast.error(errMsg(e)) }
 }
 const cargarFacturas = async () => {
-  try { facturas.value = await fetchJSON(`/tablero/facturas?q=${encodeURIComponent(qFac.value)}${soloSinFactura.value ? '&estado=pendientes' : ''}`) }
-  catch (e) { toast.error(errMsg(e)) }
+  try {
+    const estado = soloArrastre.value ? '&estado=arrastre' : (soloSinFactura.value ? '&estado=pendientes' : '')
+    facturas.value = await fetchJSON(`/tablero/facturas?q=${encodeURIComponent(qFac.value)}${estado}`)
+    arrastreTotal.value = (await fetchJSON('/tablero/arrastre').catch(() => ({ total: 0 }))).total
+  } catch (e) { toast.error(errMsg(e)) }
+}
+const alCambiarArrastre = () => { cargarFacturas(); refrescarResumen() }
+const quitarArrastre = async (f) => {
+  if (!confirm(`¿Sacar la OT ${f.ot} del arrastre? Vuelve a Facturación.`)) return
+  try { await fetchJSON(`/tablero/arrastre/${encodeURIComponent(f.ot)}`, { method: 'DELETE' }); alCambiarArrastre() } catch (e) { toast.error(errMsg(e)) }
 }
 const alternarAbierto = (clave, ev) => { ev.target.open ? abiertos.value.add(clave) : abiertos.value.delete(clave) }
 
@@ -370,6 +388,8 @@ useAlCambiar(['ot', 'turnos', 'repuestos'], () => { if (!otAbierta.value) return
 </script>
 
 <style scoped>
+.fac__marca { color: #fbbf24; font-weight: 600; }
+.fac__marca--rech { color: #f87171; }
 .fac__pag { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0 2px; }
 .tp { display: grid; gap: 12px; max-width: 100%; min-width: 0; }
 .tp > * { min-width: 0; }

@@ -47,3 +47,17 @@ test('PDI / garantía sin trabajos del cliente: Entregar (azul) → ya entregada
   assert.equal(etapaOt(ent, (p) => p === 'tablero_gestionar').habilitado, false)
   assert.equal(etapaOt({ controlada: 1, cuenta_corriente: 0 }, can).clave, 'facturar')
 })
+
+test('garantía con parte del cliente: se factura normal y, ya entregada, falta marcar Reclamado', () => {
+  const can = () => true
+  const g = { controlada: 1, cuenta_corriente: 0, reclamable: false, lleva_reclamo: true, reclamado: false }
+  assert.equal(etapaOt(g, can).clave, 'facturar')
+  assert.equal(etapaOt({ ...g, factura_nro: 'A-1' }, can).clave, 'entregar')
+  assert.equal(etapaOt({ ...g, factura_nro: 'A-1', entregada_en: '2026-12-28 10:00:00' }, can).clave, 'reclamar')
+  assert.equal(etapaOt({ ...g, factura_nro: 'A-1', entregada_en: '2026-12-28 10:00:00', reclamado: true }, can), null)
+})
+
+test('OT de arrastre (facturada por fuera, se importa más adelante): sin paso pendiente', () => {
+  const can = () => true
+  assert.equal(etapaOt({ controlada: 1, cuenta_corriente: 1, entregada_en: '2026-08-10 10:00:00', arrastre: true }, can), null)
+})

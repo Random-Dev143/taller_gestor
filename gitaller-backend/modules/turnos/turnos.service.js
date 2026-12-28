@@ -247,6 +247,24 @@ async function listar({ desde, hasta, estado } = {}) {
          ORDER BY t.fecha_hora, t.id`, params);
 }
 
+// Buscador de turnos: en TODAS las fechas, por cliente, patente, contacto, teléfono, motivo, N.º de OT o código del turno.
+// Cada palabra tiene que aparecer en alguna de esas columnas (el orden no importa). Los más recientes primero.
+async function buscar({ q, limit } = {}) {
+    const palabras = String(q || '').trim().toLowerCase().split(/\s+/).filter(Boolean).slice(0, 6);
+    if (!palabras.length || palabras.join('').length < 2) return [];
+    const tope = Math.min(50, Math.max(1, parseInt(limit) || 30));
+    const cols = ['t.cliente', 't.patente', 't.unidad', 't.contacto_nombre', 't.telefono', 't.motivo', 't.ot', 't.codigo'];
+    const params = [];
+    const cond = palabras.map(w => {
+        const like = `%${w.replace(/[\\%_]/g, c => '\\' + c)}%`;
+        for (let i = 0; i < cols.length; i++) params.push(like);
+        return `(${cols.map(c => `LOWER(COALESCE(${c}, '')) LIKE ? ESCAPE '\\'`).join(' OR ')})`;
+    }).join(' AND ');
+    return all(
+        `SELECT t.id, t.codigo, t.fecha_hora, t.estado, t.cliente, t.patente, t.unidad, t.telefono, t.motivo, t.ot, date(t.fecha_hora, 'localtime') AS dia
+         FROM turnos t WHERE ${cond} ORDER BY t.fecha_hora DESC, t.id DESC LIMIT ?`, [...params, tope]);
+}
+
 // Lo que muestra el punto rojo: turnos confirmados a los que todavía no se les generó la OT (hoy, el próximo día hábil y los atrasados)
 // y turnos sin confirmar que ya están en ventana de llamada (2 días hábiles antes o menos, sin contar los que ya pasaron).
 async function resumen() {
@@ -371,6 +389,7 @@ async function legajo(ot) {
 }
 
 module.exports = {
+    buscar,
     limitesDeAlerta,
     crear, obtener, actualizar, cambiarEstado, registrarLlamado, listar, resumen,
     siguienteOt, ultimoKm, generarOt, capacidad, disponibilidad, legajo

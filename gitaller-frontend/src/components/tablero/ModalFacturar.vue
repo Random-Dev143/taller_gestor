@@ -36,12 +36,21 @@
           <button v-if="puedeFacturar" class="btn btn-outline btn-sm" @click="importes = true">{{ f.facturada ? 'Ver importes' : 'Cargar o corregir importes' }}</button>
         </section>
 
-        <!-- PDI / garantía sin trabajos a cargo del cliente: no se factura, se reclama a la marca -->
-        <section v-if="f.reclamable && f.controlada" class="mf__bloque">
+        <!-- Garantía / PDI: siempre se reclama a la marca (aunque una parte se le facture al cliente) y tiene que haber factura a la marca, o el rechazo del claim con su causa -->
+        <section v-if="f.lleva_reclamo && f.controlada" class="mf__bloque">
           <h3>Reclamo a la marca</h3>
-          <p class="sub">Es una OT de PDI o garantía sin trabajos fuera de garantía: no se factura al cliente. Se entrega la unidad y después se reclama a la marca (paga hasta 30 días más tarde); su factura se carga en Finalizadas › Garantías.</p>
-          <p v-if="f.reclamado" class="mf__ok">Reclamada a la marca.</p>
+          <p class="sub">{{ f.reclamable ? 'No se factura al cliente: se entrega la unidad y después se reclama a la marca (paga hasta 30 días más tarde).' : 'Esta OT tiene una parte a cargo del cliente (se factura abajo) y la garantía se reclama a la marca.' }} Tiene que existir la factura a la marca; si no la hay, es porque rechazaron el claim y queda la causa.</p>
+          <p v-if="f.reclamo_hecho" class="mf__ok">Reclamada a la marca.</p>
           <button v-else-if="puedeFacturar || permisos.includes('ot_editar')" class="btn btn-warning" :disabled="enviando" @click="pedirReclamo = true">Marcar como reclamado</button>
+          <p v-if="f.claim_rechazado" class="mf__alerta">Claim rechazado por la marca. <strong>Causa:</strong> {{ f.rechazo_causa }}
+            <button v-if="puedeFacturar || permisos.includes('ot_editar')" class="btn btn-ghost btn-sm" :disabled="enviando" @click="quitarRechazo">Quitar el rechazo</button></p>
+          <p v-else-if="f.falta_factura_marca" class="mf__alerta mf__alerta--azul">Falta la factura a la marca{{ f.reclamo_hecho ? ' (o registrar que rechazaron el claim)' : '' }}.</p>
+          <button v-if="f.reclamo_hecho && !f.claim_rechazado && f.falta_factura_marca && (puedeFacturar || permisos.includes('ot_editar'))" class="btn btn-outline btn-sm" :disabled="enviando" @click="rechazando = true">La marca rechazó el claim</button>
+          <form v-if="rechazando" class="mf__form" @submit.prevent="rechazar">
+            <textarea v-model="causaRechazo" class="form-control" rows="2" maxlength="500" placeholder="Causa del rechazo (obligatoria)" aria-label="Causa del rechazo"></textarea>
+            <button class="btn btn-danger" :disabled="causaRechazo.trim().length < 5 || enviando">Guardar rechazo</button>
+            <button type="button" class="btn btn-ghost" @click="rechazando = false">Cancelar</button>
+          </form>
         </section>
 
         <section v-if="!f.reclamable" class="mf__bloque">
@@ -56,7 +65,7 @@
         </section>
 
         <!-- Más de una factura por OT: al cliente por partes, o a la marca (garantía / PDI) -->
-        <section v-if="f.controlada && (f.facturada || f.reclamable || f.es_garantia)" class="mf__bloque">
+        <section v-if="f.controlada && (f.facturada || f.lleva_reclamo)" class="mf__bloque">
           <h3>Otras facturas de la OT</h3>
           <ul v-if="(f.facturas_extra || []).length" class="mf__extras">
             <li v-for="x in f.facturas_extra" :key="x.id">
@@ -67,11 +76,11 @@
               <button v-if="puedeFacturar" class="btn btn-ghost btn-sm" :disabled="enviando" @click="quitarExtra(x)">Quitar</button>
             </li>
           </ul>
-          <p v-else class="sub">Solo tiene la factura principal. Agregá otra si el cliente pide que se facture por partes{{ f.reclamable || f.es_garantia ? ', o la factura que emite la marca por el claim' : '' }}.</p>
+          <p v-else class="sub">Solo tiene la factura principal. Agregá otra si el cliente pide que se facture por partes{{ f.lleva_reclamo ? ', o la factura que emite la marca por el claim' : '' }}.</p>
           <form v-if="puedeFacturar" class="mf__form mf__form--extra" @submit.prevent="agregarExtra">
             <select v-model="ex.tipo" class="form-control" aria-label="Tipo de factura">
               <option value="cliente" :disabled="!f.facturada">Al cliente{{ f.facturada ? '' : ' (falta la principal)' }}</option>
-              <option v-if="f.reclamable || f.es_garantia" value="marca">A la marca (garantía)</option>
+              <option v-if="f.lleva_reclamo" value="marca">A la marca (garantía)</option>
             </select>
             <input v-model="ex.numero" class="form-control" placeholder="A-0001-00001234" maxlength="40" aria-label="Número de la factura" />
             <input v-model="ex.monto" class="form-control mf__monto" inputmode="decimal" :placeholder="ex.tipo === 'marca' ? 'Monto pagado' : 'Monto sin IVA'" aria-label="Monto sin IVA" />
@@ -137,6 +146,13 @@ const guardar = () => accion(async () => {
 }, 'Factura registrada')
 const quitar = () => { if (window.confirm('¿Quitar la factura de esta OT?')) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'DELETE' }), 'Factura quitada') }
 const pedirReclamo = ref(false)
+const rechazando = ref(false); const causaRechazo = ref('')
+const rechazar = () => accion(async () => {
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/claim-rechazado`, { method: 'POST', body: JSON.stringify({ causa: causaRechazo.value.trim() }) })
+  rechazando.value = false; causaRechazo.value = ''
+  return r
+}, 'Rechazo registrado')
+const quitarRechazo = () => accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/claim-rechazado`, { method: 'DELETE' }), 'Rechazo quitado')
 const ex = ref({ tipo: 'cliente', numero: '', monto: '', concepto: '' })
 const agregarExtra = () => accion(async () => {
   const tipo = ex.value.tipo
