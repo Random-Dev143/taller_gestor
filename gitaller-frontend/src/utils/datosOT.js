@@ -16,7 +16,7 @@ export function formularioDesde(v) {
     unidad: { chasis: v.unidad.chasis || '', motor: v.unidad.motor || '', van: v.unidad.van || '', concesionario_vendedor: v.unidad.concesionario_vendedor || '',
       anio_tipo: v.unidad.anio_tipo || '', fecha_entrega: v.unidad.fecha_entrega || '', fin_garantia: v.unidad.fin_garantia || '' },
     garantia: { cuenta: '', codigo_averia: '', codigo_inconveniente: '', autorizacion_nro: '', autorizacion_monto: '', autorizacion_estado: '', causa: '', correccion: '',
-      fecha_reparacion: '', fecha_limite_reclamo: '', conservar_hasta: '', ...Object.fromEntries(Object.entries(v.garantia || {}).map(([k, x]) => [k, x ?? ''])) },
+      fecha_reparacion: '', fecha_pago: '', envio_scrap: '', pieza_enviada: '', pieza_descartada: '', ...Object.fromEntries(Object.entries(v.garantia || {}).map(([k, x]) => [k, x ?? ''])) },
     operaciones: (v.operaciones || []).map(o => ({ ...o })),
     piezas: (v.piezas || []).map(p => ({ ...p, es_causante: !!p.es_causante }))
   }
@@ -38,8 +38,9 @@ export function cuerpoGuardado({ datos, unidad, garantia, operaciones, piezas, l
   }
   if (lleva_reclamo) {
     const g = { ...garantia }
-    cuerpo.garantia = { ...g, autorizacion_monto: num(g.autorizacion_monto), fecha_reparacion: g.fecha_reparacion || null, fecha_limite_reclamo: g.fecha_limite_reclamo || null, conservar_hasta: g.conservar_hasta || null }
-    delete cuerpo.garantia.ot; delete cuerpo.garantia.actualizado_en; delete cuerpo.garantia.actualizado_por
+    cuerpo.garantia = { ...g, autorizacion_monto: num(g.autorizacion_monto) }
+    for (const k of ['fecha_reparacion', 'fecha_pago', 'envio_scrap', 'pieza_enviada', 'pieza_descartada']) cuerpo.garantia[k] = g[k] || null
+    for (const k of ['ot', 'actualizado_en', 'actualizado_por', 'fecha_limite_reclamo', 'conservar_hasta']) delete cuerpo.garantia[k]   // los dos últimos los calcula el servidor
   }
   return cuerpo
 }

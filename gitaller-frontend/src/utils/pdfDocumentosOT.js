@@ -1,7 +1,8 @@
 // Documentos de la Fase 2 (A4, vectoriales con jsPDF): OT de ingreso (+ dorso), Orden de Cierre y Anexo de garantía.
 // Los datos los arma el servidor (GET /cumplimiento/os/:ot/documento/:tipo) y ahí mismo se registra la impresión (copia n.° + sello).
-// Diseño: docs/dev-2/diseno/OT_9660_borrador_diseno.pdf. Sin QR (no hay librería en el proyecto): el sello SHA-256 va impreso.
+// Diseño: docs/dev-2/diseno/OT_9660_borrador_diseno.pdf. Cada copia lleva un QR con su número y sello; se comprueba en la app con «Verificar copia».
 import { textoTipoServicio } from './tiposServicio.js'
+import { dibujarQR } from './qrPdf.js'
 
 export const CONDICIONES_GENERALES = [
   ['I - ORDEN DE TRABAJO', 'Las reparaciones o trabajos a realizar por el taller son los especificados en la orden de trabajo, a la cual el cliente presta expresa conformidad.'],
@@ -140,7 +141,8 @@ export async function armarDocumentoPDF(d) {
     doc.setDrawColor(150); doc.rect(M, y2, ANCHO, 32)
     doc.setFont('helvetica', 'bold'); doc.setFontSize(8); doc.text('VERIFICACIÓN DE LA COPIA', M + 2, y2 + 5)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(7.5)
-    doc.text([`Revisión ${d.impresion.revision} de la OT ${d.ot}.`, `Sello (SHA-256): ${d.impresion.hash}`], M + 2, y2 + 10, { maxWidth: ANCHO - 4 })
+    doc.text([`Revisión ${d.impresion.revision} de la OT ${d.ot}.`, `Sello: ${d.impresion.hash}`], M + 2, y2 + 10, { maxWidth: ANCHO - 40 })
+    dibujarQR(doc, d.impresion.codigo_qr, M + ANCHO - 29, y2 + 2, 28)
     pie(() => pieDePagina(d, 'OT'))
   }
 
@@ -186,8 +188,9 @@ export async function armarDocumentoPDF(d) {
       columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 28 } } })
     y = doc.lastAutoTable.finalY + 5
     if (y > 270) { doc.addPage(); pagina += 1; y = 15 }
-    doc.setDrawColor(150); doc.rect(M, y, ANCHO, 12); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('SELLO DE INTEGRIDAD', M + 2, y + 4)
-    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0); doc.text(`SHA-256: ${d.impresion.hash}`, M + 2, y + 9)
+    doc.setDrawColor(150); doc.rect(M, y, ANCHO, 22); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('SELLO DE INTEGRIDAD', M + 2, y + 4)
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0); doc.text(d.impresion.hash, M + 2, y + 9, { maxWidth: ANCHO - 30 })
+    dibujarQR(doc, d.impresion.codigo_qr, M + ANCHO - 21, y + 1, 20)
     pie(() => pieDePagina(d, 'Orden de Cierre · OT'))
   }
 
@@ -221,6 +224,11 @@ export async function armarDocumentoPDF(d) {
     doc.setTextColor(0); doc.setFont('helvetica', 'normal'); doc.setFontSize(8)
     doc.text(`Fecha límite para reclamar: ${fechaCorta(g.fecha_limite_reclamo) || '____/____/____'}`, M + 2, y + 12); doc.text(`Fecha de pago: ${fechaCorta(g.fecha_pago) || '____/____/____'}`, 110, y + 12)
     doc.text(`Conservar la pieza retirada hasta: ${fechaCorta(g.conservar_hasta) || '____/____/____'}`, M + 2, y + 20); doc.text(`Pedido de envío / scrap: ${fechaCorta(g.envio_scrap) || '____/____/____'}`, 110, y + 20)
+    let yq = y + 29
+    if (yq > 262) { doc.addPage(); pagina += 1; yq = 15 }
+    doc.setDrawColor(150); doc.rect(M, yq, ANCHO, 22); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('SELLO DE INTEGRIDAD', M + 2, yq + 4)
+    doc.setFont('helvetica', 'normal'); doc.setFontSize(7); doc.setTextColor(0); doc.text(d.impresion.hash, M + 2, yq + 9, { maxWidth: ANCHO - 30 })
+    dibujarQR(doc, d.impresion.codigo_qr, M + ANCHO - 21, yq + 1, 20)
     pie(() => pieDePagina(d, 'Anexo de garantía · OT'))
   }
   return { blob: doc.output('blob'), nombre: nombreArchivo(d) }

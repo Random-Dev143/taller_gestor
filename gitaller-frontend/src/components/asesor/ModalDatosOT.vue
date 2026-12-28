@@ -92,8 +92,15 @@
               <label>Monto autorizado<input v-model="g.autorizacion_monto" class="form-control" inputmode="decimal" /></label>
               <label>Estado de la autorización<input v-model="g.autorizacion_estado" class="form-control" maxlength="40" /></label>
               <label>Fecha de reparación<input v-model="g.fecha_reparacion" type="date" class="form-control" /></label>
-              <label>Fecha límite para reclamar<input v-model="g.fecha_limite_reclamo" type="date" class="form-control" /></label>
-              <label>Conservar la pieza hasta<input v-model="g.conservar_hasta" type="date" class="form-control" /></label>
+              <label>Fecha de pago de la marca<input v-model="g.fecha_pago" type="date" class="form-control" /></label>
+              <label>La marca pidió la pieza el<input v-model="g.envio_scrap" type="date" class="form-control" /></label>
+              <label>Pieza enviada a la marca el<input v-model="g.pieza_enviada" type="date" class="form-control" /></label>
+              <label>Pieza descartada el<input v-model="g.pieza_descartada" type="date" class="form-control" /></label>
+            </div>
+            <div v-if="v.plazos" class="dot__plazos">
+              <p><strong>Reclamar a la marca hasta:</strong> {{ fechaPlazo(v.plazos.limite_reclamo) || '—' }}<span v-if="v.plazos.estado_reclamo === 'reclamado'"> · ya reclamada</span><span v-else-if="v.plazos.estado_reclamo === 'rechazado'"> · claim rechazado</span><span v-else-if="v.plazos.dias_para_reclamar !== null"> · {{ v.plazos.dias_para_reclamar >= 0 ? `quedan ${v.plazos.dias_para_reclamar} días` : `vencido hace ${-v.plazos.dias_para_reclamar} días` }}</span></p>
+              <p v-if="v.plazos.estado_pieza !== 'sin_pieza'"><strong>Conservar la pieza hasta:</strong> {{ fechaPlazo(v.plazos.conservar_hasta) || 'se calcula al cargar el pago de la marca' }}</p>
+              <ul v-if="v.plazos.alertas.length"><li v-for="a in v.plazos.alertas" :key="a.codigo" :class="'dot__al--' + a.nivel">{{ a.texto }}</li></ul>
             </div>
             <label class="dot__ancho">Causa encontrada<textarea v-model="g.causa" rows="2" class="form-control" maxlength="1500"></textarea></label>
             <label class="dot__ancho">Corrección realizada<textarea v-model="g.correccion" rows="2" class="form-control" maxlength="1500"></textarea></label>
@@ -121,6 +128,14 @@
           </div>
         </form>
 
+        <div class="dot__verificar">
+          <label>Verificar copia impresa
+            <input v-model="codigoQR" class="form-control" placeholder="Texto del QR, por ejemplo GIT|9660|cierre|1|a1b2c3d4e5f6" @keyup.enter="verificarCopia" />
+          </label>
+          <button type="button" class="btn btn-secondary" :disabled="!codigoQR.trim()" @click="verificarCopia">Verificar</button>
+          <p v-if="resultadoQR" class="dot__res" :class="resultadoQR.valida && resultadoQR.vigente ? 'dot__res--ok' : 'dot__res--mal'">{{ textoResultadoQR }}</p>
+        </div>
+
         <p v-if="v.impresiones.length" class="sub">Impresiones: <span v-for="(i, k) in v.impresiones.slice(0, 5)" :key="k">{{ i.tipo }} copia {{ i.copia_numero }} (rev. {{ i.revision }}, {{ i.usuario }}){{ k < Math.min(v.impresiones.length, 5) - 1 ? ' · ' : '' }}</span></p>
       </template>
     </div>
@@ -135,6 +150,7 @@ import { useDocumentosOT } from '../../composables/useDocumentosOT'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useConfigStore } from '../../stores/useConfigStore'
 import { cuerpoGuardado, formularioDesde } from '../../utils/datosOT'
+import { fechaPlazo } from '../../utils/plazosGarantia'
 
 // Fase 2: datos extendidos de la OT, operaciones (SRT · UT · cargo), unidad, anexo de garantía y los documentos imprimibles.
 const props = defineProps({ ot: { type: String, required: true } })
@@ -190,6 +206,19 @@ const guardar = async () => {
     toast.success('Datos de la OT guardados')
   } catch (e) { error.value = errMsg(e) } finally { guardando.value = false }
 }
+const codigoQR = ref('')
+const resultadoQR = ref(null)
+const textoResultadoQR = computed(() => {
+  const r = resultadoQR.value
+  if (!r) return ''
+  if (!r.valida) return `Copia no válida: ${r.motivo}`
+  return `Copia auténtica: ${r.tipo} de la OT ${r.ot}, copia ${r.copia}, revisión ${r.revision}, impresa ${fechaPlazo(String(r.impreso_en || '').slice(0, 10))} por ${r.impreso_por}.` +
+    (r.vigente ? ' Es la versión actual.' : ` La OT cambió después: la revisión actual es la ${r.revision_actual}.`)
+})
+const verificarCopia = async () => {
+  try { resultadoQR.value = await fetchJSON(`/cumplimiento/verificar?codigo=${encodeURIComponent(codigoQR.value.trim())}`) }
+  catch (e) { resultadoQR.value = { valida: false, motivo: errMsg(e) } }
+}
 const imprimir = async (tipo) => { await imprimirDoc(props.ot, tipo); await cargar() }
 onMounted(cargar)
 </script>
@@ -210,11 +239,21 @@ onMounted(cargar)
 .dot__acciones { display: flex; gap: 10px; align-items: center; margin: 8px 0; flex-wrap: wrap; }
 .dot__buscar { max-width: 340px; }
 .dot__srt { list-style: none; margin: 0 0 6px; padding: 0; }
+.dot__verificar { display: flex; gap: 8px; align-items: flex-end; flex-wrap: wrap; margin-top: 14px; }
+.dot__verificar label { flex: 1; min-width: 260px; font-size: .8rem; }
+.dot__res { width: 100%; margin: 4px 0 0; font-size: .85rem; }
+.dot__res--ok { color: #4ade80; }
+.dot__res--mal { color: #f87171; }
 .dot__pie { display: flex; gap: 8px; flex-wrap: wrap; margin-top: 14px; }
 .dot__aviso { background: rgba(250, 204, 21, .12); border-radius: 6px; padding: 8px 10px; font-size: .85rem; }
 .dot__garantia { background: rgba(34, 197, 94, .12); border-radius: 6px; padding: 8px 10px; font-size: .85rem; margin: 8px 0; }
 .dot__garantia--falta { background: rgba(248, 113, 113, .14); }
 .dot__garantia ul { margin: 4px 0 0 18px; padding: 0; }
+.dot__plazos { background: rgba(148, 163, 184, .12); border-radius: 6px; padding: 8px 12px; font-size: .85rem; margin: 6px 0; }
+.dot__plazos p { margin: 2px 0; }
+.dot__plazos ul { margin: 4px 0 0 18px; padding: 0; }
+.dot__al--critica { color: #f87171; font-weight: 600; }
+.dot__al--alta { color: #fb923c; font-weight: 600; }
 .dot__error { color: #f87171; }
 .sub { font-size: .8rem; color: var(--muted); }
 </style>

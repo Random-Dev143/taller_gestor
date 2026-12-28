@@ -177,6 +177,7 @@ app.use('/api/ordenes', requireAuth(['ot_ver_lista', 'ot_crear', 'ot_editar']), 
 // Turnos (agenda del asesor) y legajo digital de la OT (PDFs). Cada endpoint exige
 // además su permiso específico dentro del router; acá solo se pide estar habilitado
 // para alguna de las funciones.
+app.use('/api/recordatorios', requireAuth(['usuario_gestionar']), require('./modules/turnos/recordatorios.routes'));
 app.use('/api/turnos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle']), require('./modules/turnos/turnos.routes'));
 app.use('/api/analitica', requireAuth(['ot_ver_lista', 'turno_ver', 'tarea_gestionar_todas', 'informe_operativo', 'informe_financiero']), require('./modules/analitica/analitica.routes'));
 app.use('/api/presupuestos', requireAuth(['turno_ver', 'turno_gestionar']), require('./modules/presupuestos/presupuestos.routes'));
@@ -312,6 +313,7 @@ app.use(errorHandler);
 
 // ─── INICIAR TAREAS PROGRAMADAS ────────────────────────────────────
 iniciarCron();
+require('./modules/turnos/recordatorios.service').iniciar();
 // Anclas de la bitácora: al arrancar y cada hora (cierran los días ya terminados).
 {
     const { anclarPendientes } = require('./modules/auditoria/bitacora.service');

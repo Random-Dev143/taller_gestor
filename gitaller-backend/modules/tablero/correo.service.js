@@ -97,4 +97,4 @@ async function probar() {
     }
 }
 
-module.exports = { leer, guardar, enviarPedido, probar };
+module.exports = { leer, guardar, enviarPedido, probar, leerCompleta, transporte };

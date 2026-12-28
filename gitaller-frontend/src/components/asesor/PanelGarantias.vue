@@ -17,7 +17,14 @@
       {{ busqueda.trim() ? 'No se encontraron garantías con esa búsqueda.' : 'Todavía no hay OT de garantía o PDI finalizadas.' }}
     </div>
 
-    <div v-else class="table-wrapper">
+    <div v-if="avisos.total" class="pg-avisos" role="status">
+      <strong>{{ avisos.total }} {{ avisos.total === 1 ? 'garantía con algo para atender' : 'garantías con algo para atender' }}:</strong>
+      <span v-if="avisos.criticas"> {{ avisos.criticas }} con el reclamo vencido.</span>
+      <span v-if="avisos.altas"> {{ avisos.altas }} por vencer o con pieza para enviar.</span>
+      <span v-if="avisos.otras"> {{ avisos.otras }} con avisos menores.</span>
+    </div>
+
+    <div v-if="!loading && filas.length" class="table-wrapper">
       <table class="pg-tabla">
         <thead>
           <tr>
@@ -65,7 +72,7 @@
               <td>{{ f.numero_sap || '—' }}</td>
               <td>{{ f.numero_proforma || '—' }}</td>
               <td>{{ f.factura_marca || '—' }}</td>
-              <td><span class="badge pg-estado" :class="'pg-estado--' + estadoDe(f).clase" :title="estadoDe(f).causa || ''">{{ estadoDe(f).texto }}</span><div v-if="estadoDe(f).causa" class="pg-causa">{{ estadoDe(f).causa }}</div></td>
+              <td><span class="badge pg-estado" :class="'pg-estado--' + estadoDe(f).clase" :title="estadoDe(f).causa || ''">{{ estadoDe(f).texto }}</span><div v-if="chipPlazo(f.plazos)" class="pg-plazo" :class="'pg-plazo--' + chipPlazo(f.plazos).clase">{{ chipPlazo(f.plazos).texto }}</div><div v-if="estadoDe(f).causa" class="pg-causa">{{ estadoDe(f).causa }}</div></td>
               <td class="pg-acciones">
                 <button class="btn btn-outline btn-sm" v-can="'ot_editar'" @click="editar(f)">
                   {{ estadoDe(f).clase === 'vacio' ? 'Cargar reclamo' : 'Editar' }}
@@ -84,11 +91,13 @@ import BotonExportar from '../common/BotonExportar.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
+import { chipPlazo, resumenAlertas } from '../../utils/plazosGarantia'
 
 const { fetchJSON } = useApi()
 const toast = useToast()
 
 const filas = ref([])
+const avisos = computed(() => resumenAlertas(filas.value))
 const colsExport = [
   { t: 'OT (garantía)', v: 'ot' }, { t: 'Cliente', v: 'cliente' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cierre', v: 'fecha_cierre', tipo: 'fecha' },
   { t: 'N° SAP', v: 'numero_sap' }, { t: 'Proforma', v: 'numero_proforma' }, { t: 'Factura de la marca', v: 'factura_marca' }, { t: 'Fecha del reclamo', v: 'fecha_reclamo', tipo: 'fecha' }, { t: 'Monto de la OT', v: 'monto_ot_garantia', tipo: 'moneda' },
@@ -202,6 +211,12 @@ const fmtFechaHora = (s) => {
 <style scoped>
 .pg-barra { display: flex; gap: 8px; align-items: center; flex-wrap: wrap; margin-bottom: 8px; }
 .pg-barra .search-input { flex: 1; min-width: 240px; }
+.pg-avisos { background: rgba(250, 204, 21, .13); border-radius: 6px; padding: 8px 12px; font-size: .88rem; margin: 0 0 10px; }
+.pg-plazo { font-size: .74rem; margin-top: 4px; font-weight: 600; }
+.pg-plazo--critica { color: #f87171; }
+.pg-plazo--alta { color: #fb923c; }
+.pg-plazo--media, .pg-plazo--info { color: var(--muted); }
+.pg-plazo--ok { color: #4ade80; }
 .pg-resumen { font-size: 0.85rem; color: var(--muted); margin: 0 0 10px; }
 .pg-tabla td, .pg-tabla th { vertical-align: middle; }
 .pg-sub { color: var(--muted); }

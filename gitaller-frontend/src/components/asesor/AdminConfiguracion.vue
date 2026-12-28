@@ -149,6 +149,8 @@
 
     <!-- 4b. Módulos y tiempos -->
     <ConfigCorreoRepuestos />
+    <ConfigRecordatorios />
+    <ConfigPlazosGarantia />
 
     <section class="card config-block">
       <header class="config-block__head">
@@ -301,6 +303,8 @@
 
 <script setup>
 import ConfigCorreoRepuestos from './ConfigCorreoRepuestos.vue'
+import ConfigRecordatorios from './ConfigRecordatorios.vue'
+import ConfigPlazosGarantia from './ConfigPlazosGarantia.vue'
 import ConfigActualizaciones from './ConfigActualizaciones.vue'
 import AdminDiagnostico from './AdminDiagnostico.vue'
 import AdminEstadoBase from './AdminEstadoBase.vue'

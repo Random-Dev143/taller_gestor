@@ -48,10 +48,11 @@ router.get('/auditoria/anclas.txt', auth('auditoria_verificar'), async (req, res
 });
 
 // ── Configuración de cumplimiento ──
-const CLAVES = ['identidad_estricta', 'causa_obligatoria_cerradas', 'bloqueo_inactividad_min', 'habilitacion_minutos', 'habilitacion_usos', 'garantia_exigir_datos'];
+const CLAVES = ['identidad_estricta', 'causa_obligatoria_cerradas', 'bloqueo_inactividad_min', 'habilitacion_minutos', 'habilitacion_usos', 'garantia_exigir_datos', 'garantia_plazo_reclamo_dias', 'garantia_plazo_conservar_dias', 'garantia_alerta_dias'];
+const DEFECTO_CLAVE = { habilitacion_usos: '1', garantia_exigir_datos: '1', garantia_plazo_reclamo_dias: '30', garantia_plazo_conservar_dias: '90', garantia_alerta_dias: '7' };
 router.get('/config', auth('auditoria_ver', 'auditoria_verificar', 'rol_gestionar'), conErrores(async () => {
     const o = {};
-    for (const k of CLAVES) o[k] = await bitacora.config(k, ['habilitacion_usos', 'garantia_exigir_datos'].includes(k) ? '1' : '0');
+    for (const k of CLAVES) o[k] = await bitacora.config(k, DEFECTO_CLAVE[k] || '0');
     return o;
 }));
 router.put('/config', auth('rol_gestionar'), conErrores(async (req) => {
@@ -59,12 +60,13 @@ router.put('/config', auth('rol_gestionar'), conErrores(async (req) => {
         if (!CLAVES.includes(k)) continue;
         const n = String(v).trim();
         if (!/^\d{1,4}$/.test(n)) throw Object.assign(new Error(`Valor inválido para ${k}.`), { status: 400 });
+        if ((k === 'garantia_plazo_reclamo_dias' || k === 'garantia_plazo_conservar_dias') && Number(n) < 1) throw Object.assign(new Error('Los plazos de reclamo y de conservación tienen que ser de al menos 1 día.'), { status: 400 });
         const antes = await bitacora.config(k, '');
         await bitacora.setConfig(k, n);
         await bitacora.registrar({ entidad: 'cumplimiento_config', entidad_id: k, accion: 'CONFIG', antes: { valor: antes }, despues: { valor: n }, usuario: req.usuario.nombre_completo || req.usuario.email, usuario_id: req.usuario.id, legajo: req.usuario.legajo || '', ip: req.ip, ruta: req.originalUrl });
     }
     const o = {};
-    for (const k of CLAVES) o[k] = await bitacora.config(k, '0');
+    for (const k of CLAVES) o[k] = await bitacora.config(k, DEFECTO_CLAVE[k] || '0');
     return o;
 }));
 // Técnicos (legajos de mecánico) que todavía no tienen un usuario propio vinculado.
@@ -75,6 +77,11 @@ router.get('/identidad/sin-usuario', auth('rol_gestionar', 'usuario_gestionar'),
 router.get('/os/:ot', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista'), conDetalle((req) => osDatos.ver(req.params.ot)));
 router.put('/os/:ot', auth('os_editar', 'ot_editar'), conDetalle((req) => osDatos.guardar(req.params.ot, req.body, req.usuario, { causa: causaDe(req), ip: req.ip })));
 router.get('/os/:ot/documento/:tipo', auth('os_imprimir', 'os_ver', 'ot_ver_detalle'), conDetalle((req) => osDatos.documento(req.params.ot, req.params.tipo, req.usuario, { ip: req.ip })));
+
+router.get('/verificar', auth('os_ver', 'os_imprimir', 'ot_ver_detalle', 'ot_ver_lista'), conErrores((req) => osDatos.verificar(req.query.codigo)));
+
+// ── Fase 3 · plazos de garantía ──
+router.get('/garantia/alertas', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista'), conErrores((req) => require('../os/garantia-plazos.service').alertas({ dias: req.query.dias })));
 
 // ── Sellos y habilitaciones ──
 router.get('/os/:ot/sello', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista', 'auditoria_ver'), conErrores(async (req) => ({

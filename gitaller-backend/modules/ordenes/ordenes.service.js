@@ -516,6 +516,9 @@ async function listarGarantias(query = {}) {
         ORDER BY COALESCE(o.fecha_cierre, o.fecha_apertura) DESC, o.ot DESC
         LIMIT ?`, [...params, limite]);
 
+    const plazos = await require('../os/garantia-plazos.service').calcularVarios(data.map(d => d.ot));
+    for (const d of data) d.plazos = plazos.get(d.ot) || null;
+
     return { data, total, limite, busqueda: termino };
 }
 

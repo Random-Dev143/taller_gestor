@@ -9,6 +9,7 @@ const { run, all, get, withTransaction } = require('../../config/database');
 const bitacora = require('../auditoria/bitacora.service');
 const sellos = require('./sellos.service');
 const reclamable = require('../../services/reclamable');
+const plazosSrv = require('./garantia-plazos.service');
 
 const err = (status, msg, extra = {}) => Object.assign(new Error(msg), { status, ...extra });
 const txt = (v, max = 500) => String(v == null ? '' : v).trim().slice(0, max);
@@ -52,7 +53,7 @@ async function exigirOt(ot) {
 
 // ─── Lectura ────────────────────────────────────────────────────────────────
 async function revisionDe(ot) {
-    const { n } = await get(`SELECT COUNT(*) AS n FROM bitacora WHERE entidad = 'orden' AND entidad_id = ?`, [ot]);
+    const { n } = await get(`SELECT COUNT(*) AS n FROM bitacora WHERE entidad = 'orden' AND entidad_id = ? AND accion <> 'OS_IMPRIMIR'`, [ot]);
     const sello = await sellos.estadoSello(ot);
     return { numero: Math.max(1, n), sellada: !!sello, sello };
 }
@@ -85,6 +86,7 @@ async function ver(ot) {
         operaciones: ops, garantia, piezas, impresiones, revision: await revisionDe(ot)
     };
     r.faltantes = await faltantes(ot, r);
+    r.plazos = r.lleva_reclamo ? await plazosSrv.calcularUna(ot) : null;
     return r;
 }
 
@@ -171,7 +173,7 @@ async function guardar(ot, body, u, { causa = '', ip = '' } = {}) {
         for (const k of ['cuenta', 'codigo_averia', 'codigo_inconveniente', 'autorizacion_nro', 'autorizacion_estado']) if (ga[k] !== undefined) gaOk[k] = txt(ga[k], 40);
         for (const k of ['causa', 'correccion']) if (ga[k] !== undefined) gaOk[k] = txt(ga[k], 1500);
         if (ga.autorizacion_monto !== undefined) gaOk.autorizacion_monto = ga.autorizacion_monto === null || ga.autorizacion_monto === '' ? null : r2(ga.autorizacion_monto);
-        for (const k of ['fecha_reparacion', 'fecha_limite_reclamo', 'fecha_pago', 'conservar_hasta', 'envio_scrap']) if (ga[k] !== undefined) gaOk[k] = fechaOpc(ga[k], k);
+        for (const k of ['fecha_reparacion', 'fecha_pago', 'envio_scrap', 'pieza_enviada', 'pieza_descartada']) if (ga[k] !== undefined) gaOk[k] = fechaOpc(ga[k], k);
     }
 
     const causaFinal = await autorizarCambio(ot, o, causa);
@@ -310,7 +312,8 @@ async function documento(ot, tipo, u, { ip = '' } = {}) {
             anio_tipo: v.unidad.anio_tipo, fecha_entrega: v.unidad.fecha_entrega || null, fin_garantia: v.unidad.fin_garantia },
         km_ingreso: o.kilometraje, km_salida: v.datos.km_salida, horas_motor: o.horas_motor,
         datos: v.datos, ingreso: o.fecha_apertura, estado: o.estado_actual, entrega: aLocal(fact.entregada_en), factura_nro: fact.factura_nro || '',
-        operaciones: v.operaciones.filter(x => !x.baja), tiempos, piezas: piezasUsadas, garantia: v.garantia,
+        operaciones: v.operaciones.filter(x => !x.baja), tiempos, piezas: piezasUsadas,
+        garantia: v.plazos ? { ...v.garantia, fecha_reparacion: v.plazos.fecha_reparacion, fecha_limite_reclamo: v.plazos.limite_reclamo, fecha_pago: v.plazos.fecha_pago, conservar_hasta: v.plazos.conservar_hasta } : v.garantia,
         trabajo: { causa: expl ? expl.causa : '', aportes },
         control: { jefe: jefe ? `${jefe.nombre} (leg. ${jefe.legajo})` : '', controlada: !!o.controlada, fecha_cierre: aLocal(o.fecha_cierre) },
         asesor: asesor ? `${asesor.nombre} (leg. ${asesor.legajo})` : '', historial
@@ -322,7 +325,23 @@ async function documento(ot, tipo, u, { ip = '' } = {}) {
     const rev = v.revision;
     await run(`INSERT INTO documentos_impresos (ot, tipo, revision, copia_numero, hash_doc, usuario) VALUES (?,?,?,?,?,?)`, [ot, tipo, rev.numero, copia, hash, quien(u).usuario]);
     await bitacora.registrar({ entidad: 'orden', entidad_id: ot, accion: 'OS_IMPRIMIR', despues: { tipo, revision: rev.numero, copia, hash }, causa: '', ...quien(u), ip, ruta: `/api/cumplimiento/os/${ot}/documento/${tipo}` });
-    return { ...datos, impresion: { tipo, revision: rev.numero, sellada: rev.sellada, copia_numero: copia, hash, impreso_en: aLocal(new Date().toISOString()), impreso_por: `${quien(u).usuario}${u.legajo ? ` (leg. ${u.legajo})` : ''}`, original: copia === 1 } };
+    return { ...datos, impresion: { tipo, revision: rev.numero, sellada: rev.sellada, copia_numero: copia, hash, codigo_qr: `GIT|${ot}|${tipo}|${copia}|${hash.slice(0, 12)}`, impreso_en: aLocal(new Date().toISOString()), impreso_por: `${quien(u).usuario}${u.legajo ? ` (leg. ${u.legajo})` : ''}`, original: copia === 1 } };
 }
 
-module.exports = { ver, guardar, faltantes, exigirCompletaParaCerrar, documento, formatoSrt };
+// Verificación de una copia impresa: el QR lleva "GIT|OT|tipo|copia|sello" (sello = primeros 12 caracteres del SHA-256).
+// Devuelve si esa copia existe tal cual se registró y si la OT cambió después (revisión posterior a la impresa).
+async function verificar(codigo) {
+    const m = String(codigo || '').trim().match(/^GIT\|([^|]{1,40})\|(ingreso|cierre|garantia)\|(\d{1,6})\|([0-9a-f]{12,64})$/i);
+    if (!m) { const e = new Error('El código no es válido. Tiene que ser el texto del QR impreso.'); e.status = 400; throw e; }
+    const [, ot, tipo, copia, sello] = m;
+    const reg = await get(`SELECT * FROM documentos_impresos WHERE ot = ? AND tipo = ? AND copia_numero = ?`, [ot, tipo.toLowerCase(), Number(copia)]);
+    if (!reg || !String(reg.hash_doc).startsWith(sello.toLowerCase())) return { valida: false, ot, tipo: tipo.toLowerCase(), copia: Number(copia), motivo: reg ? 'El sello no coincide con el registrado.' : 'No hay una copia registrada con ese número.' };
+    const v = await ver(ot);
+    const actual = v.revision ? v.revision.numero : null;
+    return {
+        valida: true, ot, tipo: reg.tipo, copia: reg.copia_numero, revision: reg.revision, revision_actual: actual,
+        vigente: actual === null || reg.revision >= actual, impreso_en: aLocal(reg.creado_en || reg.fecha), impreso_por: reg.usuario
+    };
+}
+
+module.exports = { ver, guardar, faltantes, exigirCompletaParaCerrar, documento, verificar, formatoSrt };
