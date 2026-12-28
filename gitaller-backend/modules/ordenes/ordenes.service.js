@@ -375,6 +375,7 @@ async function actualizarExplicacion(ot, causa) {
 
 async function controlar(ot, jefe_legajo) {
     await exigirNoAnulada(ot);
+    await require('../os/os-datos.service').exigirCompletaParaCerrar(ot);   // garantías y PDI: no se cierran sin la ficha completa (Fase 2)
     await withTransaction(async () => {
         await run(`UPDATE ordenes SET controlada = 1, jefe_legajo = ?, fecha_cierre = CURRENT_TIMESTAMP WHERE ot = ?`, [jefe_legajo, ot]);
         await cambiarEstado(ot, 'Finalizada');

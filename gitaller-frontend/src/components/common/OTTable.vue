@@ -78,6 +78,7 @@
     </table>
 
     <ModalReclamo v-if="reclamarOt" :ot="reclamarOt" @close="reclamarOt = null" @hecho="() => { refrescarResumen(); emit('refrescar') }" />
+    <ModalDatosOT v-if="datosOt" :ot="datosOt" @close="datosOt = null; emit('refrescar')" />
     <ModalFacturar v-if="facturarOt" :ot="facturarOt" @close="facturarOt = null" @cambio="alCambiarFactura" />
 
     <Teleport to="body">
@@ -85,6 +86,7 @@
         <button v-if="can('ot_ver_detalle')" role="menuitem" @click="accion('view-detail', menu.ot)"><AppIcon name="eye" /> Ver detalle</button>
         <button v-if="can('ot_editar')" role="menuitem" @click="accion('edit-ot', menu.ot)"><AppIcon name="edit" /> Editar</button>
         <button v-if="can('ot_ver_detalle')" role="menuitem" @click="accion('ver-legajo', menu.ot)"><AppIcon name="folder" /> Legajo digital</button>
+        <button v-if="can('ot_ver_detalle')" role="menuitem" @click="abrirDatos(menu.ot)"><AppIcon name="clipboard" /> Datos y documentos</button>
         <button v-if="can('ot_ver_detalle')" role="menuitem" @click="accion('export-pdf', menu.ot)"><AppIcon name="file" /> Descargar PDF</button>
         <template v-if="can('ot_anular')">
           <hr />
@@ -121,6 +123,7 @@ import { usePdfGenerator } from '../../composables/usePdfGenerator'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useResumen } from '../../composables/useResumen'
 import ModalReclamo from '../tablero/ModalReclamo.vue'
+import ModalDatosOT from '../asesor/ModalDatosOT.vue'
 import ModalFacturar from '../tablero/ModalFacturar.vue'
 import { etapaOt } from '../../utils/facturacion'
 import { nombrePermiso } from '../../utils/nombresPermisos'
@@ -181,6 +184,8 @@ const cantidadColumnas = computed(() => columnas.length + 1)
 // Facturar: el modal se abre acá mismo, en la vista de taller, una vez controlada la OT.
 const facturarOt = ref(null)
 const reclamarOt = ref(null)
+const datosOt = ref(null)
+const abrirDatos = (ot) => { cerrarMenu(); datosOt.value = String(ot.ot) }
 const { refrescarResumen } = useResumen()
 const alCambiarFactura = () => { refrescarResumen(); emit('refrescar') }
 

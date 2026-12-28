@@ -100,6 +100,8 @@ module.exports = async function globalSetup() {
     {
         const login = await (await fetch(`${baseURL}/api/auth/login`, { method: 'POST', headers: { 'Content-Type': 'application/json' }, body: JSON.stringify({ email: 'admin@gitaller.com', password: 'gitaller123' }) })).json();
         await fetch(`${baseURL}/api/configuracion/modulos`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` }, body: JSON.stringify({ tipo_servicio_obligatorio: false }) });
+        // Las garantías exigen su ficha completa para cerrarse; la mayoría de los tests no la carga (tests/os-fase2.test.js la prueba encendida).
+        await fetch(`${baseURL}/api/cumplimiento/config`, { method: 'PUT', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${login.token}` }, body: JSON.stringify({ garantia_exigir_datos: 0 }) });
     }
 
     fs.writeFileSync(STATE_FILE, JSON.stringify({

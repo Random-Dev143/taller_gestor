@@ -4,6 +4,7 @@ const express = require('express');
 const { requireAuth } = require('../../middlewares/auth');
 const bitacora = require('./bitacora.service');
 const sellos = require('../os/sellos.service');
+const osDatos = require('../os/os-datos.service');
 const { all, get } = require('../../config/database');
 
 const router = express.Router();
@@ -12,6 +13,16 @@ const conErrores = (fn) => async (req, res) => {
     catch (e) { if (e.status) return res.status(e.status).json({ error: e.message }); throw e; }
 };
 const auth = (...p) => requireAuth(p);
+// Igual que conErrores, pero devuelve también los datos que el frontend necesita para reaccionar (causa requerida, OT sellada, lo que falta).
+const conDetalle = (fn) => async (req, res) => {
+    try { res.json(await fn(req)); }
+    catch (e) {
+        if (!e.status) throw e;
+        const { requiere_causa, sellada, ot, faltantes } = e;
+        res.status(e.status).json({ error: e.message, ...(requiere_causa ? { requiere_causa } : {}), ...(sellada ? { sellada } : {}), ...(ot ? { ot } : {}), ...(faltantes ? { faltantes } : {}) });
+    }
+};
+const causaDe = (req) => { const c = String(req.headers['x-causa'] || (req.body && req.body.causa_cambio) || ''); try { return decodeURIComponent(c).trim(); } catch (_) { return c.trim(); } };
 
 // ── Bitácora ──
 router.get('/auditoria/bitacora', auth('auditoria_ver'), conErrores((req) => bitacora.listar(req.query)));
@@ -37,10 +48,10 @@ router.get('/auditoria/anclas.txt', auth('auditoria_verificar'), async (req, res
 });
 
 // ── Configuración de cumplimiento ──
-const CLAVES = ['identidad_estricta', 'causa_obligatoria_cerradas', 'bloqueo_inactividad_min', 'habilitacion_minutos', 'habilitacion_usos'];
+const CLAVES = ['identidad_estricta', 'causa_obligatoria_cerradas', 'bloqueo_inactividad_min', 'habilitacion_minutos', 'habilitacion_usos', 'garantia_exigir_datos'];
 router.get('/config', auth('auditoria_ver', 'auditoria_verificar', 'rol_gestionar'), conErrores(async () => {
     const o = {};
-    for (const k of CLAVES) o[k] = await bitacora.config(k, k === 'habilitacion_usos' ? '1' : '0');
+    for (const k of CLAVES) o[k] = await bitacora.config(k, ['habilitacion_usos', 'garantia_exigir_datos'].includes(k) ? '1' : '0');
     return o;
 }));
 router.put('/config', auth('rol_gestionar'), conErrores(async (req) => {
@@ -59,6 +70,11 @@ router.put('/config', auth('rol_gestionar'), conErrores(async (req) => {
 // Técnicos (legajos de mecánico) que todavía no tienen un usuario propio vinculado.
 router.get('/identidad/sin-usuario', auth('rol_gestionar', 'usuario_gestionar'), conErrores(() => all(
     `SELECT l.legajo, l.nombre FROM legajos l WHERE l.rol = 'mecanico' AND NOT EXISTS (SELECT 1 FROM usuarios u WHERE u.legajo = l.legajo) ORDER BY l.nombre`)));
+
+// ── Fase 2 · OT extendida y Orden de Cierre ──
+router.get('/os/:ot', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista'), conDetalle((req) => osDatos.ver(req.params.ot)));
+router.put('/os/:ot', auth('os_editar', 'ot_editar'), conDetalle((req) => osDatos.guardar(req.params.ot, req.body, req.usuario, { causa: causaDe(req), ip: req.ip })));
+router.get('/os/:ot/documento/:tipo', auth('os_imprimir', 'os_ver', 'ot_ver_detalle'), conDetalle((req) => osDatos.documento(req.params.ot, req.params.tipo, req.usuario, { ip: req.ip })));
 
 // ── Sellos y habilitaciones ──
 router.get('/os/:ot/sello', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista', 'auditoria_ver'), conErrores(async (req) => ({

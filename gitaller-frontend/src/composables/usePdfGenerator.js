@@ -3,6 +3,7 @@ import { useToast, errMsg } from './useToast'
 import { useConfigStore } from '../stores/useConfigStore'
 import { usePdfOutput } from './usePdfOutput'
 import { useAuthStore } from '../stores/useAuthStore'
+import { armarDocumentoPDF } from '../utils/pdfDocumentosOT'
 
 // Escapa el texto del usuario (antes se inyectaba tal cual en innerHTML, así que
 // un "<" o un "&" escrito por el mecánico rompía o ensuciaba el PDF) y convierte
@@ -219,14 +220,21 @@ export function usePdfGenerator() {
       return false
     }
     try {
-      const { blob, nombre } = await armarExplicacionPDF(ot)
-      const fd = new FormData()
-      fd.append('tipo', 'ot')   // carpeta OT del legajo
-      fd.append('archivo', blob, `Orden de cierre - OT ${ot}.pdf`)
-      const res = await fetch(`${API_BASE}/ot-documentos/${encodeURIComponent(ot)}`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd })
-      const data = await res.json().catch(() => ({}))
-      if (!res.ok) throw new Error(data.error || 'No se pudo guardar en el legajo')
-      toast.success(`Orden de cierre de la OT ${ot} guardada en el legajo.`)
+      // Orden de Cierre (Fase 2) y, en garantías/PDI, el Anexo de garantía: los dos quedan en la carpeta OT del legajo.
+      const subir = async (tipo, nombreArchivo) => {
+        const datos = await fetchJSON(`/cumplimiento/os/${encodeURIComponent(ot)}/documento/${tipo}`)
+        const { blob } = await armarDocumentoPDF(datos)
+        const fd = new FormData()
+        fd.append('tipo', 'ot')   // carpeta OT del legajo
+        fd.append('archivo', blob, nombreArchivo)
+        const res = await fetch(`${API_BASE}/ot-documentos/${encodeURIComponent(ot)}`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd })
+        const data = await res.json().catch(() => ({}))
+        if (!res.ok) throw new Error(data.error || 'No se pudo guardar en el legajo')
+        return datos
+      }
+      const datos = await subir('cierre', `Orden de cierre - OT ${ot}.pdf`)
+      if (datos.lleva_reclamo) await subir('garantia', `Anexo de garantia - OT ${ot}.pdf`)
+      toast.success(`Orden de cierre${datos.lleva_reclamo ? ' y anexo de garantía' : ''} de la OT ${ot} guardada${datos.lleva_reclamo ? 's' : ''} en el legajo.`)
       return true
     } catch (err) {
       toast.error(`La OT ${ot} se entregó, pero no se pudo guardar la orden de cierre en el legajo: ${errMsg(err)}`)
