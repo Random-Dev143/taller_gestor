@@ -1,5 +1,6 @@
 import { getRuntimePort } from '../runtimePort'
 import { pedirCausa, codificarCausa } from './useCausa'
+import { posicionActual, conservarScroll } from '../utils/scrollMemoria'
 
 export function useApi() {
     // Detectamos si estamos corriendo dentro de la ventana de Tauri
@@ -57,6 +58,8 @@ export function useApi() {
     }
 
     const fetchJSON = async (endpoint, options = {}) => {
+        const esCambio = !!options.method && !['GET', 'HEAD'].includes(String(options.method).toUpperCase())
+        const yAntes = esCambio ? posicionActual() : 0   // las listas recargan al guardar: se conserva el scroll (utils/scrollMemoria.js)
         const url = endpoint.startsWith('http') ? endpoint : `${API_BASE}${endpoint}`
 
         const token = getToken()
@@ -93,6 +96,7 @@ export function useApi() {
             return Promise.reject(body || { error: `Error ${res.status}` })
         }
 
+        if (esCambio) conservarScroll(yAntes)
         return body
     }
 

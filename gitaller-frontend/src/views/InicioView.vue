@@ -38,7 +38,9 @@
           <KpiCard label="Turnos de hoy" icon="calendar" :value="`${panel.turnos_hoy.llegaron} / ${panel.turnos_hoy.total}`"
             :sub="`Llegaron · ${panel.turnos_hoy.confirmados} confirmados, ${panel.turnos_hoy.sin_confirmar} sin confirmar`"
             :progreso="panel.turnos_hoy.total ? (panel.turnos_hoy.llegaron / panel.turnos_hoy.total) * 100 : null" to="/turnos" />
-          <KpiCard label="Confirmados sin OT" icon="phone" :value="panel.pendientes.turnos_confirmados_sin_ot" sub="Hoy y mañana: generá la OT cuando lleguen"
+          <KpiCard label="Turnos por confirmar" icon="phone" :value="panel.pendientes.turnos_por_confirmar || 0" sub="Llamar al cliente de 48 a 24 h hábiles antes"
+            :tone="panel.pendientes.turnos_por_confirmar > 0 ? 'danger' : 'ok'" to="/posventa?tab=llamadas&tipo=turno" />
+          <KpiCard label="Confirmados sin OT" icon="phone" :value="panel.pendientes.turnos_confirmados_sin_ot" sub="Hoy y el próximo día hábil: generá la OT cuando lleguen"
             :tone="panel.pendientes.turnos_confirmados_sin_ot > 0 ? 'warn' : 'ok'" to="/turnos" />
           <KpiCard label="Lugar disponible hoy" icon="target"
             :value="panel.turnos_hoy.abierto ? `${panel.turnos_hoy.horas_libres < 0 ? 0 : panel.turnos_hoy.horas_libres} h libres` : 'Cerrado'"

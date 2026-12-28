@@ -214,14 +214,14 @@ export function usePdfGenerator() {
   // Al entregar la unidad: genera la orden de cierre y la guarda sola en el legajo de la OT (y de la unidad), sin descargar ni subir nada.
   const { getToken } = useApi()
   const guardarOrdenCierreEnLegajo = async (ot) => {
-    if (!(authStore.usuario?.permisos || []).includes('ot_documento_subir')) {
+    if (!(authStore.usuario?.permisos || []).includes('ot_documento_subir')) {   // las fotos tienen otro permiso; la orden de cierre es un documento
       toast.error(`La OT ${ot} se entregó, pero no tenés permiso para guardar la orden de cierre en el legajo.`)
       return false
     }
     try {
       const { blob, nombre } = await armarExplicacionPDF(ot)
       const fd = new FormData()
-      fd.append('tipo', 'otro')
+      fd.append('tipo', 'ot')   // carpeta OT del legajo
       fd.append('archivo', blob, `Orden de cierre - OT ${ot}.pdf`)
       const res = await fetch(`${API_BASE}/ot-documentos/${encodeURIComponent(ot)}`, { method: 'POST', headers: { Authorization: `Bearer ${getToken()}` }, body: fd })
       const data = await res.json().catch(() => ({}))

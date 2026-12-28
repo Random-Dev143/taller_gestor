@@ -76,6 +76,7 @@ async function inicializarRolesYPermisos() {
         { clave: 'turno_ver', modulo: 'Turnos', desc: 'Ver la agenda de turnos y la capacidad del taller.' },
         { clave: 'turno_gestionar', modulo: 'Turnos', desc: 'Programar, reprogramar, cancelar y confirmar turnos; generar la OT desde un turno.' },
         { clave: 'ot_documento_subir', modulo: 'Órdenes de Trabajo', desc: 'Subir presupuestos y PDFs al legajo digital de una OT y registrar su estado y monto.' },
+        { clave: 'ot_foto_subir', modulo: 'Órdenes de Trabajo', desc: 'Sacar y subir fotos al legajo de una OT (pensado para los mecánicos, desde el celular) y verlas. No da acceso a presupuestos ni a otros documentos.' },
         { clave: 'ot_documento_borrar', modulo: 'Órdenes de Trabajo', desc: 'Dar de baja un documento del legajo digital (queda registrado quién y por qué).' },
         { clave: 'repuesto_ver', modulo: 'Repuestos', desc: 'Ver el catálogo de repuestos y el stock disponible.' },
         { clave: 'repuesto_gestionar', modulo: 'Repuestos', desc: 'Crear/editar piezas del catálogo, ingresar mercadería y ajustar el inventario.' },

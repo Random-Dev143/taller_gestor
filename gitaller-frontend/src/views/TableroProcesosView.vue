@@ -112,7 +112,7 @@
       <table v-else class="tabla tabla--fac">
         <thead><tr><th></th><th>OT</th><th>Cliente</th><th class="c">C/C</th><th class="r" title="Sin IVA">Total</th><th>Estado</th><th>Factura N.º</th><th></th></tr></thead>
         <tbody>
-          <tr v-for="f in filasFac" :key="f.ot" :class="{ 'fila--urgente': f.alerta }">
+          <tr v-for="f in paginaFac" :key="f.ot" :class="{ 'fila--urgente': f.alerta }">
             <td class="fac__punto"><span v-if="f.alerta" class="punto" title="Sin cuenta corriente y sin factura: no se puede entregar">!</span></td>
             <td><strong>{{ f.ot }}</strong><div class="sub"><span class="patente">{{ f.patente }}</span> {{ f.unidad }}</div>
               <div v-if="f.es_garantia" class="sub"><span class="fac__gar">Garantía</span> {{ f.claim_numero ? `Claim ${f.claim_numero}` : 'Sin claim' }}</div></td>
@@ -132,6 +132,11 @@
           </tr>
         </tbody>
       </table>
+      <nav v-if="totalPaginasFac > 1" class="fac__pag" aria-label="Paginación de facturas">
+        <button class="btn btn-ghost btn-sm" :disabled="paginaFacN <= 1" @click="paginaFacN--">‹ Anterior</button>
+        <span class="sub">Página {{ paginaFacN }} de {{ totalPaginasFac }} · {{ filasFac.length }} OT</span>
+        <button class="btn btn-ghost btn-sm" :disabled="paginaFacN >= totalPaginasFac" @click="paginaFacN++">Siguiente ›</button>
+      </nav>
     </section>
 
     <!-- ═══ DETALLE DE TARJETA ═══ -->
@@ -238,6 +243,13 @@ const facturaOt = ref(null)
 const verClaims = ref(false)
 const soloUrgentes = ref(false)
 const filasFac = computed(() => (soloUrgentes.value ? facturas.value.filter(f => f.alerta) : facturas.value))
+// Paginación: la lista de facturas puede ser larga. Al guardar una factura se queda en la misma página (no se vuelve a la primera);
+// solo se vuelve a la primera al buscar o cambiar un filtro.
+const POR_PAGINA_FAC = 40
+const paginaFacN = ref(1)
+const totalPaginasFac = computed(() => Math.max(1, Math.ceil(filasFac.value.length / POR_PAGINA_FAC)))
+const paginaFac = computed(() => filasFac.value.slice((paginaFacN.value - 1) * POR_PAGINA_FAC, paginaFacN.value * POR_PAGINA_FAC))
+watch(totalPaginasFac, (n) => { if (paginaFacN.value > n) paginaFacN.value = n })
 const urgentes = computed(() => facturas.value.filter(f => f.alerta).length)
 const sinControlar = computed(() => facturas.value.filter(f => !f.controlada).length)
 const tot = computed(() => totales(facturas.value))
@@ -245,6 +257,7 @@ const cambioFactura = () => { cargarFacturas(); refrescarResumen() }
 const moneda = (n) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', maximumFractionDigits: 2 }).format(Number(n) || 0)
 const qFac = ref('')
 const soloSinFactura = ref(true)
+watch([qFac, soloSinFactura, soloUrgentes], () => { paginaFacN.value = 1 })
 const borrador = ref({})
 
 const columnas = computed(() => agruparPorEtapa(filtrarTarjetas(datos.value ? datos.value.tarjetas : [], q.value), datos.value ? datos.value.etapas : []))
@@ -357,6 +370,7 @@ useAlCambiar(['ot', 'turnos', 'repuestos'], () => { if (!otAbierta.value) return
 </script>
 
 <style scoped>
+.fac__pag { display: flex; align-items: center; justify-content: center; gap: 12px; padding: 12px 0 2px; }
 .tp { display: grid; gap: 12px; max-width: 100%; min-width: 0; }
 .tp > * { min-width: 0; }
 .tp__top { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; }

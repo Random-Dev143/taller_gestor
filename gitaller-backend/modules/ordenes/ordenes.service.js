@@ -118,6 +118,9 @@ async function listar(query) {
         ${where} ${orderBy} LIMIT ? OFFSET ?
     `;
     const rows = await all(sql, [...params, limit, offset]);
+    // PDI / garantía sin trabajos a cargo del cliente: en lugar de «Facturar» llevan «Reclamado» (solo importa una vez controladas).
+    const rec = await require('../../services/reclamable').estados(rows.filter(r => r.controlada).map(r => r.ot));
+    for (const r of rows) { const e = rec.get(r.ot); r.reclamable = !!(e && e.reclamable); r.reclamado = !!(e && e.reclamado); }
 
     return { data: rows, total, page, limit, totalPages: Math.max(1, Math.ceil(total / limit)) };
 }
@@ -242,6 +245,7 @@ async function crear(body) {
         if (preEntrega) await proximoServicio.registrarPreEntrega(patente, fechaAperturaSegura, preEntrega);
     });
 
+    await require('../turnos/documentos.service').prepararCarpetaOt(ot);   // carpeta del legajo con sus subcarpetas (si falla, no impide crear la OT)
     return { status: 'OT creada', ot };
 }
 
@@ -474,6 +478,7 @@ async function corregirAporte(id, { legajo, actividades }) {
 // "Número de garantía" = número de OT. El panel lista las OT de garantía FINALIZADAS y
 // permite cargar/ver los datos del reclamo (fecha, monto solicitado, monto pagado, proforma).
 
+const RECLAMABLE_POR_TIPO = `EXISTS (SELECT 1 FROM ot_tipos_servicio ts WHERE ts.ot = o.ot AND ts.tipo IN (${require('../../services/reclamable').TIPOS_RECLAMABLES.map(t => `'${t}'`).join(',')}))`;
 const escaparLike = (t) => t.replace(/[\\%_]/g, (c) => '\\' + c);
 
 // Sin búsqueda: las últimas 30 (por fecha de cierre). Con búsqueda: se busca en TODAS las
@@ -484,12 +489,13 @@ async function listarGarantias(query = {}) {
         ? 100
         : Math.min(100, Math.max(1, parseInt(query.limit) || 30));
 
-    let where = `WHERE o.ot != '0000' AND o.es_garantia = 1 AND o.estado_actual = 'Finalizada'`;
+    // Garantías y PDI (pre-entrega cargo fábrica): lo que se reclama a la marca.
+    let where = `WHERE o.ot != '0000' AND (o.es_garantia = 1 OR ${RECLAMABLE_POR_TIPO}) AND o.estado_actual = 'Finalizada'`;
     const params = [];
     if (termino) {
         const like = `%${escaparLike(termino)}%`;
-        where += ` AND (o.ot LIKE ? ESCAPE '\\' OR o.patente LIKE ? ESCAPE '\\' OR g.numero_proforma LIKE ? ESCAPE '\\')`;
-        params.push(like, like, like);
+        where += ` AND (o.ot LIKE ? ESCAPE '\\' OR o.patente LIKE ? ESCAPE '\\' OR g.numero_proforma LIKE ? ESCAPE '\\' OR g.numero_sap LIKE ? ESCAPE '\\')`;
+        params.push(like, like, like, like);
     }
 
     const base = `
@@ -503,7 +509,7 @@ async function listarGarantias(query = {}) {
     const data = await all(`
         SELECT o.ot, c.nombre AS cliente, o.patente, u.unidad, o.fecha_cierre,
                (COALESCE(o.monto_repuestos_garantia, 0) + COALESCE(o.monto_mano_obra_garantia, 0)) AS monto_ot_garantia,
-               g.fecha_reclamo, g.monto_solicitado, g.monto_pagado, g.numero_proforma, g.actualizado_en
+               g.fecha_reclamo, g.monto_solicitado, g.monto_pagado, g.numero_proforma, g.numero_sap, g.factura_marca, g.actualizado_en
         ${base}
         ORDER BY COALESCE(o.fecha_cierre, o.fecha_apertura) DESC, o.ot DESC
         LIMIT ?`, [...params, limite]);
@@ -514,9 +520,9 @@ async function listarGarantias(query = {}) {
 // Alta/modificación del reclamo de una OT de garantía. Un campo que NO viene en el pedido
 // se conserva; uno que viene vacío/null se borra.
 async function guardarReclamoGarantia(ot, body = {}, quien = null) {
-    const orden = await get(`SELECT ot, es_garantia FROM ordenes WHERE ot = ?`, [ot]);
+    const orden = await get(`SELECT o.ot, o.es_garantia, ${RECLAMABLE_POR_TIPO} AS por_tipo FROM ordenes o WHERE o.ot = ?`, [ot]);
     if (!orden) throw falla(404, 'OT no encontrada');
-    if (!orden.es_garantia) throw falla(400, 'La OT no está marcada como garantía.');
+    if (!orden.es_garantia && !orden.por_tipo) throw falla(400, 'La OT no está marcada como garantía ni es de PDI.');
 
     const actual = (await get(`SELECT * FROM garantias_reclamos WHERE ot = ?`, [ot])) || {};
     const trae = (k) => Object.prototype.hasOwnProperty.call(body, k);
@@ -550,15 +556,29 @@ async function guardarReclamoGarantia(ot, body = {}, quien = null) {
         if (proforma && proforma.length > 60) throw falla(400, 'El número de proforma es demasiado largo (máx. 60).');
     }
 
-    await run(`
-        INSERT INTO garantias_reclamos (ot, fecha_reclamo, monto_solicitado, monto_pagado, numero_proforma, actualizado_por, actualizado_en)
-        VALUES (?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
-        ON CONFLICT(ot) DO UPDATE SET fecha_reclamo = excluded.fecha_reclamo, monto_solicitado = excluded.monto_solicitado,
-            monto_pagado = excluded.monto_pagado, numero_proforma = excluded.numero_proforma,
-            actualizado_por = excluded.actualizado_por, actualizado_en = CURRENT_TIMESTAMP`,
-        [ot, fecha, solicitado, pagado, proforma, quien]);
+    // N.º de SAP con el que se presentó el claim (no es la proforma).
+    let sap = actual.numero_sap ?? null;
+    if (trae('numero_sap')) {
+        sap = vacio(body.numero_sap) ? null : String(body.numero_sap).trim();
+        if (sap && sap.length > 60) throw falla(400, 'El número de SAP es demasiado largo (máx. 60).');
+    }
 
-    return { status: 'Reclamo guardado', ot, fecha_reclamo: fecha, monto_solicitado: solicitado, monto_pagado: pagado, numero_proforma: proforma };
+    // N.º de la factura que emite la marca por el claim.
+    let facturaMarca = actual.factura_marca ?? null;
+    if (trae('factura_marca')) {
+        facturaMarca = vacio(body.factura_marca) ? null : String(body.factura_marca).trim();
+        if (facturaMarca && facturaMarca.length > 40) throw falla(400, 'El número de factura es demasiado largo (máx. 40).');
+    }
+
+    await run(`
+        INSERT INTO garantias_reclamos (ot, fecha_reclamo, monto_solicitado, monto_pagado, numero_proforma, numero_sap, factura_marca, actualizado_por, actualizado_en)
+        VALUES (?, ?, ?, ?, ?, ?, ?, ?, CURRENT_TIMESTAMP)
+        ON CONFLICT(ot) DO UPDATE SET fecha_reclamo = excluded.fecha_reclamo, monto_solicitado = excluded.monto_solicitado,
+            monto_pagado = excluded.monto_pagado, numero_proforma = excluded.numero_proforma, numero_sap = excluded.numero_sap, factura_marca = excluded.factura_marca,
+            actualizado_por = excluded.actualizado_por, actualizado_en = CURRENT_TIMESTAMP`,
+        [ot, fecha, solicitado, pagado, proforma, sap, facturaMarca, quien]);
+
+    return { status: 'Reclamo guardado', ot, fecha_reclamo: fecha, monto_solicitado: solicitado, monto_pagado: pagado, numero_proforma: proforma, numero_sap: sap, factura_marca: facturaMarca };
 }
 
 module.exports = {

@@ -647,7 +647,26 @@ async function quitarFacturaOt(ot, usuario) {
     return anularComprobante(previa.id, { motivo: 'Se quitó la factura de la OT' }, usuario || { nombre_completo: 'Facturación' });
 }
 
+// Facturas ADICIONALES al cliente de una misma OT (facturación por partes): cada una es su propio comprobante en la cuenta corriente.
+async function registrarFacturaExtraOt({ ot, id, factura_nro, neto }, usuario) {
+    const o = await get(`SELECT u.cliente_id, c.condicion_iva FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id WHERE o.ot = ?`, [ot]);
+    if (!o?.cliente_id) return null;
+    const cfg = await leerConfig();
+    const b = await crearComprobante({ cliente_id: o.cliente_id, tipo: `F${claseSugerida(o.condicion_iva)}`, fecha: await hoyAr(), origen: 'ot', origen_ref: `${ot}#${id}`,
+        items: [{ descripcion: `Orden de trabajo ${ot} (factura adicional)`, cantidad: 1, precio_unitario: r2(neto), alicuota: cfg.iva_defecto }] }, usuario || { id: 'sistema', nombre_completo: 'Facturación' });
+    return emitirExterno(b.id, { numero_texto: factura_nro, forzar: true }, usuario || { nombre_completo: 'Facturación' });
+}
+
+async function quitarFacturaExtraOt(ot, id, usuario) {
+    const previa = await get(`SELECT id, modo, cae FROM fin_comprobantes WHERE origen = 'ot' AND origen_ref = ? AND estado = 'emitido' ORDER BY id DESC LIMIT 1`, [`${ot}#${id}`]);
+    if (!previa || previa.modo === 'arca' || previa.cae) return null;
+    const usado = await get(`SELECT 1 AS x FROM fin_imputaciones WHERE comprobante_id = ? AND anulada = 0 LIMIT 1`, [previa.id]);
+    if (usado) throw fail(409, 'Esa factura ya tiene cobranzas imputadas: primero anulá las cobranzas.');
+    return anularComprobante(previa.id, { motivo: 'Se quitó la factura adicional de la OT' }, usuario || { nombre_completo: 'Facturación' });
+}
+
 module.exports = {
+    registrarFacturaExtraOt, quitarFacturaExtraOt,
     TIPOS, CONDICIONES_IVA, MEDIOS, BUCKETS, CONFIG_DEFECTO, claseSugerida, fail, r2, hoyAr,
     leerConfig, guardarConfig, leerClave, guardarClave, calcularItems,
     crearComprobante, actualizarBorrador, emitirExterno, registrarExterno, emitirX, registrarX, consolidarX, cerrarConsolidacion, anularComprobante, obtenerComprobante, listarComprobantes,

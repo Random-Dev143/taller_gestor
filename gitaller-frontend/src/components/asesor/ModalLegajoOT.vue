@@ -42,7 +42,7 @@
           <p v-if="docsVisibles.length === 0" class="vacio">Todavía no hay documentos cargados.</p>
           <div v-for="d in docsVisibles" :key="d.id" class="doc" :class="{ 'doc--baja': d.borrado_en }">
             <div class="doc__cab">
-              <strong>{{ d.tipo === 'presupuesto' ? 'Presupuesto' : /^Orden de cierre/i.test(d.nombre_original || '') ? 'Orden de cierre' : 'Documento' }} v{{ d.version }}</strong>
+              <strong>{{ etiquetaTipo(d.tipo) }} v{{ d.version }}</strong>
               <span v-if="d.es_revision" class="etiqueta">Ampliación / nueva versión</span>
               <span class="sub">{{ d.nombre_original }} · {{ fechaHora(d.subido_en) }} · {{ d.subido_por }}</span>
             </div>
@@ -68,8 +68,7 @@
             <strong>Subir PDF</strong>
             <div class="subida__fila">
               <select v-model="nuevo.tipo">
-                <option value="presupuesto">Presupuesto</option>
-                <option value="otro">Otro documento</option>
+                <option v-for="t in TIPOS_LEGAJO" :key="t.clave" :value="t.clave">{{ t.etiqueta }}</option>
               </select>
               <input ref="inputArchivo" type="file" accept="application/pdf,.pdf" required />
               <input v-if="nuevo.tipo === 'presupuesto'" type="number" step="0.01" min="0" v-model.number="nuevo.monto" placeholder="Monto $ (opcional)" />
@@ -81,6 +80,11 @@
             <button type="submit" class="btn btn-success btn-sm" :disabled="subiendo">{{ subiendo ? 'Subiendo...' : 'Subir' }}</button>
           </form>
           <p v-else class="sub">No tenés permiso para subir documentos.</p>
+        </section>
+
+        <!-- Fotos de la OT (carpeta Fotos del legajo) -->
+        <section v-if="legajo" class="bloque">
+          <GaleriaFotosOT :ot="ot" :puede-subir="puedeSubirFotos" />
         </section>
 
         <!-- 3. OT, recepción y entrega -->
@@ -130,6 +134,8 @@ import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { parseUtc } from '../../utils/fechas'
+import { TIPOS_LEGAJO, etiquetaTipo } from '../../utils/tiposLegajo'
+import GaleriaFotosOT from '../common/GaleriaFotosOT.vue'
 
 // Se abre por OT (legajo completo) o por turno todavía sin OT (solo presupuestos y documentos).
 const props = defineProps({ ot: { type: String, default: '' }, turnoId: { type: Number, default: null } })
@@ -140,6 +146,7 @@ const authStore = useAuthStore()
 
 const permisos = computed(() => authStore.usuario?.permisos || [])
 const puedeSubir = computed(() => permisos.value.includes('ot_documento_subir'))
+const puedeSubirFotos = computed(() => puedeSubir.value || permisos.value.includes('ot_foto_subir'))
 const puedeBorrar = computed(() => permisos.value.includes('ot_documento_borrar'))
 
 const cargando = ref(true)
@@ -153,7 +160,8 @@ const bajaDe = ref(null)
 const bajaMotivo = ref('')
 
 // Los dados de baja solo vienen para quien puede darlos de baja (auditoría).
-const docsVisibles = computed(() => documentos.value)
+// Las fotos tienen su propia galería (más abajo): acá van los PDF.
+const docsVisibles = computed(() => documentos.value.filter(d => d.tipo !== 'foto'))
 
 const fechaHora = (v) => {
   const d = parseUtc(v)

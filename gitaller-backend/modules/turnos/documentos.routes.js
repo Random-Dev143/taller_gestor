@@ -5,7 +5,11 @@ const { requireAuth } = require('../../middlewares/auth');
 const docs = require('./documentos.service');
 const { responder500 } = require('../../services/errores');
 
-const { recibirPdf } = require('./recibir-pdf');
+const { recibirArchivoLegajo } = require('./recibir-pdf');
+
+const tiene = (req, p) => (req.usuario.permisos || []).includes(p);
+// Quien solo tiene el permiso de fotos (mecánico) ve únicamente las fotos: nada de presupuestos ni montos.
+const soloFotos = (req) => !['turno_ver', 'turno_gestionar', 'ot_ver_detalle', 'ot_documento_subir'].some(p => tiene(req, p));
 
 const manejar = (fn) => async (req, res) => {
     try { await fn(req, res); }
@@ -17,8 +21,9 @@ const manejar = (fn) => async (req, res) => {
 
 // Rutas con "item" primero para que no se confundan con /:ot.
 router.get('/item/:id/archivo', manejar(async (req, res) => {
-    const { abs, nombre } = await docs.rutaArchivo(Number(req.params.id));
-    res.setHeader('Content-Type', 'application/pdf');
+    const { abs, nombre, mime, tipo } = await docs.rutaArchivo(Number(req.params.id));
+    if (soloFotos(req) && tipo !== 'foto') return res.status(403).json({ error: 'No tenés permiso para ver este documento.' });
+    res.setHeader('Content-Type', mime);
     res.setHeader('Content-Disposition', `inline; filename="${encodeURIComponent(nombre)}"`);
     res.sendFile(abs);
 }));
@@ -33,21 +38,27 @@ router.delete('/item/:id', requireAuth(['ot_documento_borrar']), manejar(async (
 
 // Documentos de un turno (todavía sin OT): los presupuestos se pueden cargar desde el turno.
 router.get('/turno/:id', manejar(async (req, res) => {
+    if (soloFotos(req)) return res.status(403).json({ error: 'No tenés permiso para ver los documentos del turno.' });
     const veBorrados = (req.usuario.permisos || []).includes('ot_documento_borrar');
     res.json(await docs.listarDeTurno(Number(req.params.id), { incluirBorrados: veBorrados }));
 }));
 
-router.post('/turno/:id', requireAuth(['ot_documento_subir']), recibirPdf, manejar(async (req, res) => {
+router.post('/turno/:id', requireAuth(['ot_documento_subir']), recibirArchivoLegajo, manejar(async (req, res) => {
     res.json(await docs.subirATurno(Number(req.params.id), req.file, req.body, req.usuario));
 }));
 
 router.get('/:ot', manejar(async (req, res) => {
     // Los borrados solo los ve quien puede darlos de baja (auditoría).
     const veBorrados = (req.usuario.permisos || []).includes('ot_documento_borrar');
-    res.json(await docs.listar(req.params.ot, { incluirBorrados: veBorrados }));
+    const lista = await docs.listar(req.params.ot, { incluirBorrados: veBorrados });
+    res.json(soloFotos(req) ? lista.filter(d => d.tipo === 'foto') : lista);
 }));
 
-router.post('/:ot', requireAuth(['ot_documento_subir']), recibirPdf, manejar(async (req, res) => {
+// Las fotos las puede subir quien tenga el permiso de fotos o el de documentos; el resto de los tipos, solo el de documentos.
+router.post('/:ot', requireAuth(['ot_documento_subir', 'ot_foto_subir']), recibirArchivoLegajo, manejar(async (req, res) => {
+    if ((req.body && req.body.tipo) !== 'foto' && !tiene(req, 'ot_documento_subir')) {
+        return res.status(403).json({ error: 'Con tu perfil solo podés subir fotos.' });
+    }
     res.json(await docs.subir(req.params.ot, req.file, req.body, req.usuario));
 }));
 

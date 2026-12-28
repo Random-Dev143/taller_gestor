@@ -170,6 +170,7 @@ import { parseUtc } from '../utils/fechas'
 import BotonExportar from '../components/common/BotonExportar.vue'
 import { hojaAutomatica, hojaDeResumen } from '../utils/exportar.js'
 import { moneda, numero } from '../utils/formato'
+import { etiquetaTipo } from '../utils/tiposLegajo'
 import { TIPOS_EVENTO, armarCronologia, agruparItemsPorMes } from '../utils/legajoUnidad'
 
 const route = useRoute()
@@ -212,7 +213,8 @@ const pestanias = computed(() => [
   { clave: 'documentos', texto: 'Documentos', n: data.value.documentos.length },
   { clave: 'repuestos', texto: 'Repuestos usados', n: data.value.repuestos.length }
 ])
-const puedeVerDocs = computed(() => (authStore.usuario?.permisos || []).includes('ot_documento_ver'))
+// Mismos permisos con los que el servidor deja ver los documentos de una OT ('ot_documento_ver' no existe: el botón nunca aparecía).
+const puedeVerDocs = computed(() => ['turno_ver', 'turno_gestionar', 'ot_ver_detalle', 'ot_documento_subir'].some(p => (authStore.usuario?.permisos || []).includes(p)))
 
 const irAOt = async (ot) => {
   tab.value = 'ots'; abierta.value = String(ot)
@@ -223,7 +225,7 @@ const irAOt = async (ot) => {
 const verPdf = async (d) => {
   try {
     const res = await fetch(`${API_BASE}/ot-documentos/item/${d.id}/archivo`, { headers: { Authorization: `Bearer ${getToken()}` } })
-    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo abrir el PDF')
+    if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo abrir el archivo')
     const url = URL.createObjectURL(await res.blob())
     window.open(url, '_blank')
     setTimeout(() => URL.revokeObjectURL(url), 60000)
@@ -237,13 +239,13 @@ const DocFila = defineComponent({
   setup(props, { emit }) {
     return () => h('div', { class: 'doc' }, [
       h('span', { class: 'doc__tit' }, [
-        props.d.tipo === 'presupuesto' ? `Presupuesto v${props.d.version}${props.d.es_revision ? ' (revisión)' : ''}` : /^Orden de cierre/i.test(props.d.nombre_original || '') ? 'Orden de cierre' : 'Documento',
+        props.d.tipo === 'presupuesto' ? `Presupuesto v${props.d.version}${props.d.es_revision ? ' (revisión)' : ''}` : etiquetaTipo(props.d.tipo),
         props.conOt ? ` · OT ${props.d.ot}` : '', props.d.nombre_original ? ` · ${props.d.nombre_original}` : ''
       ]),
       props.d.monto ? h('span', { class: 'doc__monto' }, moneda(props.d.monto)) : null,
       props.d.tipo === 'presupuesto' ? h('span', { class: 'pill' }, String(props.d.estado_presupuesto).replace('_', ' ')) : null,
       h('span', { class: 'doc__f' }, fechaHora(props.d.subido_en)),
-      props.puedeVer ? h('button', { class: 'btn btn-outline btn-sm', onClick: () => emit('ver', props.d) }, 'Ver PDF') : null
+      props.puedeVer ? h('button', { class: 'btn btn-outline btn-sm', onClick: () => emit('ver', props.d) }, props.d.tipo === 'foto' ? 'Ver foto' : 'Ver PDF') : null
     ])
   }
 })

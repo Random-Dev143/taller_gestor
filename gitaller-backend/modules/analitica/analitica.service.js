@@ -73,10 +73,14 @@ async function panel({ puedeFinanzas = false } = {}) {
     };
 
     // ── Pendientes que alguien tiene que resolver ──
+    // Alertas en días hábiles (24 h hábiles para los confirmados, 48 h hábiles para los que hay que llamar a confirmar).
+    const lim = await require('../turnos/turnos.service').limitesDeAlerta();
     const confirmadosSinOt = await all(
         `SELECT id, fecha_hora, patente, unidad, cliente, tipo FROM turnos
-         WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora,'localtime') <= date('now','localtime','+1 day')
-         ORDER BY fecha_hora`);
+         WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora,'localtime') <= ?
+         ORDER BY fecha_hora`, [lim.confirmados]);
+    const turnosPorConfirmar = (await get(
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora,'localtime') BETWEEN ? AND ?`, [lim.hoy, lim.a_confirmar])).n;
 
     const presu = await get(
         `SELECT COUNT(*) AS n, COALESCE(SUM(d.monto),0) AS monto FROM ot_documentos d
@@ -109,6 +113,7 @@ async function panel({ puedeFinanzas = false } = {}) {
         turnos_hoy,
         pendientes: {
             turnos_confirmados_sin_ot: confirmadosSinOt.length,
+            turnos_por_confirmar: turnosPorConfirmar,
             presupuestos_sin_respuesta: presu.n,
             presupuestos_monto: redondear(presu.monto, 2),
             falta_facturar: faltaFacturar,

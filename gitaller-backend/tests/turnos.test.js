@@ -238,7 +238,8 @@ describe('legajo digital: documentos PDF', () => {
         expect(borrado.borrado_por).toBeTruthy();
         const descarga = await fetch(`${baseURL()}/api/ot-documentos/item/${idDoc}/archivo`, { headers: { Authorization: `Bearer ${token}` } });
         expect(descarga.status).toBe(404);
-        const archivos = fs.readdirSync(path.join(carpeta, `OT-${OT}`));
+        // los archivos viven en la subcarpeta de su tipo (Presupuesto, OC, Fotos...)
+        const archivos = fs.readdirSync(path.join(carpeta, `OT-${OT}`), { recursive: true }).filter(f => fs.statSync(path.join(carpeta, `OT-${OT}`, f)).isFile());
         expect(archivos.length).toBe(2);
     });
 });

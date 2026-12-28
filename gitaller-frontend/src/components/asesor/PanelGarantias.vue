@@ -14,7 +14,7 @@
 
     <div v-if="loading" class="loading-state"><div class="spinner"></div>Cargando garantías...</div>
     <div v-else-if="filas.length === 0" class="empty-state">
-      {{ busqueda.trim() ? 'No se encontraron garantías con esa búsqueda.' : 'Todavía no hay OT de garantía finalizadas.' }}
+      {{ busqueda.trim() ? 'No se encontraron garantías con esa búsqueda.' : 'Todavía no hay OT de garantía o PDI finalizadas.' }}
     </div>
 
     <div v-else class="table-wrapper">
@@ -28,7 +28,9 @@
             <th>Fecha reclamo</th>
             <th>Monto solicitado</th>
             <th>Monto pagado</th>
+            <th>N° SAP</th>
             <th>N° proforma (claim)</th>
+            <th>Factura de la marca</th>
             <th>Estado</th>
             <th></th>
           </tr>
@@ -45,7 +47,9 @@
               <td><input type="date" class="form-control" v-model="form.fecha_reclamo" /></td>
               <td><input type="number" class="form-control pg-num" min="0" step="0.01" v-model="form.monto_solicitado" placeholder="0,00" /></td>
               <td><input type="number" class="form-control pg-num" min="0" step="0.01" v-model="form.monto_pagado" placeholder="0,00" /></td>
+              <td><input type="text" class="form-control" maxlength="60" v-model="form.numero_sap" placeholder="N° de SAP" /></td>
               <td><input type="text" class="form-control" maxlength="60" v-model="form.numero_proforma" placeholder="N° de proforma" /></td>
+              <td><input type="text" class="form-control" maxlength="40" v-model="form.factura_marca" placeholder="N° de factura" /></td>
               <td></td>
               <td class="pg-acciones">
                 <button class="btn btn-success btn-sm" :disabled="guardando" @click="guardar(f)">{{ guardando ? 'Guardando...' : 'Guardar' }}</button>
@@ -57,8 +61,10 @@
             <template v-else>
               <td>{{ fmtFechaReclamo(f.fecha_reclamo) }}</td>
               <td>{{ fmtMoneda(f.monto_solicitado, true) }}</td>
-              <td>{{ fmtMoneda(f.monto_pagado, true) }}</td>
+              <td>{{ fmtMoneda(f.monto_pagado, true) }}<br v-if="difDe(f)" /><small v-if="difDe(f)" :class="'pg-dif pg-dif--' + difDe(f).clase">{{ difDe(f).texto }}</small></td>
+              <td>{{ f.numero_sap || '—' }}</td>
               <td>{{ f.numero_proforma || '—' }}</td>
+              <td>{{ f.factura_marca || '—' }}</td>
               <td><span class="badge pg-estado" :class="'pg-estado--' + estadoDe(f).clase">{{ estadoDe(f).texto }}</span></td>
               <td class="pg-acciones">
                 <button class="btn btn-outline btn-sm" v-can="'ot_editar'" @click="editar(f)">
@@ -85,7 +91,7 @@ const toast = useToast()
 const filas = ref([])
 const colsExport = [
   { t: 'OT (garantía)', v: 'ot' }, { t: 'Cliente', v: 'cliente' }, { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cierre', v: 'fecha_cierre', tipo: 'fecha' },
-  { t: 'Proforma', v: 'numero_proforma' }, { t: 'Fecha del reclamo', v: 'fecha_reclamo', tipo: 'fecha' }, { t: 'Monto de la OT', v: 'monto_ot_garantia', tipo: 'moneda' },
+  { t: 'N° SAP', v: 'numero_sap' }, { t: 'Proforma', v: 'numero_proforma' }, { t: 'Factura de la marca', v: 'factura_marca' }, { t: 'Fecha del reclamo', v: 'fecha_reclamo', tipo: 'fecha' }, { t: 'Monto de la OT', v: 'monto_ot_garantia', tipo: 'moneda' },
   { t: 'Monto solicitado', v: 'monto_solicitado', tipo: 'moneda' }, { t: 'Monto pagado', v: 'monto_pagado', tipo: 'moneda' }
 ]
 const total = ref(0)
@@ -95,7 +101,7 @@ const busqueda = ref('')
 
 const editando = ref(null)   // N° de OT de la fila en edición
 const guardando = ref(false)
-const form = ref({ fecha_reclamo: '', monto_solicitado: '', monto_pagado: '', numero_proforma: '' })
+const form = ref({ fecha_reclamo: '', monto_solicitado: '', monto_pagado: '', numero_proforma: '', numero_sap: '', factura_marca: '' })
 
 let timer = null
 let pedido = 0               // descarta respuestas viejas si se escribe más rápido de lo que responde el servidor
@@ -129,7 +135,7 @@ onUnmounted(() => clearTimeout(timer))
 const resumen = computed(() => {
   if (busqueda.value.trim()) return `${total.value} resultado(s) — la búsqueda abarca todas las garantías finalizadas.`
   if (total.value > filas.value.length) return `Mostrando las últimas ${filas.value.length} de ${total.value} garantías finalizadas. Usá el buscador para ver las anteriores.`
-  return `${total.value} garantía(s) finalizada(s).`
+  return `${total.value} garantía(s) / PDI finalizada(s).`
 })
 
 // ── Edición ──
@@ -139,7 +145,9 @@ const editar = (f) => {
     fecha_reclamo: f.fecha_reclamo || '',
     monto_solicitado: f.monto_solicitado ?? '',
     monto_pagado: f.monto_pagado ?? '',
-    numero_proforma: f.numero_proforma || ''
+    numero_proforma: f.numero_proforma || '',
+    numero_sap: f.numero_sap || '',
+    factura_marca: f.factura_marca || ''
   }
 }
 const cancelar = () => { editando.value = null }
@@ -155,7 +163,7 @@ const guardar = async (f) => {
     // Se actualiza la fila en su lugar (sin recargar la lista: no se pierde el lugar ni la búsqueda)
     Object.assign(f, {
       fecha_reclamo: r.fecha_reclamo, monto_solicitado: r.monto_solicitado,
-      monto_pagado: r.monto_pagado, numero_proforma: r.numero_proforma
+      monto_pagado: r.monto_pagado, numero_proforma: r.numero_proforma, numero_sap: r.numero_sap, factura_marca: r.factura_marca
     })
     editando.value = null
     toast.success(`Reclamo de la OT ${f.ot} guardado`)
@@ -164,6 +172,13 @@ const guardar = async (f) => {
 }
 
 // ── Presentación ──
+// Indicador: lo que pagó la marca contra lo reclamado (más / menos / igual).
+const difDe = (f) => {
+  if (f.monto_pagado === null || f.monto_pagado === undefined || f.monto_solicitado === null || f.monto_solicitado === undefined) return null
+  const d = Math.round((Number(f.monto_pagado) - Number(f.monto_solicitado)) * 100) / 100
+  if (d === 0) return { clase: 'igual', texto: 'Pagó lo reclamado' }
+  return d > 0 ? { clase: 'mas', texto: `Pagó ${moneda.format(d)} de más` } : { clase: 'menos', texto: `Pagó ${moneda.format(-d)} de menos` }
+}
 const estadoDe = (f) => {
   if (f.monto_pagado !== null && f.monto_pagado !== undefined) return { clase: 'pagado', texto: 'Pagado' }
   if (f.fecha_reclamo || f.numero_proforma || (f.monto_solicitado !== null && f.monto_solicitado !== undefined)) return { clase: 'reclamado', texto: 'Reclamado' }
@@ -195,5 +210,8 @@ const fmtFechaHora = (s) => {
 .pg-editando { background: var(--border-soft); }
 .pg-estado--pagado { background: var(--status-progress-bg); color: var(--status-progress-text); }
 .pg-estado--reclamado { background: var(--status-warn-bg); color: var(--status-warn-text); }
+.pg-dif--igual { color: var(--status-progress-text); }
+.pg-dif--mas { color: #38bdf8; }
+.pg-dif--menos { color: #f87171; font-weight: 600; }
 .pg-estado--vacio { background: var(--status-wait-bg); color: var(--status-wait-text); }
 </style>

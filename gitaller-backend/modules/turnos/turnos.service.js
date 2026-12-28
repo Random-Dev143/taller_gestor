@@ -18,8 +18,18 @@ const RESULTADOS_LLAMADO = { confirmo: 'confirmado', reprogramar: 'reprogramar',
 // Un turno otorgado con 1 día o menos de antelación no necesita recordatorio ni
 // confirmación: nace confirmado. El resto queda "sin confirmar" hasta que el cliente confirme.
 const DIAS_SIN_CONFIRMACION = 1;
-// Los confirmados sin OT aparecen en la alerta (punto rojo) desde el día anterior al turno.
-const DIAS_ALERTA_ANTICIPADA = 1;
+// Alertas (punto rojo), contadas en días HÁBILES (24 h hábiles = 1 día hábil): los confirmados sin OT aparecen desde 1 día hábil antes del turno,
+// y los sin confirmar desde 2 (48 h hábiles): es la ventana en la que hay que llamar al cliente (ver crm/seguimientos.service).
+const HABILES_ALERTA_CONFIRMADOS = 1;
+const HABILES_ALERTA_A_CONFIRMAR = 2;
+const { contextoHabil, sumarHabiles } = require('../crm/dias-habiles');
+
+// Fechas límite de las alertas: turnos con día <= límite (incluye los atrasados que nadie resolvió).
+async function limitesDeAlerta() {
+    const ctx = await contextoHabil();
+    const hoy = (await get(`SELECT date('now', 'localtime') AS d`)).d;
+    return { hoy, confirmados: sumarHabiles(hoy, HABILES_ALERTA_CONFIRMADOS, ctx), a_confirmar: sumarHabiles(hoy, HABILES_ALERTA_A_CONFIRMAR, ctx) };
+}
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => (v === undefined || v === null) ? '' : String(v).trim();
@@ -237,14 +247,15 @@ async function listar({ desde, hasta, estado } = {}) {
          ORDER BY t.fecha_hora, t.id`, params);
 }
 
-// Cantidad que muestra el punto rojo: turnos confirmados a los que todavía no se les generó la OT
-// (hoy, mañana y los atrasados que nadie resolvió).
+// Lo que muestra el punto rojo: turnos confirmados a los que todavía no se les generó la OT (hoy, el próximo día hábil y los atrasados)
+// y turnos sin confirmar que ya están en ventana de llamada (2 días hábiles antes o menos, sin contar los que ya pasaron).
 async function resumen() {
-    const r = await get(
-        `SELECT COUNT(*) AS n FROM turnos
-         WHERE estado = 'confirmado' AND ot IS NULL
-           AND date(fecha_hora, 'localtime') <= date('now', 'localtime', '+${DIAS_ALERTA_ANTICIPADA} day')`);
-    return { confirmados_sin_ot: r.n };
+    const l = await limitesDeAlerta();
+    const c = await get(
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora, 'localtime') <= ?`, [l.confirmados]);
+    const a = await get(
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora, 'localtime') BETWEEN ? AND ?`, [l.hoy, l.a_confirmar]);
+    return { confirmados_sin_ot: c.n, a_confirmar: a.n };
 }
 
 // Próximo número de OT sugerido: último numérico + 1 (se ignora la OT interna '0000'). Es solo una sugerencia editable.
@@ -360,6 +371,7 @@ async function legajo(ot) {
 }
 
 module.exports = {
+    limitesDeAlerta,
     crear, obtener, actualizar, cambiarEstado, registrarLlamado, listar, resumen,
     siguienteOt, ultimoKm, generarOt, capacidad, disponibilidad, legajo
 };

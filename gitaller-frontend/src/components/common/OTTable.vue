@@ -77,6 +77,7 @@
       </tbody>
     </table>
 
+    <ModalReclamo v-if="reclamarOt" :ot="reclamarOt" @close="reclamarOt = null" @hecho="() => { refrescarResumen(); emit('refrescar') }" />
     <ModalFacturar v-if="facturarOt" :ot="facturarOt" @close="facturarOt = null" @cambio="alCambiarFactura" />
 
     <Teleport to="body">
@@ -119,6 +120,7 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { usePdfGenerator } from '../../composables/usePdfGenerator'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useResumen } from '../../composables/useResumen'
+import ModalReclamo from '../tablero/ModalReclamo.vue'
 import ModalFacturar from '../tablero/ModalFacturar.vue'
 import { etapaOt } from '../../utils/facturacion'
 import { nombrePermiso } from '../../utils/nombresPermisos'
@@ -178,6 +180,7 @@ const columnas = [
 const cantidadColumnas = computed(() => columnas.length + 1)
 // Facturar: el modal se abre acá mismo, en la vista de taller, una vez controlada la OT.
 const facturarOt = ref(null)
+const reclamarOt = ref(null)
 const { refrescarResumen } = useResumen()
 const alCambiarFactura = () => { refrescarResumen(); emit('refrescar') }
 
@@ -189,6 +192,7 @@ const pasoEtapa = async (ot, et) => {
   if (!et.habilitado) { toast.error(tituloEtapa(et)); return }
   if (et.clave === 'controlar') return emit('control-ot', ot.ot)
   if (et.clave === 'facturar') { facturarOt.value = ot.ot; return }
+  if (et.clave === 'reclamar') { reclamarOt.value = ot.ot; return }
   if (!confirm(`¿Entregar la unidad de la OT ${ot.ot} a ${ot.cliente}?${ot.factura_nro ? '' : '\n\nEl cliente tiene cuenta corriente: queda pendiente facturar.'}`)) return
   entregando.value = ot.ot
   try {
@@ -328,11 +332,13 @@ const abrirFila = (ot) => { if (can('ot_ver_detalle')) emit('view-detail', ot.ot
 .btn-etapa--verde { background: #16a34a; border-color: #16a34a; }
 .btn-etapa--violeta { background: #7c3aed; border-color: #7c3aed; }
 .btn-etapa--azul { background: #2563eb; border-color: #2563eb; }
+.btn-etapa--amarillo { background: #facc15; border-color: #eab308; color: #422006; }
 .btn-etapa:hover { filter: brightness(1.1); }
 .btn-etapa--sin-permiso { background: var(--border-soft); color: var(--muted); cursor: not-allowed; filter: none; }
 .btn-etapa--sin-permiso.btn-etapa--verde { border-color: var(--border-soft); border-left-color: #16a34a; }
 .btn-etapa--sin-permiso.btn-etapa--violeta { border-color: var(--border-soft); border-left-color: #7c3aed; }
 .btn-etapa--sin-permiso.btn-etapa--azul { border-color: var(--border-soft); border-left-color: #2563eb; }
+.btn-etapa--sin-permiso.btn-etapa--amarillo { border-color: var(--border-soft); border-left-color: #facc15; }
 .btn-etapa--sin-permiso:hover { filter: none; }
 .tag--facturada { background: rgba(124, 58, 237, .2); color: #a78bfa; }
 .tag--entregada { background: rgba(37, 99, 235, .2); color: #60a5fa; }

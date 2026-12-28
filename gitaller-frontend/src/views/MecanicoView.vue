@@ -124,6 +124,9 @@
               </div>
             </div>
 
+            <!-- Fotos de la unidad: se sacan con la cámara del celular y quedan en el legajo de la OT -->
+            <GaleriaFotosOT v-if="otActual.ot !== '0000' && puedeFotos" :ot="otActual.ot" :puede-subir="puedeFotos" />
+
             <h3 class="det-subtitulo">Mis tareas en esta OT ({{ otActual.tareas.length }})</h3>
             <div class="tareas">
               <article v-for="tarea in otActual.tareas" :key="tarea.id" class="tarea" :class="{ 'tarea--activa': tarea.mi_estado === 'En Curso' }">
@@ -196,12 +199,14 @@ import { useApi } from '../composables/useApi'
 import { alCambiar } from '../composables/useCambios'
 import { useToast, errMsg } from '../composables/useToast'
 import NavBar from '../components/common/NavBar.vue'
+import GaleriaFotosOT from '../components/common/GaleriaFotosOT.vue'
 import ModalPausarTarea from '../components/mecanico/ModalPausarTarea.vue'
 import ModalFinalizarTarea from '../components/mecanico/ModalFinalizarTarea.vue'
 
 
 import { useAuthStore } from '../stores/useAuthStore'
 const authStoreMec = useAuthStore()
+const puedeFotos = computed(() => ['ot_foto_subir', 'ot_documento_subir'].some(p => (authStoreMec.usuario?.permisos || []).includes(p)))
 const { fetchJSON } = useApi()
 const toast = useToast()
 const router = useRouter()

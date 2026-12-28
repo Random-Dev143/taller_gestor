@@ -18,4 +18,24 @@ async function proximoDiaHabil(desde = f.hoy()) {
     return proximoHabil(desde, { sabados: cfg.trabaja_sabados !== 0, feriados: await getFeriadosSet() });
 }
 
-module.exports = { proximoHabil, proximoDiaHabil };
+// Contexto (sábados + feriados) para sumar o restar días hábiles sin volver a leer la base en cada cuenta.
+async function contextoHabil() {
+    const cfg = (await get(`SELECT trabaja_sabados FROM configuracion WHERE id = 1`).catch(() => null)) || {};
+    return { sabados: cfg.trabaja_sabados !== 0, feriados: await getFeriadosSet() };
+}
+function esHabil(dia, { sabados, feriados }) {
+    const dow = f.deIso(dia).getDay();
+    return dow !== 0 && (dow !== 6 || sabados) && !feriados.has(dia);
+}
+// Suma (n > 0) o resta (n < 0) días hábiles: sumarHabiles(hoy, 1) = el próximo día hábil; sumarHabiles(lunes, -2) = el jueves anterior (si el sábado no se trabaja).
+function sumarHabiles(desde, n, ctx) {
+    const paso = n < 0 ? -1 : 1;
+    let d = desde, falta = Math.abs(n);
+    for (let i = 0; falta > 0 && i < 60; i++) {
+        d = f.sumarDias(d, paso);
+        if (esHabil(d, ctx)) falta--;
+    }
+    return d;
+}
+
+module.exports = { proximoHabil, proximoDiaHabil, contextoHabil, esHabil, sumarHabiles };

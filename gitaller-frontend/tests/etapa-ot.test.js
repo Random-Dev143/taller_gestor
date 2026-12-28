@@ -34,3 +34,16 @@ test('entregada: con C/C sin factura queda Facturar; facturada, o sin C/C, ya no
     assert.equal(etapaOt({ ...base, controlada: 1, factura_nro: 'X', entregada_en: '2026-12-01' }, todos), null);
     assert.equal(etapaOt({ ...base, anulada: 1 }, todos), null);
 });
+
+test('PDI / garantía sin trabajos del cliente: Entregar (azul) → ya entregada, Reclamado (amarillo) hasta marcarlo', () => {
+  const can = () => true
+  const base = { controlada: 1, reclamable: true, reclamado: false, cuenta_corriente: 0 }
+  assert.equal(etapaOt(base, can).clave, 'entregar')
+  const ent = { ...base, entregada_en: '2026-12-28 10:00:00' }
+  assert.deepEqual(
+    (({ clave, texto, color, habilitado }) => ({ clave, texto, color, habilitado }))(etapaOt(ent, can)),
+    { clave: 'reclamar', texto: 'Reclamado', color: 'amarillo', habilitado: true })
+  assert.equal(etapaOt({ ...ent, reclamado: true }, can), null)
+  assert.equal(etapaOt(ent, (p) => p === 'tablero_gestionar').habilitado, false)
+  assert.equal(etapaOt({ controlada: 1, cuenta_corriente: 0 }, can).clave, 'facturar')
+})

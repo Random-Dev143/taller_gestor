@@ -43,6 +43,7 @@
         <button v-for="it in cal.vencidos" :key="it.id" class="pl__item" :class="'pl__item--' + it.tipo" @click="abierta = it">
           <strong>{{ it.cliente }}</strong>
           <span>{{ it.patente ? it.patente + ' · ' : '' }}{{ textoSeguimiento(it.tipo) }}</span>
+          <small v-if="it.tipo === 'turno'" class="pl__turno-hora">Turno {{ fechaHoraTurno(it.datos.fecha_hora) }}</small>
           <small>{{ textoDia(it.fecha_objetivo, cal.hoy) }}</small>
         </button>
       </div>
@@ -52,6 +53,7 @@
         <button v-for="it in d.items" :key="it.id" class="pl__item" :class="'pl__item--' + it.tipo" @click="abierta = it">
           <strong>{{ it.cliente }}</strong>
           <span>{{ it.patente ? it.patente + ' · ' : '' }}{{ textoSeguimiento(it.tipo) }}</span>
+          <small v-if="it.tipo === 'turno'" class="pl__turno-hora">Turno {{ fechaHoraTurno(it.datos.fecha_hora) }}</small>
           <small v-if="it.intentos">{{ it.intentos }} intento(s)</small>
         </button>
       </div>
@@ -66,7 +68,7 @@
           <tbody>
             <tr v-for="it in lista" :key="it.id" :class="{ 'pl__vencida': it.vencido }">
               <td>{{ fechaCorta(it.fecha_objetivo) }}<small class="sub"> · {{ textoDia(it.fecha_objetivo, hoy) }}</small></td>
-              <td>{{ textoSeguimiento(it.tipo) }}</td>
+              <td><span class="pl__tipo" :class="'pl__tipo--' + it.tipo">{{ textoSeguimiento(it.tipo) }}</span></td>
               <td>{{ it.cliente }}</td>
               <td><span class="patente">{{ it.patente }}</span> <span class="sub" :title="$unidadCompleta(it.unidad)">{{ $modelo(it.unidad) }}</span></td>
               <td>{{ it.telefono || '—' }}</td>
@@ -92,13 +94,14 @@ import BotonExportar from '../common/BotonExportar.vue'
 import { textoSeguimiento, textoDia, MOTIVOS_VENCIMIENTO } from '../../utils/crm.js'
 import { hoyIso, fechaCorta } from '../../utils/esperas.js'
 import { lunesDe, sumarDias } from '../../utils/lineaTiempo.js'
+import { parseUtc } from '../../utils/fechas'
 
 const emit = defineEmits(['cambio'])
 const { fetchJSON } = useApi()
 const toast = useToast()
 const hoy = hoyIso()
 const route = useRoute(), router = useRouter()
-const TIPOS_VALIDOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo']
+const TIPOS_VALIDOS = ['turno', 'servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo']
 const tipoDeRuta = () => (TIPOS_VALIDOS.includes(route.query.tipo) ? route.query.tipo : '')
 // El tipo de llamada vive en la dirección (?tipo=presupuesto): así los accesos directos del menú abren la lista ya filtrada y se puede volver con "atrás".
 const tipo = ref(tipoDeRuta()), mias = ref(false), modo = ref('calendario')
@@ -127,6 +130,7 @@ const filtros = computed(() => {
   const n = (t) => ((resumen.value?.por_tipo || []).find(x => x.tipo === t) || {}).para_hoy || 0
   return [
     { clave: '', texto: 'Todas', n: resumen.value ? (resumen.value.vencidos + resumen.value.hoy) : 0 },
+    { clave: 'turno', texto: 'Confirmar turnos', n: n('turno') },
     { clave: 'servicio', texto: 'Próximo servicio', n: n('servicio') },
     { clave: 'pdi', texto: 'PDI / primer servicio', n: n('pdi') },
     { clave: 'presupuesto', texto: 'Presupuestos', n: n('presupuesto') },
@@ -140,10 +144,12 @@ const columnasExport = [
   { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Teléfono', v: 'telefono' }, { t: 'Detalle', v: (i) => detalle(i) },
   { t: 'Intentos', v: 'intentos', tipo: 'entero' }, { t: 'Atrasada', v: (i) => (i.vencido ? 'Sí' : 'No') }
 ]
+const fechaHoraTurno = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '' }
 const NOMBRES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const nombreDia = (f) => { const d = new Date(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10), 12); return `${NOMBRES[d.getDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}` }
 const detalle = (it) => {
   if (it.tipo === 'servicio' || it.tipo === 'pdi') return `Vence ${fechaCorta(it.datos.vence)} ${MOTIVOS_VENCIMIENTO[it.datos.motivo] || ''}`
+  if (it.tipo === 'turno') return `Turno ${fechaHoraTurno(it.datos.fecha_hora)}${it.datos.motivo ? ' · ' + it.datos.motivo : ''} · llamar antes del ${fechaCorta(it.datos.llamar_antes_del)}`
   if (it.tipo === 'encuesta') return `OT ${it.ot}`
   if (it.tipo === 'inactivo') return `${it.datos.meses_sin_venir} meses sin venir · ${it.datos.visitas_previas} visitas antes`
   return it.datos && it.datos.monto ? `Monto ${it.datos.monto.toLocaleString('es-AR')}` : ''
@@ -191,5 +197,12 @@ onMounted(cargar)
 .pl__item--presupuesto { border-left-color: #b45309; }
 .pl__item--encuesta { border-left-color: #15803d; }
 .pl__item--inactivo { border-left-color: #64748b; }
+/* Confirmar turno: rojo/magenta con fondo propio, para que no se confunda con las encuestas (verde) ni con el resto. */
+.pl__item--turno { border-left: 5px solid #db2777; background: color-mix(in srgb, #db2777 12%, transparent); }
+.pl__item--turno strong { color: #be185d; }
+.pl__turno-hora { font-weight: 600; color: #be185d !important; }
+.pl__tipo { display: inline-block; padding: 1px 8px; border-radius: 10px; font-size: .74rem; font-weight: 600; background: color-mix(in srgb, var(--muted) 14%, transparent); }
+.pl__tipo--turno { background: color-mix(in srgb, #db2777 16%, transparent); color: #be185d; }
+.pl__tipo--encuesta { background: color-mix(in srgb, #15803d 16%, transparent); color: #15803d; }
 .pl__vencida td:first-child { color: var(--danger, #b91c1c); font-weight: 600; }
 </style>

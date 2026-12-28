@@ -6,6 +6,7 @@
 //   presupuesto→ presupuesto pendiente sin turno ni OT (a las 48 h por defecto)
 //   encuesta   → encuesta de satisfacción al día siguiente de controlado el servicio
 //   inactivo   → cliente que dejó de venir (ver clientes-inactivos.service)
+//   turno      → llamar a confirmar un turno sin confirmar: aparece 48 h hábiles antes y vence 24 h hábiles antes
 // La generación es idempotente (clave única) y perezosa: se sincroniza al listar, como mucho una vez por minuto.
 const { run, all, get, withTransaction } = require('../../config/database');
 const configModulos = require('../../services/config-modulos');
@@ -13,11 +14,11 @@ const proximo = require('./proximo-servicio.service');
 const cambios = require('../../services/cambios');
 const f = require('./fechas');
 
-const TIPOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo'];
+const TIPOS = ['servicio', 'pdi', 'presupuesto', 'encuesta', 'inactivo', 'turno'];
 const HORIZONTE_DIAS = 30;      // se generan las llamadas que caen dentro de este horizonte
 const VENCIDO_MAX_DIAS = 365;   // servicios vencidos hace más que esto ya son clientes perdidos (otro módulo)
 const MAX_INTENTOS = 3;
-const { proximoDiaHabil } = require('./dias-habiles');
+const { proximoDiaHabil, contextoHabil, sumarHabiles } = require('./dias-habiles');
 let ultimaSync = 0, enCurso = null, ultimaClave = null;
 const RED_DE_SEGURIDAD_MS = 15 * 60 * 1000;   // por si algo no pasa por la base (se recalcula igual cada 15 min)
 const MIN_ENTRE_CALCULOS_MS = 30 * 1000;      // en horas de mucho movimiento, como máximo un recálculo cada 30 s
@@ -94,6 +95,39 @@ async function cerrarPresupuestosNumerados() {
                                    AND p.version = (SELECT MAX(x.version) FROM presupuestos x WHERE x.numero = p.numero))`);
 }
 
+// ─── Confirmación de turnos ───
+// Un turno «sin confirmar» entra en la agenda de llamadas 2 días hábiles antes (48 h) y la llamada debería hacerse como tarde 1 día hábil antes (24 h).
+// Si el turno se otorgó tarde, la llamada nace el día en que se otorgó. La clave lleva el día del turno: si se reprograma, nace una llamada nueva.
+const MAX_HABILES_ANTES = 2, MIN_HABILES_ANTES = 1;
+async function sincronizarTurnos(hoy) {
+    const ctx = await contextoHabil();
+    const hasta = sumarHabiles(hoy, MAX_HABILES_ANTES, ctx);
+    const turnos = await all(
+        `SELECT t.id, t.fecha_hora, t.codigo, t.tipo, t.motivo, t.cliente, t.patente, t.unidad, t.telefono, t.contacto_nombre, t.creado_en,
+                date(t.fecha_hora, 'localtime') AS dia, (SELECT u.cliente_id FROM unidades u WHERE u.patente = t.patente) AS cliente_id
+         FROM turnos t WHERE t.estado = 'sin_confirmar' AND t.ot IS NULL AND date(t.fecha_hora, 'localtime') BETWEEN ? AND ?`, [hoy, hasta]);
+    for (const t of turnos) {
+        const inicio = sumarHabiles(t.dia, -MAX_HABILES_ANTES, ctx), creado = f.utcALocal(t.creado_en) || hoy;
+        const datos = JSON.stringify({ cliente: t.cliente, fecha_hora: t.fecha_hora, dia: t.dia, codigo: t.codigo, tipo_turno: t.tipo, motivo: t.motivo, telefono: t.telefono, contacto: t.contacto_nombre,
+            llamar_antes_del: sumarHabiles(t.dia, -MIN_HABILES_ANTES, ctx) });
+        await run(`INSERT OR IGNORE INTO seguimientos (tipo, clave, cliente_id, patente, turno_id, fecha_objetivo, datos) VALUES ('turno', ?, ?, ?, ?, ?, ?)`,
+            [`turno:${t.id}:${t.dia}`, t.cliente_id, t.patente, t.id, inicio > creado ? inicio : creado, datos]);
+    }
+    // Las llamadas que ya no hacen falta (se confirmó o canceló por otro lado, se generó la OT, se reprogramó, pasó el día) se cierran solas.
+    const abiertos = await all(
+        `SELECT s.id, s.clave, t.estado, t.ot, date(t.fecha_hora, 'localtime') AS dia
+         FROM seguimientos s LEFT JOIN turnos t ON t.id = s.turno_id WHERE s.tipo = 'turno' AND s.estado IN ('pendiente','agendado')`);
+    const TXT = { confirmado: 'Turno confirmado', cancelado: 'Turno cancelado', reprogramar: 'Pidió reprogramar', ot_creada: 'Llegó: OT generada', no_asistio: 'No asistió' };
+    for (const a of abiertos) {
+        // Sigue vigente solo si el turno continúa sin confirmar, sin OT, en el mismo día de la clave y todavía no pasó.
+        const diaDeLaClave = a.clave.split(':')[2];
+        if (a.estado === 'sin_confirmar' && !a.ot && a.dia === diaDeLaClave && a.dia >= hoy) continue;
+        const motivo = !a.estado ? 'Turno eliminado' : a.ot ? TXT.ot_creada
+            : a.estado === 'sin_confirmar' ? (a.dia === diaDeLaClave ? 'Pasó el día del turno' : 'Turno reprogramado') : (TXT[a.estado] || 'Turno resuelto');
+        await run(`UPDATE seguimientos SET estado = 'cerrado', resultado = ?, cerrado_en = CURRENT_TIMESTAMP, cerrado_por = 'sistema' WHERE id = ?`, [motivo, a.id]);
+    }
+}
+
 // Si la unidad ya tiene turno u OT abierta, la llamada deja de hacer falta; si el turno se cae, vuelve a la lista.
 async function reconciliarAgenda(hoy) {
     const activas = await conTurnoOOt(null, hoy);
@@ -125,6 +159,7 @@ async function sincronizar({ forzar = false } = {}) {
             await sincronizarServicios(cfg, hoy);
             await sincronizarPresupuestos(cfg, hoy);
             await cerrarPresupuestosNumerados();
+            await sincronizarTurnos(hoy);
             for (const g of generadoresExtra) await g(cfg, hoy);
             await reconciliarAgenda(hoy);
             ultimaSync = Date.now();
@@ -198,16 +233,24 @@ async function resumen(opc = {}) {
 }
 
 const RESULTADOS = ['agendo', 'no_atiende', 'volver_a_llamar', 'rechazo', 'no_corresponde'];
+// Resultados propios de la llamada de confirmación de un turno: además de cerrar la llamada, actualizan el turno (y queda en su legajo).
+const RESULTADOS_TURNO = { confirmo: 'Turno confirmado', reprogramar: 'Pidió reprogramar', cancelo: 'Canceló el turno' };
 const TXT_RESULTADO = { agendo: 'Turno agendado', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere / lo hace en otro lado', no_corresponde: 'No corresponde' };
 
 async function registrarContacto(id, { resultado, nota, fecha_nueva } = {}, usuario = '') {
     const s = await get(`SELECT * FROM seguimientos WHERE id = ?`, [id]);
     if (!s) throw f.falla(404, 'El seguimiento no existe.');
     if (s.estado === 'cerrado') throw f.falla(409, 'El seguimiento ya está cerrado.');
-    if (!RESULTADOS.includes(resultado)) throw f.falla(400, 'Resultado de la llamada inválido.');
+    const delTurno = Object.prototype.hasOwnProperty.call(RESULTADOS_TURNO, resultado);
+    if (!RESULTADOS.includes(resultado) && !(delTurno && s.tipo === 'turno')) throw f.falla(400, 'Resultado de la llamada inválido.');
     const detalle = f.texto(nota, 500);
     let estado = s.estado, fechaObjetivo = s.fecha_objetivo, intentos = s.intentos, cerrar = false, texto = TXT_RESULTADO[resultado];
-    if (resultado === 'agendo') { estado = 'agendado'; }
+    if (delTurno) {
+        // Se actualiza el turno primero (usa su propia transacción); recién después se cierra la llamada.
+        await require('../turnos/turnos.service').registrarLlamado(s.turno_id, { resultado, nota: detalle }, { nombre_completo: usuario });
+        estado = 'cerrado'; cerrar = true; texto = RESULTADOS_TURNO[resultado];
+    }
+    else if (resultado === 'agendo') { estado = 'agendado'; }
     else if (resultado === 'rechazo') { estado = 'rechazado'; cerrar = true; }
     else if (resultado === 'no_corresponde') { estado = 'cerrado'; cerrar = true; }
     else if (resultado === 'volver_a_llamar') {
@@ -217,10 +260,10 @@ async function registrarContacto(id, { resultado, nota, fecha_nueva } = {}, usua
         intentos += 1;
         if (intentos >= MAX_INTENTOS) {
             estado = 'cerrado'; cerrar = true;
-            texto = s.tipo === 'encuesta' ? `No atendió (${intentos} llamadas)` : `Sin respuesta tras ${intentos} intentos`;
+            texto = (s.tipo === 'encuesta' || s.tipo === 'turno') ? `No atendió (${intentos} llamadas)` : `Sin respuesta tras ${intentos} intentos`;
         } else {
             // Encuestas: si no atiende, la próxima llamada es el siguiente día hábil (la 3.ª es la última). El resto de los seguimientos, al día siguiente.
-            fechaObjetivo = s.tipo === 'encuesta' ? await proximoDiaHabil(f.hoy()) : f.sumarDias(f.hoy(), 1); estado = 'pendiente';
+            fechaObjetivo = (s.tipo === 'encuesta' || s.tipo === 'turno') ? await proximoDiaHabil(f.hoy()) : f.sumarDias(f.hoy(), 1); estado = 'pendiente';
         }
     }
     await withTransaction(async () => {
@@ -242,4 +285,4 @@ async function historial(id) {
     return all(`SELECT fecha, usuario, resultado, nota FROM seguimiento_contactos WHERE seguimiento_id = ? ORDER BY id DESC`, [id]);
 }
 
-module.exports = { sincronizar, obtener, listar, calendario, resumen, registrarContacto, tomar, historial, registrarGenerador, TIPOS, RESULTADOS };
+module.exports = { sincronizar, obtener, listar, calendario, resumen, registrarContacto, tomar, historial, registrarGenerador, TIPOS, RESULTADOS, RESULTADOS_TURNO };

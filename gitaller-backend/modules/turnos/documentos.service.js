@@ -1,7 +1,7 @@
 'use strict';
 // ─── LEGAJO DIGITAL: DOCUMENTOS (PDF) DE LA OT ─────────────────────
 // Los archivos viven en la carpeta configurada (configuracion.carpeta_documentos),
-// ordenados por OT: <carpeta>/OT-<ot>/<tipo>_v<n>_<fecha>.pdf. En la base solo va la
+// ordenados por OT: <carpeta>/OT-<ot>/<Subcarpeta del tipo>/<tipo>_v<n>_<fecha>.<pdf|jpg>. En la base solo va la
 // ruta RELATIVA, para poder mover la carpeta sin romper nada. Nunca se borra un archivo:
 // la baja es lógica y queda quién, cuándo y por qué.
 
@@ -10,7 +10,31 @@ const path = require('path');
 const { run, all, get } = require('../../config/database');
 const { validarCarpeta, rutaLibre } = require('../../services/carpeta-informes');
 
-const TIPOS = ['presupuesto', 'otro'];
+const TIPOS = ['presupuesto', 'ot', 'oc', 'fa', 'foto', 'informe', 'otro'];
+// Cada OT tiene su carpeta con una subcarpeta por tipo de documento del legajo.
+const SUBCARPETAS = { presupuesto: 'Presupuesto', ot: 'OT', oc: 'OC', fa: 'FA', foto: 'Fotos', informe: 'Informes', otro: 'Otros' };
+const nombreCarpetaOt = (ot) => `OT-${String(ot).replace(/[^A-Za-z0-9_-]/g, '_')}`;
+
+// Tipo de archivo según su contenido real (no la extensión): pdf, jpg, png o webp.
+function tipoDeArchivo(buf) {
+    if (!buf || buf.length < 12) return null;
+    if (buf.subarray(0, 5).toString('latin1') === '%PDF-') return { ext: 'pdf', mime: 'application/pdf' };
+    if (buf[0] === 0xFF && buf[1] === 0xD8 && buf[2] === 0xFF) return { ext: 'jpg', mime: 'image/jpeg' };
+    if (buf.subarray(0, 8).equals(Buffer.from([0x89, 0x50, 0x4E, 0x47, 0x0D, 0x0A, 0x1A, 0x0A]))) return { ext: 'png', mime: 'image/png' };
+    if (buf.subarray(0, 4).toString('latin1') === 'RIFF' && buf.subarray(8, 12).toString('latin1') === 'WEBP') return { ext: 'webp', mime: 'image/webp' };
+    return null;
+}
+const MIME_POR_EXT = { pdf: 'application/pdf', jpg: 'image/jpeg', jpeg: 'image/jpeg', png: 'image/png', webp: 'image/webp' };
+
+// Crea la carpeta de la OT con sus subcarpetas. Es un extra: si la carpeta de documentos no está
+// configurada o no se puede escribir, no debe impedir crear la OT (las carpetas se crean al subir el primer archivo).
+async function prepararCarpetaOt(ot) {
+    try {
+        const base = await carpetaBase();
+        for (const sub of Object.values(SUBCARPETAS)) fs.mkdirSync(path.join(base, nombreCarpetaOt(ot), sub), { recursive: true });
+        return true;
+    } catch (_) { return false; }
+}
 const ESTADOS_PRESUPUESTO = ['pendiente', 'aprobado', 'aprobado_parcial', 'rechazado'];
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
@@ -61,13 +85,17 @@ async function guardar(dueno, archivo, datos, usuario) {
     const ot = dueno.ot, turnoId = dueno.turnoId ?? null;
     const duenoSql = ot ? 'ot = ?' : 'turno_id = ? AND ot IS NULL';
     const duenoVal = ot ?? turnoId;
-    if (!archivo || !archivo.buffer) throw fail(400, 'Adjuntá un archivo PDF.');
-    // Se verifica el contenido real y no solo la extensión: un PDF empieza con "%PDF".
-    if (archivo.buffer.subarray(0, 5).toString('latin1') !== '%PDF-') throw fail(400, 'El archivo no es un PDF válido.');
-    if (ot && !(await get(`SELECT 1 AS x FROM ordenes WHERE ot = ?`, [ot]))) throw fail(404, 'OT no encontrada.');
-
     const tipo = txt(datos.tipo) || 'presupuesto';
     if (!TIPOS.includes(tipo)) throw fail(400, 'Tipo de documento inválido.');
+    const esFoto = tipo === 'foto';
+    if (!archivo || !archivo.buffer) throw fail(400, esFoto ? 'Adjuntá una foto.' : 'Adjuntá un archivo PDF.');
+    // Se verifica el contenido real y no solo la extensión: un PDF empieza con "%PDF"; las fotos son JPG, PNG o WebP.
+    const formato = tipoDeArchivo(archivo.buffer);
+    if (esFoto) {
+        if (!formato || formato.ext === 'pdf') throw fail(400, 'La foto debe ser JPG, PNG o WebP.');
+        if (!ot) throw fail(400, 'Las fotos se cargan en una OT.');
+    } else if (!formato || formato.ext !== 'pdf') throw fail(400, 'El archivo no es un PDF válido.');
+    if (ot && !(await get(`SELECT 1 AS x FROM ordenes WHERE ot = ?`, [ot]))) throw fail(404, 'OT no encontrada.');
     const esRevision = datos.es_revision === true || datos.es_revision === 'true' || datos.es_revision === '1' || datos.es_revision === 1;
     const monto = tipo === 'presupuesto' ? montoValido(datos.monto) : null;
 
@@ -78,21 +106,21 @@ async function guardar(dueno, archivo, datos, usuario) {
     const version = (await get(`SELECT COALESCE(MAX(version), 0) + 1 AS v FROM ot_documentos WHERE ${duenoSql} AND tipo = ?`, [duenoVal, tipo])).v;
 
     const base = await carpetaBase();
-    const dir = path.join(base, ot ? `OT-${ot.replace(/[^A-Za-z0-9_-]/g, '_')}` : `TURNO-${turnoId}`);
+    const dir = ot ? path.join(base, nombreCarpetaOt(ot), SUBCARPETAS[tipo]) : path.join(base, `TURNO-${turnoId}`);
     fs.mkdirSync(dir, { recursive: true });
     const d = new Date();
     const sello = `${d.getFullYear()}${pad(d.getMonth() + 1)}${pad(d.getDate())}-${pad(d.getHours())}${pad(d.getMinutes())}${pad(d.getSeconds())}`;
-    const destino = rutaLibre(dir, `${tipo}_v${version}_${sello}.pdf`);
+    const destino = rutaLibre(dir, `${tipo}_v${version}_${sello}.${formato.ext}`);
     fs.writeFileSync(destino, archivo.buffer);
     const rutaRelativa = path.relative(base, destino).split(path.sep).join('/');
 
     try {
         const r = await run(
-            `INSERT INTO ot_documentos (ot, turno_id, tipo, version, es_revision, revision_motivo, nombre_original, ruta_relativa, tamano, monto, estado_presupuesto, subido_por)
-             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
+            `INSERT INTO ot_documentos (ot, turno_id, tipo, version, es_revision, revision_motivo, nombre_original, ruta_relativa, tamano, monto, estado_presupuesto, subido_por, nota)
+             VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)`,
             [ot ?? null, turnoId, tipo, version, esRevision ? 1 : 0, esRevision ? txt(datos.revision_motivo) : '',
              txt(archivo.originalname).slice(0, 200), rutaRelativa, archivo.buffer.length, monto,
-             tipo === 'presupuesto' ? 'pendiente' : null, nombreUsuario(usuario)]);
+             tipo === 'presupuesto' ? 'pendiente' : null, nombreUsuario(usuario), txt(datos.nota).slice(0, 300)]);
         return { status: 'Documento subido', id: r.lastID, version };
     } catch (e) {
         try { fs.unlinkSync(destino); } catch (_) { /* nada que limpiar */ }
@@ -134,7 +162,8 @@ async function rutaArchivo(id) {
     const abs = path.resolve(base, doc.ruta_relativa);
     if (abs !== base && !abs.startsWith(base + path.sep)) throw fail(400, 'Ruta de archivo inválida.');
     if (!fs.existsSync(abs)) throw fail(404, 'El archivo no está en la carpeta de documentos (¿se movió o se borró?).');
-    return { abs, nombre: doc.nombre_original || `${doc.tipo}_v${doc.version}.pdf` };
+    const ext = path.extname(abs).slice(1).toLowerCase();
+    return { abs, nombre: doc.nombre_original || `${doc.tipo}_v${doc.version}.${ext || 'pdf'}`, mime: MIME_POR_EXT[ext] || 'application/octet-stream', tipo: doc.tipo };
 }
 
-module.exports = { listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };
+module.exports = { prepararCarpetaOt, SUBCARPETAS, listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };

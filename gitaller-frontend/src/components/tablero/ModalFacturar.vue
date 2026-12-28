@@ -36,7 +36,15 @@
           <button v-if="puedeFacturar" class="btn btn-outline btn-sm" @click="importes = true">{{ f.facturada ? 'Ver importes' : 'Cargar o corregir importes' }}</button>
         </section>
 
-        <section class="mf__bloque">
+        <!-- PDI / garantía sin trabajos a cargo del cliente: no se factura, se reclama a la marca -->
+        <section v-if="f.reclamable && f.controlada" class="mf__bloque">
+          <h3>Reclamo a la marca</h3>
+          <p class="sub">Es una OT de PDI o garantía sin trabajos fuera de garantía: no se factura al cliente. Se entrega la unidad y después se reclama a la marca (paga hasta 30 días más tarde); su factura se carga en Finalizadas › Garantías.</p>
+          <p v-if="f.reclamado" class="mf__ok">Reclamada a la marca.</p>
+          <button v-else-if="puedeFacturar || permisos.includes('ot_editar')" class="btn btn-warning" :disabled="enviando" @click="pedirReclamo = true">Marcar como reclamado</button>
+        </section>
+
+        <section v-if="!f.reclamable" class="mf__bloque">
           <h3>Factura</h3>
           <p v-if="f.facturada" class="mf__ok">N.º <strong>{{ f.factura_nro }}</strong><span v-if="f.facturada_en" class="sub"> · {{ fechaHora(f.facturada_en) }}</span><span v-if="f.facturada_por" class="sub"> · {{ f.facturada_por }}</span></p>
           <form v-if="puedeFacturar && f.controlada" class="mf__form" @submit.prevent="guardar">
@@ -47,15 +55,41 @@
           <button v-if="puedeFacturar && f.facturada && !f.entregada" class="btn btn-ghost btn-sm" @click="quitar">Quitar la factura</button>
         </section>
 
+        <!-- Más de una factura por OT: al cliente por partes, o a la marca (garantía / PDI) -->
+        <section v-if="f.controlada && (f.facturada || f.reclamable || f.es_garantia)" class="mf__bloque">
+          <h3>Otras facturas de la OT</h3>
+          <ul v-if="(f.facturas_extra || []).length" class="mf__extras">
+            <li v-for="x in f.facturas_extra" :key="x.id">
+              <span :class="['mf__tipo', x.tipo === 'marca' ? 'mf__tipo--marca' : 'mf__tipo--cli']">{{ x.tipo === 'marca' ? 'A la marca' : 'Al cliente' }}</span>
+              <strong>{{ x.numero }}</strong>
+              <span v-if="x.monto_neto !== null && x.monto_neto !== undefined" class="sub">{{ moneda(x.monto_neto) }} sin IVA</span>
+              <span v-if="x.concepto" class="sub">· {{ x.concepto }}</span>
+              <button v-if="puedeFacturar" class="btn btn-ghost btn-sm" :disabled="enviando" @click="quitarExtra(x)">Quitar</button>
+            </li>
+          </ul>
+          <p v-else class="sub">Solo tiene la factura principal. Agregá otra si el cliente pide que se facture por partes{{ f.reclamable || f.es_garantia ? ', o la factura que emite la marca por el claim' : '' }}.</p>
+          <form v-if="puedeFacturar" class="mf__form mf__form--extra" @submit.prevent="agregarExtra">
+            <select v-model="ex.tipo" class="form-control" aria-label="Tipo de factura">
+              <option value="cliente" :disabled="!f.facturada">Al cliente{{ f.facturada ? '' : ' (falta la principal)' }}</option>
+              <option v-if="f.reclamable || f.es_garantia" value="marca">A la marca (garantía)</option>
+            </select>
+            <input v-model="ex.numero" class="form-control" placeholder="A-0001-00001234" maxlength="40" aria-label="Número de la factura" />
+            <input v-model="ex.monto" class="form-control mf__monto" inputmode="decimal" :placeholder="ex.tipo === 'marca' ? 'Monto pagado' : 'Monto sin IVA'" aria-label="Monto sin IVA" />
+            <input v-model="ex.concepto" class="form-control" placeholder="Concepto (opcional)" maxlength="120" aria-label="Concepto" />
+            <button class="btn btn-success" :disabled="!ex.numero.trim() || enviando">Agregar</button>
+          </form>
+        </section>
+
         <p v-if="error" class="mf__error">{{ error }}</p>
         <div class="mf__acc">
           <button v-if="puedeEntregarOt" class="btn btn-primary" :disabled="enviando" @click="entregar">Entregar la unidad</button>
           <span v-else-if="f.entregada" class="sub">Entregada.</span>
-          <span v-else-if="f.controlada" class="sub">Para entregar falta la factura (o que el cliente tenga cuenta corriente).</span>
+          <span v-else-if="f.controlada" class="sub">{{ f.reclamable ? 'Ya se puede entregar; el reclamo a la marca se marca después.' : 'Para entregar falta la factura (o que el cliente tenga cuenta corriente).' }}</span>
           <button class="btn btn-ghost" @click="$emit('close')">Cerrar</button>
         </div>
       </template>
     </div>
+    <ModalReclamo v-if="pedirReclamo" :ot="ot" @close="pedirReclamo = false" @hecho="cargar(true)" />
     <ModalImportesOT v-if="importes" :ot="ot" @close="importes = false" @cambio="cargar(true)" />
   </div>
 </template>
@@ -68,6 +102,7 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { usePdfGenerator } from '../../composables/usePdfGenerator'
 import { moneda } from '../../utils/formato'
 import { estadoFacturacion, puedeEntregar } from '../../utils/facturacion'
+import ModalReclamo from './ModalReclamo.vue'
 import ModalImportesOT from './ModalImportesOT.vue'
 
 // Carga de la factura de una OT (y cuenta corriente, importes y entrega). Se abre desde la vista de taller (OT controlada)
@@ -101,13 +136,22 @@ const guardar = () => accion(async () => {
   return r
 }, 'Factura registrada')
 const quitar = () => { if (window.confirm('¿Quitar la factura de esta OT?')) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`, { method: 'DELETE' }), 'Factura quitada') }
+const pedirReclamo = ref(false)
+const ex = ref({ tipo: 'cliente', numero: '', monto: '', concepto: '' })
+const agregarExtra = () => accion(async () => {
+  const tipo = ex.value.tipo
+  const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/extra`, { method: 'POST', body: JSON.stringify({ tipo, numero: ex.value.numero.trim(), monto_neto: ex.value.monto.trim() || undefined, concepto: ex.value.concepto.trim() }) })
+  ex.value = { tipo: ex.value.tipo, numero: '', monto: '', concepto: '' }
+  return r
+}, 'Factura agregada')
+const quitarExtra = (x) => { if (confirm(`¿Quitar la factura ${x.numero}?`)) accion(() => fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/extra/${x.id}`, { method: 'DELETE' }), 'Factura quitada') }
 const entregar = () => accion(async () => {
   const r = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}/entregar`, { method: 'POST', body: JSON.stringify({}) })
   guardarOrdenCierreEnLegajo(props.ot)   // la orden de cierre queda sola en el legajo (avisa si no se pudo)
   return r
 }, 'OT entregada')
 
-onMounted(cargar)
+onMounted(async () => { await cargar(); if (f.value && !f.value.facturada && (f.value.reclamable || f.value.es_garantia)) ex.value.tipo = 'marca' })
 </script>
 
 <style scoped>
@@ -121,6 +165,12 @@ onMounted(cargar)
 .est--rojo { background: rgba(239, 68, 68, .2); color: #f87171; }
 .est--ambar { background: rgba(245, 158, 11, .2); color: #fbbf24; }
 .est--gris { background: var(--border-soft); color: var(--muted); }
+.mf__extras { list-style: none; margin: 0 0 8px; padding: 0; display: flex; flex-direction: column; gap: 6px; }
+.mf__extras li { display: flex; flex-wrap: wrap; gap: 8px; align-items: center; }
+.mf__tipo { border-radius: 999px; padding: 0 8px; font-size: .75rem; font-weight: 650; }
+.mf__tipo--marca { background: rgba(250, 204, 21, .22); color: #facc15; }
+.mf__tipo--cli { background: rgba(59, 130, 246, .18); color: #60a5fa; }
+.mf__form--extra { flex-wrap: wrap; }
 .mf__alerta { margin: 0 0 10px; padding: 8px 12px; border-radius: 8px; background: rgba(239, 68, 68, .14); color: #f87171; border: 1px solid rgba(239, 68, 68, .4); }
 .mf__alerta--azul { background: rgba(59, 130, 246, .12); color: #60a5fa; border-color: rgba(59, 130, 246, .4); }
 .mf__bloque { margin: 12px 0; padding-top: 10px; border-top: 1px solid var(--border-soft); }

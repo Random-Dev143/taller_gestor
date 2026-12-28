@@ -7,6 +7,7 @@ const { run, all, get, withTransaction } = require('../../config/database');
 const { getFeriadosSet } = require('../../services/feriados.service');
 const correo = require('./correo.service');
 const { desglose } = require('../../services/montos-ot');
+const reclamable = require('../../services/reclamable');
 const cambios = require('../../services/cambios');
 const finanzas = require('../finanzas/finanzas.service');
 
@@ -85,6 +86,9 @@ async function reunir() {
         LEFT JOIN clientes c ON c.id = u.cliente_id
         LEFT JOIN ot_facturacion f ON f.ot = o.ot
         WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND f.entregada_en IS NULL`);
+    // PDI / garantía sin trabajos a cargo del cliente: no se factura, se reclama a la marca.
+    const rec = await reclamable.estados(ots.filter(o => o.controlada).map(o => o.ot));
+    for (const o of ots) { const e = rec.get(o.ot); o.reclamable = !!(e && e.reclamable); o.reclamado = !!(e && e.reclamado); }
     const porOt = new Map(ots.map(o => [o.ot, o]));
 
     const turnos = await all(`
@@ -138,10 +142,14 @@ function decidir(c, dias) {
     if (o.controlada && o.estado_actual === 'Finalizada') {
         // Con factura, o con cuenta corriente (se factura después), y sin pendientes: se puede entregar.
         // Sin cuenta corriente y sin factura: queda en "A facturar" y no se entrega hasta cargar la factura.
-        const sePuede = !!(o.factura_nro || o.cuenta_corriente);
+        // PDI / garantía sin trabajos fuera de garantía: en lugar de factura se pide el reclamo a la marca («Reclamado»).
+        const sePuede = !!(o.factura_nro || o.cuenta_corriente || o.reclamable);
         c.etapa = sePuede && c.pendientes === 0 ? 'listo' : 'a_facturar';
-        if (!o.factura_nro && o.cuenta_corriente && c.etapa === 'listo') c.avisos.push('Cuenta corriente: se factura después');
-        if (!o.factura_nro && !o.cuenta_corriente) c.avisos.push('Sin factura no se puede entregar');
+        if (o.reclamable && !o.factura_nro) c.avisos.push(o.reclamado ? 'Reclamado a la marca: no se factura al cliente' : 'Se entrega y después se reclama a la marca (no se factura al cliente)');
+        else {
+            if (!o.factura_nro && o.cuenta_corriente && c.etapa === 'listo') c.avisos.push('Cuenta corriente: se factura después');
+            if (!o.factura_nro && !o.cuenta_corriente) c.avisos.push('Sin factura no se puede entregar');
+        }
         return c;
     }
     if (!iniciada && c.rep_pend > 0) { c.etapa = 'repuestos'; c.avisos.push('Ya existe la OT'); return c; }
@@ -446,6 +454,8 @@ async function vistaFacturas({ q, estado, ot } = {}) {
     const buscar = txt(q).toLowerCase();
     // Montos sin IVA. Si ya se facturó, vale lo que quedó guardado al facturar; si no, lo que tiene la OT hoy.
     const montos = await desglose(filas.map(f => f.ot));
+    const extras = await require('./facturas-extra.service').listar(filas.map(f => f.ot));
+    const rec = await reclamable.estados(filas.filter(f => f.controlada).map(f => f.ot));
     let r = filas.map(f => {
         const hoy = montos.get(f.ot) || { mano_obra: 0, repuestos: 0, cargos_directos: 0, descuento: 0, total: 0, garantia: { total: 0 } };
         const guardado = f.monto_neto !== null && f.monto_neto !== undefined;
@@ -455,15 +465,21 @@ async function vistaFacturas({ q, estado, ot } = {}) {
         const { fact_mano_obra, fact_repuestos, fact_cargos_directos, fact_descuento, monto_neto, ...resto } = f;
         const controlada = !!f.controlada, facturada = !!f.factura_nro, cc = !!f.cuenta_corriente, entregada = !!f.entregada_en;
         // etapa: los mismos nombres y colores del tablero de procesos
-        const etapa = !controlada ? 'a_controlar' : (facturada || cc ? 'listo' : 'a_facturar');
+        const e = rec.get(f.ot) || { reclamable: false, reclamado: false };
+        const aReclamar = e.reclamable && !facturada;          // PDI / garantía sin trabajos del cliente: se reclama a la marca, no se factura
+        const etapa = !controlada ? 'a_controlar' : (facturada || cc || aReclamar ? 'listo' : 'a_facturar');
         return { ...resto, controlada, es_garantia: !!f.es_garantia, monto_garantia: hoy.garantia.total, cuenta_corriente: cc, factura_nro: f.factura_nro || '', facturada, entregada, etapa,
-                 alerta: controlada && !facturada && !cc && !entregada,         // hay que facturar ahora: sin factura no se entrega
+                 reclamable: aReclamar, reclamado: aReclamar && e.reclamado, facturas_extra: extras.get(f.ot) || [],
+                 alerta: controlada && !facturada && !cc && !entregada && !aReclamar,         // hay que facturar ahora: sin factura no se entrega
                  monto_mano_obra: m.mano_obra, monto_repuestos: m.repuestos, monto_cargos_directos: m.cargos_directos, monto_descuento: m.descuento, monto_total: m.total };
     });
-    if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada);
+    // Lo que se reclama a la marca no queda eternamente como «pendiente de facturar»; ya entregado, sale de esta lista a la semana como el resto.
+    const haceUnaSemana = Date.now() - 7 * 86400000;
+    if (!ot) r = r.filter(f => !(f.reclamable && f.reclamado && f.entregada && f.entregada_en && new Date(String(f.entregada_en).replace(' ', 'T') + 'Z').getTime() < haceUnaSemana));
+    if (txt(estado) === 'pendientes') r = r.filter(f => !f.facturada && !f.reclamable);
     if (buscar) r = r.filter(f => [f.ot, f.cliente, f.cuit, f.factura_nro, f.patente].some(v => String(v || '').toLowerCase().includes(buscar)));
     // Primero lo urgente, después lo que falta facturar, después lo sin controlar, al final lo facturado.
-    const peso = (f) => (f.alerta ? 0 : !f.facturada && f.controlada ? 1 : !f.facturada ? 2 : 3);
+    const peso = (f) => (f.alerta ? 0 : !f.facturada && f.controlada && !f.reclamable ? 1 : !f.facturada && !f.reclamable ? 2 : 3);
     return r.sort((a, b) => peso(a) - peso(b));
 }
 
@@ -475,6 +491,13 @@ async function resumenFacturas() {
                COALESCE(SUM(CASE WHEN COALESCE(o.controlada,0) = 0 THEN 1 ELSE 0 END), 0) AS sin_controlar
         FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id LEFT JOIN ot_facturacion f ON f.ot = o.ot
         WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'`);
+    // Las de PDI / garantía sin trabajos del cliente no se facturan: no cuentan como «hay que facturar».
+    const cand = await all(`
+        SELECT o.ot, (COALESCE(c.cuenta_corriente,0) = 0 AND f.entregada_en IS NULL) AS urgente
+        FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id LEFT JOIN ot_facturacion f ON f.ot = o.ot
+        WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada' AND COALESCE(o.controlada,0) = 1 AND COALESCE(f.factura_nro,'') = ''`);
+    const rec = await reclamable.estados(cand.map(x => x.ot));
+    for (const x of cand) { if (!(rec.get(x.ot) || {}).reclamable) continue; r.por_facturar -= 1; if (x.urgente) r.urgentes -= 1; }
     return r;
 }
 

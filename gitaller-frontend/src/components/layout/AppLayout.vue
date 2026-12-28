@@ -93,7 +93,7 @@ const route = useRoute()
 const router = useRouter()
 const authStore = useAuthStore()
 const configStore = useConfigStore()
-const { confirmadosSinOt, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen } = useResumen()
+const { confirmadosSinOt, turnosPorConfirmar, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen } = useResumen()
 const { repuestosActivo, conConfirmacion } = useModulos()
 
 // Orden pensado como recorrido del trabajo: recibir al cliente → trabajar la unidad → pedir repuestos → llamar después → medir → administrar.
@@ -180,12 +180,12 @@ const esActivo = (it) => it.path
   : it.exacto ? route.path === it.to : route.path === it.to || route.path.startsWith(it.to + '/')
 
 // ─── Avisos (números rojos) ───
-const TITULOS_AVISO = { repuestos: 'pedido(s) de repuestos esperando entrega', posventa: 'llamada(s) de posventa para hoy o atrasadas', turnos: 'turno(s) confirmado(s) esperando OT', facturas: 'OT para facturar ya (sin cuenta corriente: no se entregan sin factura)' }
+const TITULOS_AVISO = { repuestos: 'pedido(s) de repuestos esperando entrega', posventa: 'llamada(s) de posventa para hoy o atrasadas', turnos: 'turno(s) por confirmar (llamar al cliente) o confirmados esperando OT', facturas: 'OT para facturar ya (sin cuenta corriente: no se entregan sin factura)' }
 const avisoDe = (it) => {
   if (it.badge === 'repuestos') return conConfirmacion.value && puede(['repuesto_confirmar']) ? (repuestosPendientes.value || 0) : 0
   if (it.badge === 'posventa') return posventaHoy.value || 0
   if (it.badge === 'facturas') return facturasUrgentes.value || 0
-  if (it.badge === 'turnos') return confirmadosSinOt.value || 0
+  if (it.badge === 'turnos') return (confirmadosSinOt.value || 0) + (turnosPorConfirmar.value || 0)
   return 0
 }
 const avisosDe = (g) => g.items.reduce((n, it) => n + avisoDe(it), 0)

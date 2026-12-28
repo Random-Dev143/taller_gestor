@@ -28,6 +28,10 @@
           <template v-if="s.datos.km_dia"> Hace unos {{ s.datos.km_dia }} km por día.</template>
         </li>
         <li v-if="s.tipo === 'presupuesto'">Presupuesto<template v-if="s.datos.numero"> <strong>{{ String(s.datos.numero).padStart(8, '0') }}-{{ s.datos.version }}</strong></template> pendiente<template v-if="s.datos.monto"> por {{ moneda(s.datos.monto) }}</template>, sin turno ni orden de trabajo abierta.</li>
+        <li v-if="s.tipo === 'turno'">
+          Turno <strong>{{ fechaHora(s.datos.fecha_hora, true) }}</strong><template v-if="s.datos.motivo"> · {{ s.datos.motivo }}</template><template v-if="s.datos.codigo"> ({{ s.datos.codigo }})</template>.
+          Hay que confirmarlo con el cliente <strong>como tarde el {{ fechaCorta(s.datos.llamar_antes_del) }}</strong> (24 h hábiles antes).
+        </li>
         <li v-if="s.tipo === 'encuesta'">Servicio controlado en la OT <strong>{{ s.ot }}</strong>. Llamar para saber cómo fue la atención.</li>
         <li v-if="s.tipo === 'inactivo'">
           Hace <strong>{{ s.datos.meses_sin_venir }} meses</strong> que no viene (última visita {{ fechaCorta(s.datos.ultima_visita) }}).
@@ -105,7 +109,15 @@
           <input id="ml-fecha" type="date" v-model="fecha" :min="hoy" />
         </div>
         <p v-if="error" class="error-msg">{{ error }}</p>
-        <div class="ml__acc">
+        <!-- Confirmación de turno: cada resultado actualiza el turno y queda en su legajo -->
+        <div v-if="s.tipo === 'turno'" class="ml__acc">
+          <button class="btn btn-primary" :disabled="enviando" @click="contacto('confirmo')">Confirmó el turno</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="contacto('reprogramar')">Pide reprogramar</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="contacto('cancelo')">Canceló</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="contacto('no_atiende')">No atiende ({{ (s.intentos || 0) + 1 }}.ª llamada de 3)</button>
+          <button class="btn btn-ghost" :disabled="enviando" @click="volver">Volver a llamar…</button>
+        </div>
+        <div v-else class="ml__acc">
           <button class="btn btn-primary" :disabled="enviando" @click="contacto('agendo')">Agendó un turno</button>
           <button class="btn btn-ghost" :disabled="enviando" @click="contacto('no_atiende')">No atiende</button>
           <button class="btn btn-ghost" :disabled="enviando" @click="volver">Volver a llamar…</button>
@@ -173,9 +185,9 @@ const descartar = () => {
   enviar(`/crm/encuestas/${s.id}/descartar`, { motivo: motivoDescarte.value, nota: detalleDescarte.value }, 'Encuesta descartada')
 }
 const wa = computed(() => enlaceWhatsapp(s.telefono))
-const TXT = { agendo: 'Agendó turno', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere', no_corresponde: 'No corresponde', encuesta: 'Encuesta', descartada: 'Encuesta descartada' }
+const TXT = { confirmo: 'Confirmó el turno', reprogramar: 'Pidió reprogramar', cancelo: 'Canceló el turno', agendo: 'Agendó turno', no_atiende: 'No atiende', volver_a_llamar: 'Volver a llamar', rechazo: 'No quiere', no_corresponde: 'No corresponde', encuesta: 'Encuesta', descartada: 'Encuesta descartada' }
 const textoResultado = (r) => TXT[r] || r
-const fechaHora = (v) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '')
+const fechaHora = (v, largo) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', largo ? { weekday: 'long', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' } : { dateStyle: 'short', timeStyle: 'short' }) : '')
 
 onMounted(async () => {
   try { historial.value = await fetchJSON(`/crm/seguimientos/${s.id}/historial`) } catch (_) { /* el historial es accesorio */ }

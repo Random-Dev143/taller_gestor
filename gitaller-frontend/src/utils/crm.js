@@ -4,7 +4,8 @@ export const TIPOS_SEGUIMIENTO = {
   pdi: { texto: 'Primer servicio / PDI', icono: 'check' },
   presupuesto: { texto: 'Presupuesto sin respuesta', icono: 'file' },
   encuesta: { texto: 'Encuesta de satisfacción', icono: 'target' },
-  inactivo: { texto: 'Cliente que dejó de venir', icono: 'user' }
+  inactivo: { texto: 'Cliente que dejó de venir', icono: 'user' },
+  turno: { texto: 'Confirmar turno', icono: 'calendar' }
 }
 export const textoSeguimiento = (t) => (TIPOS_SEGUIMIENTO[t] || {}).texto || t
 

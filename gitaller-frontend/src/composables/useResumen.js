@@ -9,6 +9,7 @@ import { normalizarModulos } from '../utils/modulos'
 //   · repuestosPendientes: pedidos de repuestos esperando que repuestos los entregue (el punto rojo de Repuestos).
 // Los refresca el layout cada minuto y las pantallas cuando algo cambia.
 const confirmadosSinOt = ref(0)
+const turnosPorConfirmar = ref(0)   // turnos sin confirmar a 2 días hábiles o menos: hay que llamar al cliente
 const repuestosPendientes = ref(0)
 const posventaHoy = ref(0)
 const facturasUrgentes = ref(0)   // OT controladas sin cuenta corriente y sin factura: hay que facturarlas ya
@@ -17,8 +18,8 @@ export function useResumen() {
   const { fetchJSON } = useApi()
   const authStore = useAuthStore()
   const refrescarResumen = async () => {
-    try { confirmadosSinOt.value = (await fetchJSON('/turnos/resumen')).confirmados_sin_ot || 0 }
-    catch (e) { confirmadosSinOt.value = 0 } // sin permiso de turnos o sin conexión: no se muestra
+    try { const r = await fetchJSON('/turnos/resumen'); confirmadosSinOt.value = r.confirmados_sin_ot || 0; turnosPorConfirmar.value = r.a_confirmar || 0 }
+    catch (e) { confirmadosSinOt.value = 0; turnosPorConfirmar.value = 0 } // sin permiso de turnos o sin conexión: no se muestra
     // Llamadas de posventa atrasadas o para hoy (solo quien tiene el CRM).
     const permisos = authStore.usuario?.permisos || []
     if (permisos.includes('crm_ver') || permisos.includes('crm_gestionar')) {
@@ -33,5 +34,5 @@ export function useResumen() {
     try { repuestosPendientes.value = (await fetchJSON('/repuestos/pendientes/resumen')).total || 0 }
     catch (e) { repuestosPendientes.value = 0 }
   }
-  return { confirmadosSinOt, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen }
+  return { confirmadosSinOt, turnosPorConfirmar, repuestosPendientes, posventaHoy, facturasUrgentes, refrescarResumen }
 }

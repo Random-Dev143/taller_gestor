@@ -27,6 +27,7 @@ export const NOMBRES_PERMISOS = {
     turno_ver: 'Ver turnos',
     turno_gestionar: 'Gestionar turnos',
     ot_documento_subir: 'Subir documentos a la OT',
+    ot_foto_subir: 'Sacar y subir fotos a la OT (mecánicos)',
     ot_documento_borrar: 'Dar de baja documentos de la OT',
     repuesto_ver: 'Ver repuestos y stock',
     repuesto_gestionar: 'Gestionar repuestos e inventario',

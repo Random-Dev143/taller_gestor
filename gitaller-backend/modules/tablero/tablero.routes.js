@@ -53,6 +53,10 @@ router.get('/facturas/:ot', verFacturacion, manejar(async (req, res) => {
     if (!f) return res.status(404).json({ error: 'La OT no está finalizada o no existe.' });
     res.json(f);
 }));
+// «Reclamado»: PDI / garantía sin trabajos a cargo del cliente (se reclama a la marca en lugar de facturar).
+router.post('/facturas/:ot/reclamar', requireAuth(['factura_cargar', 'ot_editar']), manejar(async (req, res) => res.json(await require('../../services/reclamable').reclamar(req.params.ot, ((req.usuario && (req.usuario.nombre_completo || req.usuario.email)) || ''), req.body))));
+router.post('/facturas/:ot/extra', facturar, manejar(async (req, res) => res.json(await require('./facturas-extra.service').agregar(req.params.ot, req.body, req.usuario))));
+router.delete('/facturas/:ot/extra/:id', facturar, manejar(async (req, res) => res.json(await require('./facturas-extra.service').quitar(req.params.ot, req.params.id, req.usuario))));
 router.post('/facturas/:ot/entregar', requireAuth(['tablero_gestionar', 'factura_cargar']), manejar(async (req, res) => res.json(await t.entregarOt(req.params.ot, req.usuario))));
 router.get('/facturas/:ot/detalle', verFacturacion, manejar(async (req, res) => res.json(await compras.detalle(req.params.ot))));
 router.put('/facturas/:ot/importes', facturar, manejar(async (req, res) => res.json(await compras.guardarImportes(req.params.ot, req.body, req.usuario))));
