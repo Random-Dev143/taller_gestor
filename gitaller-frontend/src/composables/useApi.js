@@ -1,6 +1,21 @@
 import { getRuntimePort } from '../runtimePort'
 import { pedirCausa, codificarCausa } from './useCausa'
 import { posicionActual, conservarScroll } from '../utils/scrollMemoria'
+import { crearRastreador, guardarCorte } from '../utils/cortesConexion'
+
+// Un solo rastreador para toda la app: los cortes se cuentan por equipo, no por cada pantalla que use useApi.
+let reintento = null
+const rastreador = crearRastreador({
+    pantalla: () => `${window.location.pathname}${window.location.hash || ''}`,
+    guardar: guardarCorte,
+    enviar: (corte) => {
+        // Avisa al backend cuando vuelve (sin pasar por fetchJSON para no entrar en bucle). Si no hay sesión, solo queda en este equipo.
+        try {
+            const t = localStorage.getItem('gitaller_token')
+            if (t && window.__ULTIMA_API_BASE__) fetch(`${window.__ULTIMA_API_BASE__}/registro-backend/cliente`, { method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${t}` }, body: JSON.stringify(corte) }).catch(() => {})
+        } catch { /* nada */ }
+    }
+})
 
 export function useApi() {
     // Detectamos si estamos corriendo dentro de la ventana de Tauri
@@ -34,6 +49,7 @@ export function useApi() {
     }
 
     const API_BASE = import.meta.env.VITE_API_BASE || defaultBase;
+    window.__ULTIMA_API_BASE__ = API_BASE;
 
     // AUTENTICACIÓN VÍA BEARER TOKEN:
     // Se reemplazaron las cookies de sesión por un token guardado en
@@ -77,10 +93,16 @@ export function useApi() {
                 headers,
             })
         } catch (networkErr) {
+            // Se anota el corte y, mientras dure, se vuelve a probar cada 5 s para saber cuándo volvió (aunque nadie toque nada).
+            rastreador.fallo(navigator.onLine === false ? 'El equipo no tiene red' : (networkErr && networkErr.message))
+            if (!reintento) reintento = setInterval(() => {
+                fetch(`${API_BASE.replace(/\/api$/, '')}/status`, { cache: 'no-store' }).then((r) => { if (r.ok) { rastreador.exito(); clearInterval(reintento); reintento = null } }).catch(() => {})
+            }, 5000)
             // fetch lanza TypeError cuando no hay conexión con el servidor
             return Promise.reject({ error: 'No se pudo conectar con el servidor. Verifique la red o que el backend esté activo.' })
         }
 
+        rastreador.exito()
         const body = await parseBody(res)
 
         // 428: la OT ya fue controlada y el servidor pide la causa del cambio. Se pregunta y se repite el pedido.

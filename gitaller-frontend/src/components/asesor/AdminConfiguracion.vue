@@ -282,6 +282,7 @@
 
     <!-- Diagnóstico y mantenimiento de la base -->
     <AdminDiagnostico v-can="'usuario_gestionar'" />
+    <AdminRegistroBackend v-can="'usuario_gestionar'" />
     <AdminEstadoBase v-can="'usuario_gestionar'" />
 
     <!-- 5. Logotipo -->
@@ -307,6 +308,7 @@ import ConfigRecordatorios from './ConfigRecordatorios.vue'
 import ConfigPlazosGarantia from './ConfigPlazosGarantia.vue'
 import ConfigActualizaciones from './ConfigActualizaciones.vue'
 import AdminDiagnostico from './AdminDiagnostico.vue'
+import AdminRegistroBackend from './AdminRegistroBackend.vue'
 import AdminEstadoBase from './AdminEstadoBase.vue'
 import { CLASES_SERVICIO } from '../../utils/clasesServicio.js'
 import { ref, onMounted, watch } from 'vue'

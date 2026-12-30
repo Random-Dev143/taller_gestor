@@ -21,6 +21,10 @@ const appDataPath = process.env.APPDATA || path.join(os.homedir(), 'AppData', 'R
 const APP_DIR = path.join(appDataPath, 'GITaller');
 if (!fs.existsSync(APP_DIR)) fs.mkdirSync(APP_DIR, { recursive: true });
 
+// Registro persistente (archivos diarios en %APPDATA%\GITaller\logs): se arranca antes que nada para no perder ni el primer mensaje.
+const registroSistema = require('./utils/registro-sistema');
+registroSistema.iniciar({ carpeta: APP_DIR, version: (() => { try { return require('./package.json').version; } catch (_) { return ''; } })() });
+
 const SECRET_FILE = path.join(APP_DIR, 'secret.key');
 
 function obtenerOGenerarSecret() {
@@ -94,7 +98,17 @@ app.use(require('./middlewares/seguridad').cabecerasSeguridad);
 const jsonNormal = express.json(), jsonGrande = express.json({ limit: '8mb' });
 app.use((req, res, next) => (req.path === '/api/exportar/xlsx' ? jsonGrande : jsonNormal)(req, res, next));
 app.use(cookieParser());
+app.use(registroSistema.middlewareHttp);
 app.use(limiterGeneral); // Aplicamos el límite general a todo el servidor
+
+// Un origen rechazado por CORS se ve en el navegador como "no se pudo conectar": se deja constancia (una vez cada 10 min por origen).
+const corsAvisados = new Map();
+function avisarCors(origen) {
+    const ahora = Date.now();
+    if (ahora - (corsAvisados.get(origen) || 0) < 600000) return;
+    corsAvisados.set(origen, ahora);
+    registroSistema.registrar('warn', 'http', `CORS rechazó un pedido que venía de ${String(origen).slice(0, 120)}. Si es un equipo de la red, el navegador va a mostrar «no se pudo conectar con el servidor».`);
+}
 
 // Configuración estricta de CORS para red local
 const corsOptions = {
@@ -107,6 +121,7 @@ const corsOptions = {
         if (allowedOrigins.test(origin)) {
             callback(null, true);
         } else {
+            avisarCors(origin);
             callback(new Error('Acceso denegado por políticas de CORS. Origen no autorizado.'));
         }
     },
@@ -177,6 +192,7 @@ app.use('/api/ordenes', requireAuth(['ot_ver_lista', 'ot_crear', 'ot_editar']), 
 // Turnos (agenda del asesor) y legajo digital de la OT (PDFs). Cada endpoint exige
 // además su permiso específico dentro del router; acá solo se pide estar habilitado
 // para alguna de las funciones.
+app.use('/api/registro-backend', requireAuth(), require('./modules/registro-backend/registro.routes'));
 app.use('/api/recordatorios', requireAuth(['usuario_gestionar']), require('./modules/turnos/recordatorios.routes'));
 app.use('/api/turnos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle']), require('./modules/turnos/turnos.routes'));
 app.use('/api/analitica', requireAuth(['ot_ver_lista', 'turno_ver', 'tarea_gestionar_todas', 'informe_operativo', 'informe_financiero']), require('./modules/analitica/analitica.routes'));
