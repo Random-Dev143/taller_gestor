@@ -57,7 +57,7 @@
           <h3>Operaciones <small>(1 UT = {{ minutosPorUt }} min · Cargo: C cliente · G garantía · I interno)</small></h3>
           <div class="table-wrap">
             <table class="dot__tabla">
-              <thead><tr><th>Requerimiento / falla</th><th>Diagnóstico / causa</th><th>SRT (9 dígitos)</th><th>Operación</th><th>UT</th><th>Cargo</th><th></th></tr></thead>
+              <thead><tr><th>Requerimiento / falla</th><th>Diagnóstico / causa</th><th>SRT (9 caracteres)</th><th>Operación</th><th>UT</th><th>Cargo</th><th></th></tr></thead>
               <tbody>
                 <tr v-for="(o, i) in ops" :key="o.id || 'n' + i" :class="{ 'dot__baja': o.baja }">
                   <td><input v-model="o.requerimiento" class="form-control" :disabled="!!o.baja" maxlength="400" /></td>

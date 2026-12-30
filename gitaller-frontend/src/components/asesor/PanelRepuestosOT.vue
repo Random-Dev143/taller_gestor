@@ -99,6 +99,7 @@
 </template>
 
 <script setup>
+import { parseNumero } from '../../utils/numeros.js'
 import { ref, computed, onMounted, watch } from 'vue'
 import BuscadorRepuestos from '../common/BuscadorRepuestos.vue'
 import ModalAccionRepuesto from './ModalAccionRepuesto.vue'
@@ -142,7 +143,7 @@ watch(() => props.ot, cargar)
 // ── Pedido ──
 const formAbierto = ref(false); const modo = ref('Catalogo'); const elegida = ref(null); const error = ref(''); const enviando = ref(false)
 const f = ref({})
-const num = (v) => Number(String(v ?? '').replace(',', '.'))
+const num = (v) => (String(v ?? '').trim() === '' ? 0 : parseNumero(v))
 const margenCargo = computed(() => (f.value.costo !== '' && f.value.venta !== '' && Number.isFinite(num(f.value.costo)) && Number.isFinite(num(f.value.venta))) ? num(f.value.venta) - num(f.value.costo) : null)
 const abrirForm = () => {
   f.value = { cantidad: '1', nota: '', actividad_id: '', es_garantia: props.esGarantia, descripcion_cargo: '', costo: '', venta: '', factura: '' }

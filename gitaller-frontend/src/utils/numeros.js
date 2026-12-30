@@ -28,7 +28,9 @@ export function analizarNumero(texto, formato = 'auto') {
   else if (comas === 1 || puntos === 1) {
     const sep = comas ? ',' : '.'
     const [ent, dec] = s.split(sep)
-    if (dec.length === 3 && ent.length >= 1 && ent.length <= 3 && ent !== '0') { decimal = null; ambiguo = true }   // «1.234»: se toma como miles
+    // Un punto con grupos de 3 («1.234») se toma como miles y se avisa; una coma sola es siempre decimal («1,234» = uno con 234 milésimas),
+    // porque en el taller la coma se usa para decimales y los miles se separan con punto.
+    if (sep === '.' && dec.length === 3 && ent.length >= 1 && ent.length <= 3 && ent !== '0') { decimal = null; ambiguo = true }
     else decimal = sep
   }
 

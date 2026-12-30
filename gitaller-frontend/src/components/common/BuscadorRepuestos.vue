@@ -44,6 +44,7 @@
 </template>
 
 <script setup>
+import { parseNumero } from '../../utils/numeros.js'
 import { ref, computed, onBeforeUnmount } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useAuthStore } from '../../stores/useAuthStore'
@@ -96,7 +97,7 @@ const abrirAlta = () => {
   alta.value = { np: esNp ? t : '', descripcion: esNp ? '' : t, costo: '', precio: '' }
   errorAlta.value = ''; abierto.value = false
 }
-const num = (v) => Number(String(v ?? '').replace(',', '.'))
+const num = (v) => (String(v ?? '').trim() === '' ? 0 : parseNumero(v))
 const guardarAlta = async () => {
   errorAlta.value = ''
   const a = alta.value

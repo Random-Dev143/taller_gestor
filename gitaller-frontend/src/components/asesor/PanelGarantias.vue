@@ -52,8 +52,8 @@
             <!-- Modo edición: los 4 datos del reclamo -->
             <template v-if="editando === f.ot">
               <td><input type="date" class="form-control" v-model="form.fecha_reclamo" /></td>
-              <td><input type="number" class="form-control pg-num" min="0" step="0.01" v-model="form.monto_solicitado" placeholder="0,00" /></td>
-              <td><input type="number" class="form-control pg-num" min="0" step="0.01" v-model="form.monto_pagado" placeholder="0,00" /></td>
+              <td><InputMonto class="form-control pg-num" v-model="form.monto_solicitado" placeholder="0,00" /></td>
+              <td><InputMonto class="form-control pg-num" v-model="form.monto_pagado" placeholder="0,00" /></td>
               <td><input type="text" class="form-control" maxlength="60" v-model="form.numero_sap" placeholder="N° de SAP" /></td>
               <td><input type="text" class="form-control" maxlength="60" v-model="form.numero_proforma" placeholder="N° de proforma" /></td>
               <td><input type="text" class="form-control" maxlength="40" v-model="form.factura_marca" placeholder="N° de factura" /></td>
@@ -87,6 +87,7 @@
 </template>
 
 <script setup>
+import InputMonto from '../common/InputMonto.vue'
 import BotonExportar from '../common/BotonExportar.vue'
 import { ref, computed, onMounted, onUnmounted } from 'vue'
 import { useApi } from '../../composables/useApi'

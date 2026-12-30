@@ -1,5 +1,6 @@
+import { parseNumero } from './numeros.js'
 // Datos extendidos de la OT (Fase 2): del servidor al formulario y del formulario al cuerpo del PUT. Puro, sin Vue.
-const num = (v) => { const t = String(v ?? '').trim().replace(/\./g, '').replace(',', '.'); return t === '' ? null : Number(t) }
+const num = (v) => { const t = String(v ?? '').trim(); return t === '' ? null : parseNumero(t) }
 const utNum = (v) => { const t = String(v ?? '').trim().replace(',', '.'); return t === '' ? 0 : Number(t) }
 const aLocalInput = (s) => (s ? String(s).slice(0, 16).replace(' ', 'T') : '')
 

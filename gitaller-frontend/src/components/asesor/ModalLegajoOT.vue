@@ -57,7 +57,7 @@
                   <option value="aprobado_parcial">Aprobado parcial</option>
                   <option value="rechazado">Rechazado</option>
                 </select>
-                <input type="number" step="0.01" min="0" v-model.number="d.monto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" placeholder="Monto $" title="Monto del presupuesto" />
+                <InputMonto v-model="d.monto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" placeholder="Monto $" title="Monto del presupuesto" />
               </template>
               <button class="btn btn-secondary btn-sm" @click="verPdf(d)">Ver PDF</button>
               <button v-if="puedeBorrar" class="btn btn-danger btn-sm" @click="bajaDe = d; bajaMotivo = ''">Dar de baja</button>
@@ -71,7 +71,7 @@
                 <option v-for="t in TIPOS_LEGAJO" :key="t.clave" :value="t.clave">{{ t.etiqueta }}</option>
               </select>
               <input ref="inputArchivo" type="file" accept="application/pdf,.pdf" required />
-              <input v-if="nuevo.tipo === 'presupuesto'" type="number" step="0.01" min="0" v-model.number="nuevo.monto" placeholder="Monto $ (opcional)" />
+              <InputMonto v-if="nuevo.tipo === 'presupuesto'" v-model="nuevo.monto" placeholder="Monto $ (opcional)" />
             </div>
             <label v-if="nuevo.tipo === 'presupuesto'" class="check">
               <input type="checkbox" v-model="nuevo.es_revision" /> Es una ampliación o nueva versión de un presupuesto anterior
@@ -129,6 +129,7 @@
 </template>
 
 <script setup>
+import InputMonto from '../common/InputMonto.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'

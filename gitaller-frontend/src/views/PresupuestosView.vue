@@ -170,6 +170,7 @@
 </template>
 
 <script setup>
+import { parseNumero } from '../utils/numeros.js'
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../composables/useApi'
 import { useAuthStore } from '../stores/useAuthStore'
@@ -194,7 +195,7 @@ const lista = ref([]), resumen = ref({}), cargando = ref(true), filtro = ref('')
 const form = ref(null), det = ref(null), accion = ref(null), turno = ref(null), error = ref(''), enviando = ref(false)
 const puede = computed(() => (auth.usuario?.permisos || []).includes('turno_gestionar'))
 
-const num = (v) => Number(String(v ?? '').replace(',', '.')) || 0
+const num = (v) => parseNumero(v) || 0
 const importe = (it) => Math.round(num(it.cantidad) * num(it.precio_unitario) * 100) / 100
 const tot = computed(() => {
   const t = { repuesto: 0, mano_obra: 0, cargo_directo: 0 }

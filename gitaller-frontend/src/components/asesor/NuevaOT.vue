@@ -121,20 +121,20 @@
         <div class="form-grid">
           <div class="form-group">
             <label>Repuestos facturables ($)</label>
-            <input type="number" step="0.01" min="0" v-model="form.monto_repuestos" />
+            <InputMonto v-model="form.monto_repuestos" />
           </div>
           <div class="form-group">
             <label>Mano de obra facturable ($)</label>
-            <input type="number" step="0.01" min="0" v-model="form.monto_mano_obra" />
+            <InputMonto v-model="form.monto_mano_obra" />
           </div>
           <template v-if="form.es_garantia === 1">
             <div class="form-group">
               <label>Repuestos en garantía ($)</label>
-              <input type="number" step="0.01" min="0" v-model="form.monto_repuestos_garantia" />
+              <InputMonto v-model="form.monto_repuestos_garantia" />
             </div>
             <div class="form-group">
               <label>Mano de obra en garantía ($)</label>
-              <input type="number" step="0.01" min="0" v-model="form.monto_mano_obra_garantia" />
+              <InputMonto v-model="form.monto_mano_obra_garantia" />
             </div>
           </template>
         </div>
@@ -176,6 +176,7 @@
 </template>
 
 <script setup>
+import InputMonto from '../common/InputMonto.vue'
 import { ref, computed, watch } from 'vue'
 import { useModulos } from '../../composables/useModulos'
 import SelectorTiposServicio from './SelectorTiposServicio.vue'

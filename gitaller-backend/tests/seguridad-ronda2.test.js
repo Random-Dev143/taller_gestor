@@ -40,6 +40,18 @@ describe('ficha de garantía', () => {
         expect(v.operaciones.filter(o => !o.baja)).toHaveLength(1);
     });
 
+    test('el código SRT acepta 9 caracteres con letras («MMPD00093») y rechaza otra longitud', async () => {
+        const ot = `6${s}`;
+        expect((await post('/api/ordenes', { ot, cliente: `CLI R3 ${s}`, patente: `R3${s}`, unidad: 'Stralis', asesor_legajo: 'ADMIN', tipo_servicio: 'reparacion_garantia', es_garantia: 1 }, { token: admin })).status).toBe(200);
+        const ok = await put(`/api/cumplimiento/os/${ot}`, { operaciones: [{ srt: 'mmpd00093', descripcion: 'Op letras', ut: 2, cargo: 'G' }] }, { token: admin });
+        expect(ok.status).toBe(200);
+        const v = (await get(`/api/cumplimiento/os/${ot}`, { token: admin })).data;
+        expect(v.operaciones[0].srt).toBe('MMPD00093');
+        const mala = await put(`/api/cumplimiento/os/${ot}`, { operaciones: [{ srt: 'MMPD0009', descripcion: 'x', ut: 2, cargo: 'G' }] }, { token: admin });
+        expect(mala.status).toBe(400);
+        expect(mala.data.error).toMatch(/9 caracteres/);
+    });
+
     test('el manejador de errores deja pasar lo que falta completar (solo en errores del cliente)', () => {
         let status = 0, cuerpo = null;
         const res = { status(c) { status = c; return this; }, json(b) { cuerpo = b; return this; } };

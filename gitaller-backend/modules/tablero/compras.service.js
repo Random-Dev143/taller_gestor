@@ -14,7 +14,7 @@ const CATEGORIAS = { repuesto_directo: 'Repuesto directo', trabajo_terceros: 'Tr
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => (v === undefined || v === null) ? '' : String(v).trim();
 const r2 = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const num = (v) => Number(String(v ?? '').replace(',', '.'));
+const { aNumeroOCero: num } = require('../../utils/numero');   // entiende «1.690.041,6» y «10000.20»
 const nombreUsuario = (u) => (u && (u.nombre_completo || u.email)) || '';
 
 async function otEditable(ot) {

@@ -17,12 +17,14 @@ const quien = (u) => ({ usuario: u.nombre_completo || u.email, usuario_id: u.id,
 const r2 = (n) => Math.round((Number(n) || 0) * 100) / 100;
 const TIPOS_DOC = ['ingreso', 'dorso', 'cierre', 'garantia'];
 
-// «2954 01 102» ↔ «295401102»: se guarda con el formato del manual (4-2-3) y se valida que sean 9 dígitos.
+// El código SRT tiene 9 caracteres. Los del manual son números («2954 01 102» ↔ «295401102», se guardan como 4-2-3);
+// los hay también con letras («MMPD00093»), que se guardan en mayúsculas y sin espacios.
+const claveSrt = (v) => String(v || '').replace(/[^A-Za-z0-9]/g, '').toUpperCase();
 const formatoSrt = (v) => {
-    const d = String(v || '').replace(/\D/g, '');
+    const d = claveSrt(v);
     if (!d) return '';
-    if (d.length !== 9) throw err(400, `El código SRT tiene que tener 9 dígitos (cargaste «${txt(v, 20)}»).`);
-    return `${d.slice(0, 4)} ${d.slice(4, 6)} ${d.slice(6)}`;
+    if (d.length !== 9) throw err(400, `El código SRT tiene que tener 9 caracteres, números o letras (cargaste «${txt(v, 20)}» con ${d.length}).`);
+    return /^\d{9}$/.test(d) ? `${d.slice(0, 4)} ${d.slice(4, 6)} ${d.slice(6)}` : d;
 };
 const fechaOpc = (v, campo) => {
     const t = txt(v, 30);
@@ -66,12 +68,12 @@ async function operacionesDe(ot, { conBajas = false } = {}) {
 // Se ofrecen para traerlas con un clic y, mientras tanto, cuentan como operaciones al revisar lo que falta.
 async function tareasConSrt(ot, ops) {
     const vinculadas = new Set((ops || []).filter(x => !x.baja && x.actividad_id).map(x => x.actividad_id));
-    const cargadas = new Set((ops || []).filter(x => !x.baja && x.srt).map(x => String(x.srt).replace(/\D/g, '')));
+    const cargadas = new Set((ops || []).filter(x => !x.baja && x.srt).map(x => claveSrt(x.srt)));
     const filas = await all(`SELECT a.id AS actividad_id, a.descripcion, s.codigo AS srt, s.descripcion AS srt_descripcion, s.ut
                              FROM actividades a JOIN srt_operaciones s ON s.id = a.srt_id
                              WHERE a.ot = ? AND COALESCE(a.es_rutina, 0) = 0 ORDER BY a.id`, [ot]);
-    return filas.filter(a => !vinculadas.has(a.actividad_id) && !cargadas.has(String(a.srt).replace(/\D/g, '')))
-        .map(a => ({ actividad_id: a.actividad_id, srt: formatoSrt(a.srt), descripcion: a.srt_descripcion || a.descripcion || '', ut: Number(a.ut) || 0 }));
+    return filas.filter(a => !vinculadas.has(a.actividad_id) && !cargadas.has(claveSrt(a.srt)))
+        .map(a => ({ actividad_id: a.actividad_id, srt: (() => { try { return formatoSrt(a.srt); } catch (_) { return String(a.srt || ''); } })(), descripcion: a.srt_descripcion || a.descripcion || '', ut: Number(a.ut) || 0 }));
 }
 
 async function ver(ot) {
@@ -114,7 +116,7 @@ async function faltantes(ot, vista = null) {
     if (!(v.unidad.chasis || '').trim()) f.push('El chasis (VIN) de la unidad.');
     const activas = [...v.operaciones.filter(o => !o.baja), ...(v.tareas_srt || [])];
     if (!activas.length) f.push('Al menos una operación con su código SRT y sus UT.');
-    else if (activas.some(o => !o.srt || !(Number(o.ut) > 0))) f.push('Todas las operaciones con código SRT (9 dígitos) y UT.');
+    else if (activas.some(o => !o.srt || !(Number(o.ut) > 0))) f.push('Todas las operaciones con código SRT (9 caracteres) y UT.');
     return f;
 }
 

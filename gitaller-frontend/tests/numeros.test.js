@@ -28,7 +28,7 @@ test('sin separadores y con signos, símbolos y espacios', () => {
 
 test('«1.234» es ambiguo: en automático se toma como miles y se avisa', () => {
   assert.deepEqual(analizarNumero('1.234'), { valor: 1234, ambiguo: true })
-  assert.deepEqual(analizarNumero('1,234'), { valor: 1234, ambiguo: true })
+  assert.deepEqual(analizarNumero('1,234'), { valor: 1.234, ambiguo: false })   // la coma sola es decimal
   assert.deepEqual(analizarNumero('0.123'), { valor: 0.123, ambiguo: false })   // empieza con 0: es decimal
   assert.deepEqual(analizarNumero('12.5'), { valor: 12.5, ambiguo: false })
   assert.deepEqual(analizarNumero('1.234.567'), { valor: 1234567, ambiguo: false })
@@ -52,4 +52,13 @@ test('con el formato forzado, un número con el otro estilo no se inventa', () =
 
 test('lo que no es número da NaN', () => {
   for (const t of ['', '   ', 'abc', '12a', '--5', ',', '.', '1,2,3.4,5', null, undefined]) assert.ok(Number.isNaN(parseNumero(t)), String(t))
+})
+
+test('lo que devuelve la calculadora de Windows y lo que se escribe a mano dan lo mismo', () => {
+  assert.equal(parseNumero('1.690.041,6'), 1690041.6)
+  assert.equal(parseNumero('10000.20'), 10000.2)
+  assert.equal(parseNumero('10000,20'), 10000.2)
+  assert.equal(parseNumero('1.690.041'), 1690041)
+  assert.equal(parseNumero('1690041.6'), 1690041.6)
+  assert.equal(parseNumero('$ 1.234.567,89'), 1234567.89)
 })

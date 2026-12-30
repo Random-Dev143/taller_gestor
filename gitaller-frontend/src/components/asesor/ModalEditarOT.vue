@@ -63,22 +63,22 @@
 
           <div class="form-group">
             <label>Monto Repuestos Facturable ($)</label>
-            <input type="number" step="0.01" min="0" v-model="form.monto_repuestos" :disabled="esFinalizada" />
+            <InputMonto v-model="form.monto_repuestos" :disabled="esFinalizada" />
           </div>
           <div class="form-group">
             <label>Monto Mano de Obra Facturable ($)</label>
-            <input type="number" step="0.01" min="0" v-model="form.monto_mano_obra" :disabled="esFinalizada" />
+            <InputMonto v-model="form.monto_mano_obra" :disabled="esFinalizada" />
             <small v-if="esFinalizada" class="text-muted">Los importes de una OT finalizada se cargan desde Facturación.</small>
           </div>
 
           <template v-if="form.es_garantia === 1">
             <div class="form-group" style="border-left: 3px solid var(--warning); padding-left: 10px;">
               <label style="color: var(--warning);">Repuestos en Garantía ($)</label>
-              <input type="number" step="0.01" min="0" v-model="form.monto_repuestos_garantia" :disabled="esFinalizada" />
+              <InputMonto v-model="form.monto_repuestos_garantia" :disabled="esFinalizada" />
             </div>
             <div class="form-group" style="border-left: 3px solid var(--warning); padding-left: 10px;">
               <label style="color: var(--warning);">Mano Obra Garantía ($)</label>
-              <input type="number" step="0.01" min="0" v-model="form.monto_mano_obra_garantia" :disabled="esFinalizada" />
+              <InputMonto v-model="form.monto_mano_obra_garantia" :disabled="esFinalizada" />
             </div>
           </template>
 
@@ -131,6 +131,7 @@
 </template>
 
 <script setup>
+import InputMonto from '../common/InputMonto.vue'
 import { utcAInputLocal, fechaParaGuardar } from '../../utils/fechas'
 import { ref, computed, onMounted } from 'vue'
 import { useModulos } from '../../composables/useModulos'

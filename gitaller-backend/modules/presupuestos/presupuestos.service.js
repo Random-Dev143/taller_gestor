@@ -15,7 +15,7 @@ const fail = (status, message) => Object.assign(new Error(message), { status });
 const txt = (v) => (v === undefined || v === null) ? '' : String(v).trim();
 const nombreUsuario = (u) => (u && (u.nombre_completo || u.email)) || '';
 const redondear = (n) => Math.round((Number(n) + Number.EPSILON) * 100) / 100;
-const num = (v) => Number(String(v ?? '').replace(',', '.'));
+const { aNumeroOCero: num } = require('../../utils/numero');   // entiende «1.690.041,6» y «10000.20»
 const hoyAR = () => new Date(Date.now() - 3 * 3600 * 1000).toISOString().slice(0, 10);
 const esFecha = (s) => /^\d{4}-\d{2}-\d{2}$/.test(s) && !Number.isNaN(Date.parse(s));
 const sumarDias = (fecha, dias) => { const d = new Date(`${fecha}T00:00:00Z`); d.setUTCDate(d.getUTCDate() + dias); return d.toISOString().slice(0, 10); };
