@@ -1,6 +1,6 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
-    <div class="modal-content dot" role="dialog" aria-modal="true">
+    <div class="modal-content ficha-ot" role="dialog" aria-modal="true">
       <button type="button" class="close-btn" @click="$emit('close')" aria-label="Cerrar">&times;</button>
       <h2>Datos y documentos · OT {{ ot }}</h2>
       <div v-if="cargando" class="loading-state"><div class="spinner"></div>Cargando...</div>
@@ -228,11 +228,11 @@ onMounted(cargar)
 </script>
 
 <style scoped>
-.dot { max-width: 980px; width: 96vw; max-height: 92vh; overflow-y: auto; }
-.dot h3 { margin: 16px 0 6px; font-size: 1rem; }
-.dot h3 small { font-weight: 400; color: var(--muted); font-size: .78rem; }
+.ficha-ot { max-width: 980px; width: 96vw; max-height: 92vh; overflow-y: auto; }
+.ficha-ot h3 { margin: 16px 0 6px; font-size: 1rem; }
+.ficha-ot h3 small { font-weight: 400; color: var(--muted); font-size: .78rem; }
 .dot__grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(190px, 1fr)); gap: 8px 12px; margin-bottom: 8px; }
-.dot label { display: flex; flex-direction: column; gap: 3px; font-size: .82rem; font-weight: 600; }
+.ficha-ot label { display: flex; flex-direction: column; gap: 3px; font-size: .82rem; font-weight: 600; }
 .dot__check { flex-direction: row !important; align-items: center; gap: 6px !important; font-weight: 500 !important; }
 .dot__ancho { margin: 6px 0; }
 .dot__tabla { width: 100%; border-collapse: collapse; font-size: .82rem; }
