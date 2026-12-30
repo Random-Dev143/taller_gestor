@@ -93,6 +93,7 @@
 
     <ModalAsignar v-if="asignando" :ot="asignando.ot" :mecanicos="mecanicos" :mecanico-inicial="asignando.legajo" @close="asignando = null" @confirm="confirmarAsignacion" />
     <ModalDetalleOT v-if="otAbierta" :ot-id="String(otAbierta)" :es-jefe="true" @close="cerrarDetalle" />
+    <ModalDatosOT v-if="fichaIncompleta" :ot="fichaIncompleta" @close="fichaIncompleta = ''; cargar()" />
   </div>
 </template>
 
@@ -105,6 +106,7 @@ import { useToast, errMsg } from '../composables/useToast'
 import AppIcon from '../components/common/AppIcon.vue'
 import ModalAsignar from '../components/jefe/ModalAsignar.vue'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import ModalDatosOT from '../components/asesor/ModalDatosOT.vue'
 import { armarLineaTiempo, colorOt } from '../utils/lineaTiempo.js'
 import { hoyIso } from '../utils/esperas.js'
 import { textoEstado, hora, duracion, horasTxt, contarEstados } from '../utils/equipoTaller.js'
@@ -186,6 +188,7 @@ const confirmarAsignacion = async (d) => {
   } catch (err) { toast.error(errMsg(err)) }
 }
 
+const fichaIncompleta = ref('')
 const controlar = async (o) => {
   if (!confirm(`¿Confirmar finalización de la OT ${o.ot}?`)) return
   controlando.value = o.ot
@@ -193,7 +196,10 @@ const controlar = async (o) => {
     await fetchJSON(`/ordenes/${o.ot}/controlar`, { method: 'POST', body: JSON.stringify({ jefe_legajo: legajoJefe() || prompt('Ingresá tu legajo para firmar el control:') || '' }) })
     toast.success(`OT ${o.ot} controlada`)
     cargar()
-  } catch (err) { toast.error(errMsg(err)) } finally { controlando.value = '' }
+  } catch (err) {
+    toast.error(errMsg(err))
+    if (err && Array.isArray(err.faltantes) && err.faltantes.length) fichaIncompleta.value = String(o.ot)
+  } finally { controlando.value = '' }
 }
 const cerrarDetalle = () => { otAbierta.value = null; cargar() }
 

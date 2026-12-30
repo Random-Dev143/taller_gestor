@@ -80,6 +80,7 @@
 </template>
 
 <script setup>
+import { urlConSesion } from '../../utils/firmasUrl.js'
 import { ref, onMounted } from 'vue'
 import BotonExportar from '../common/BotonExportar.vue'
 import ModalAusenciaPersonal from './ModalAusenciaPersonal.vue'
@@ -105,7 +106,7 @@ const formBase = { legajo: '', nombre: '', rol: 'mecanico' }
 const form = ref({ ...formBase })
 
 // Calcula la URL absoluta para la imagen de la firma (quita el '/api' y apunta a la raíz del server)
-const getFirmaUrl = (path) => `${API_BASE.replace('/api', '')}${path}`
+const getFirmaUrl = (path) => urlConSesion(API_BASE.replace('/api', ''), path, localStorage.getItem('gitaller_token'))
 
 const cargarLegajos = async () => {
   loading.value = true

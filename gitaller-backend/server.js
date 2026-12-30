@@ -134,7 +134,21 @@ const corsOptions = {
 app.use(cors(corsOptions));
 
 // ─── ARCHIVOS ESTÁTICOS ───────────────────────────────────────────
-app.use('/firmas', express.static(FIRMAS_DIR));
+// El logo del taller es público (lo muestra la pantalla de ingreso). Las firmas de los legajos pide sesión: como una etiqueta <img>
+// no puede mandar el encabezado Authorization, el frontend agrega el token en ?t= (solo para esta carpeta).
+app.use('/firmas', async (req, res, next) => {
+    if (/^\/logo_taller[^/]*$/i.test(req.path)) return next();
+    try {
+        const jwt = require('jsonwebtoken');
+        const { obtenerUsuarioConPermisos, JWT_SECRET, extraerToken } = require('./middlewares/auth');
+        const token = extraerToken(req) || (typeof req.query.t === 'string' ? req.query.t : '');
+        if (!token) return res.status(401).end();
+        const usuario = await obtenerUsuarioConPermisos(jwt.verify(token, JWT_SECRET).id);
+        if (!usuario || usuario.estado !== 'aprobado') return res.status(401).end();
+        res.set('Cache-Control', 'private, max-age=300');
+        return next();
+    } catch (_) { return res.status(401).end(); }
+}, express.static(FIRMAS_DIR));
 // (El frontend/dist se registra MÁS ABAJO, después de todas las rutas
 // /api — ver comentario junto a sincronizarDist(). Si se registra acá
 // arriba, su catch-all intercepta también las peticiones GET a /api/*
@@ -155,6 +169,11 @@ app.get('/status', (req, res) => {
     app.use('/api', require('./modules/tablero/tablero.service').alFinalizarCambio);   // el tablero se pone al día tras cada cambio
     app.use('/api/cumplimiento', require('./modules/auditoria/cumplimiento.routes'));
 }
+app.use('/api/auth/register', rateLimit({
+    windowMs: 60 * 60 * 1000, max: 10, standardHeaders: true, legacyHeaders: false,
+    message: { error: 'Se hicieron demasiados registros desde este equipo. Probá más tarde.' },
+    skip: () => process.env.NODE_ENV === 'test',
+}));
 app.use('/api/auth', require('./routes/auth'));
 app.use('/api/tablero', require('./modules/tablero/tablero.routes'));
 app.use('/api/finanzas', require('./modules/finanzas/finanzas.routes'));

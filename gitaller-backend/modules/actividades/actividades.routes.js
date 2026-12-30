@@ -3,6 +3,9 @@ const router = express.Router();
 const actividadesService = require('./actividades.service');
 const { requireAuth } = require('../../middlewares/auth');
 const { exigirIdentidad } = require('../auditoria/identidad');
+const { exigir } = require('../../middlewares/permisos');
+// Armar, corregir o borrar tareas y tiempos de cualquier OT es del jefe o de quien edita OT; el mecánico solo opera las suyas (estado, informe, tiempos propios).
+const gestiona = exigir('tarea_gestionar_todas', 'ot_editar');
 
 function manejarError(error, res) {
     if (error.status) return res.status(error.status).json({ error: error.message });
@@ -14,13 +17,13 @@ router.get('/equipo', requireAuth(['tarea_gestionar_todas']), async (req, res) =
     res.json(await actividadesService.equipo());
 });
 
-router.post('/orden/:ot', async (req, res) => {
+router.post('/orden/:ot', gestiona, async (req, res) => {
     try {
         res.json(await actividadesService.asignarAOrden(req.params.ot, req.body));
     } catch (error) { manejarError(error, res); }
 });
 
-router.put('/tiempos/:id', async (req, res) => {
+router.put('/tiempos/:id', gestiona, async (req, res) => {
     res.json(await actividadesService.corregirTiempo(req.params.id, req.body));
 });
 
@@ -32,7 +35,7 @@ router.post('/:id/estado', exigirIdentidad('legajo_mecanico'), async (req, res) 
     } catch (error) { manejarError(error, res); }
 });
 
-router.post('/:id/cerrar-jefe', async (req, res) => {
+router.post('/:id/cerrar-jefe', gestiona, async (req, res) => {
     res.json(await actividadesService.cerrarPorJefe(req.params.id));
 });
 
@@ -42,7 +45,7 @@ router.post('/:id/informe', exigirIdentidad('legajo_mecanico'), async (req, res)
     } catch (error) { manejarError(error, res); }
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', gestiona, async (req, res) => {
     res.json(await actividadesService.eliminar(req.params.id));
 });
 
@@ -62,11 +65,11 @@ router.post('/:id/tiempos', exigirIdentidad('legajo_mecanico'), async (req, res)
     } catch (error) { manejarError(error, res); }
 });
 
-router.delete('/tiempos/:id', async (req, res) => {
+router.delete('/tiempos/:id', gestiona, async (req, res) => {
     res.json(await actividadesService.eliminarTiempo(req.params.id));
 });
 
-router.put('/:id', async (req, res) => {
+router.put('/:id', gestiona, async (req, res) => {
     res.json(await actividadesService.actualizar(req.params.id, req.body));
 });
 

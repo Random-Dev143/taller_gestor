@@ -30,7 +30,20 @@ function errorHandler(err, req, res, next) {
     // observable para el frontend, que ya sabe manejar cualquier status).
     const status = err.status || err.statusCode || 500;
 
-    res.status(status).json({ error: err.message || 'Error interno del servidor' });
+    // Los datos estructurados que algunas reglas devuelven junto al mensaje (lo que falta completar, que hace falta una causa,
+    // que la OT está sellada) llegan al frontend para que pueda actuar. Solo en errores del cliente (4xx).
+    const extra = {};
+    if (status < 500) {
+        for (const k of ['faltantes', 'requiere_causa', 'sellada', 'ot']) if (err[k] !== undefined) extra[k] = err[k];
+    }
+    // Un error interno de la base o del sistema de archivos no se le muestra al usuario (revela tablas, columnas y rutas):
+    // queda completo en el registro del backend y al cliente le llega un mensaje genérico.
+    const interno = /SQLITE|SQLITE_|constraint failed|no such (table|column)|syntax error|\bENOENT\b|\bEACCES\b|\bEPERM\b|[A-Za-z]:\\|\/home\/|node_modules/i;
+    const { puedeVerDetalle, MENSAJE_GENERAL } = require('../services/errores');
+    const mensaje = status >= 500 && interno.test(String(err.message || '')) && !puedeVerDetalle(req)
+        ? MENSAJE_GENERAL
+        : (err.message || 'Error interno del servidor');
+    res.status(status).json({ error: mensaje, ...extra });
 }
 
 module.exports = errorHandler;

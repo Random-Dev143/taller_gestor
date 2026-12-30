@@ -44,3 +44,8 @@ export function cuerpoGuardado({ datos, unidad, garantia, operaciones, piezas, l
   }
   return cuerpo
 }
+
+// Filas de operación a partir de las tareas de la OT que tienen SRT y todavía no figuran en la ficha.
+export function filasDesdeTareas(tareas, llevaReclamo) {
+  return (tareas || []).map(t => ({ requerimiento: '', diagnostico: '', srt: t.srt, descripcion: t.descripcion || '', ut: t.ut, cargo: llevaReclamo ? 'G' : 'C', actividad_id: t.actividad_id }))
+}

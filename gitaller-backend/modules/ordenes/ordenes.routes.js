@@ -2,6 +2,9 @@ const express = require('express');
 const router = express.Router();
 const ordenesService = require('./ordenes.service');
 const { exigirIdentidad } = require('../auditoria/identidad');
+const { exigir } = require('../../middlewares/permisos');
+// El router se monta con «ver lista / crear / editar»: cada escritura exige además su permiso propio (antes cualquiera con «ver» podía crear, editar y finalizar OT).
+const puedeCrear = exigir('ot_crear'), puedeEditar = exigir('ot_editar'), puedeEstado = exigir('ot_cambiar_estado', 'ot_editar');
 
 router.get('/', async (req, res) => {
     res.json(await ordenesService.listar(req.query));
@@ -28,7 +31,7 @@ router.get('/:ot', async (req, res) => {
 });
 
 const finanzas = require('../finanzas/finanzas.service');
-router.post('/', async (req, res) => {
+router.post('/', puedeCrear, async (req, res) => {
     try {
         // Cliente bloqueado por deuda: solo lo atiende quien tiene permiso de gestionar bloqueos (el aviso por deuda no frena nada).
         await finanzas.exigirClienteHabilitado({ cliente_nombre: req.body?.cliente, patente: req.body?.patente }, req.usuario);
@@ -39,7 +42,7 @@ router.post('/', async (req, res) => {
     }
 });
 
-router.put('/:ot', async (req, res) => {
+router.put('/:ot', puedeEditar, async (req, res) => {
     try {
         res.json(await ordenesService.actualizar(req.params.ot, req.body));
     } catch (error) {
@@ -111,18 +114,18 @@ const cambiarEstadoHandler = async (req, res) => {
     res.json(r);
 };
 // Espera con fecha estimada: iniciar/corregir, reprogramar y aceptar que la situación cambió.
-router.post('/:ot/espera', conErrores((req) => esperas.iniciar(req.params.ot, req.body || {}, quienEs(req))));
-router.put('/:ot/espera', conErrores((req) => esperas.reprogramar(req.params.ot, req.body || {}, quienEs(req))));
-router.post('/:ot/espera/aceptar', conErrores((req) => esperas.aceptar(req.params.ot, quienEs(req))));
-router.put('/:ot/estado', cambiarEstadoHandler);
-router.post('/:ot/estado', cambiarEstadoHandler);
+router.post('/:ot/espera', puedeEstado, conErrores((req) => esperas.iniciar(req.params.ot, req.body || {}, quienEs(req))));
+router.put('/:ot/espera', puedeEstado, conErrores((req) => esperas.reprogramar(req.params.ot, req.body || {}, quienEs(req))));
+router.post('/:ot/espera/aceptar', puedeEstado, conErrores((req) => esperas.aceptar(req.params.ot, quienEs(req))));
+router.put('/:ot/estado', puedeEstado, cambiarEstadoHandler);
+router.post('/:ot/estado', puedeEstado, cambiarEstadoHandler);
 
 // Endpoint colaborativo para la causa de la OT
 router.put('/:ot/explicacion', async (req, res) => {
     res.json(await ordenesService.actualizarExplicacion(req.params.ot, req.body.causa));
 });
 
-router.post('/:ot/controlar', exigirIdentidad('jefe_legajo'), async (req, res) => {
+router.post('/:ot/controlar', exigir('ot_controlar'), exigirIdentidad('jefe_legajo'), async (req, res) => {
     res.json(await ordenesService.controlar(req.params.ot, req.body.jefe_legajo));
 });
 
@@ -176,7 +179,8 @@ router.put('/garantias/reclamos/:ot', async (req, res) => {
     res.json(await ordenesService.guardarReclamoGarantia(req.params.ot, req.body, quien));
 });
 
-router.put('/aportes/:id', async (req, res) => {
+// El viejo PUT sin reglas saltea el control de «una corrección por habilitación»: solo el jefe.
+router.put('/aportes/:id', exigir('tarea_gestionar_todas'), async (req, res) => {
     res.json(await ordenesService.actualizarAporte(req.params.id, req.body));
 });
 

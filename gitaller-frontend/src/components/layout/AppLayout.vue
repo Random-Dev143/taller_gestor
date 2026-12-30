@@ -72,6 +72,10 @@
         </button>
       </header>
 
+      <div v-if="authStore.usuario && authStore.usuario.clave_por_defecto" class="aviso-clave" role="alert">
+        <strong>El administrador todavía tiene la contraseña de fábrica.</strong> Cualquiera que conozca el sistema puede entrar con ella.
+        <router-link to="/admin/configuracion">Cambiarla ahora</router-link>
+      </div>
       <main class="content">
         <router-view :key="$route.path" />
       </main>
@@ -325,6 +329,8 @@ onBeforeUnmount(() => { if (pararCambios) pararCambios(); document.removeEventLi
 .top__btn, .top__burger { display: inline-flex; align-items: center; justify-content: center; width: 36px; height: 36px; border: none; border-radius: 8px; background: transparent; color: var(--text-soft); cursor: pointer; font-size: 1.15rem; }
 .top__btn:hover, .top__burger:hover { background: var(--hover-row); color: var(--text); }
 .top__burger { display: none; }
+.aviso-clave { background: #b91c1c; color: #fff; padding: 8px var(--gutter); font-size: .9rem; display: flex; gap: 10px; flex-wrap: wrap; align-items: center; }
+.aviso-clave a { color: #fff; text-decoration: underline; font-weight: 600; }
 .content { padding: 24px var(--gutter) 56px; max-width: 1480px; width: 100%; margin: 0 auto; }
 
 /* ── Pantallas chicas: la barra lateral pasa a ser un panel deslizable ── */

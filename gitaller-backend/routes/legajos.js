@@ -5,6 +5,10 @@ const upload = require('../middlewares/upload');
 const { requireAuth } = require('../middlewares/auth');
 const ausencias = require('../services/ausencias.service');
 
+const { exigir } = require('../middlewares/permisos');
+// El router se monta con «ver legajos»: dar de alta, borrar, subir firmas y cargar excepciones exigen «gestionar legajos» (el jefe también carga excepciones).
+const gestiona = exigir('legajo_gestionar');
+const gestionaExcepciones = exigir('legajo_gestionar', 'tarea_gestionar_todas', 'ausencia_justificar');
 const PUEDE_AUSENCIAS = requireAuth(['ausencia_justificar', 'legajo_gestionar']);
 
 router.get('/', async (req, res) => {
@@ -22,7 +26,7 @@ router.get('/:legajo', async (req, res) => {
     res.json(row);
 });
 
-router.post('/', async (req, res) => {
+router.post('/', gestiona, async (req, res) => {
     const { legajo, nombre, rol } = req.body;
     if (!legajo || !nombre || !rol) return res.status(400).json({ error: 'Faltan datos' });
     if (!/^[a-zA-Z0-9_-]+$/.test(legajo)) {
@@ -32,14 +36,14 @@ router.post('/', async (req, res) => {
     res.json({ status: 'Legajo creado', legajo });
 });
 
-router.post('/:legajo/firma', upload.single('firma'), async (req, res) => {
+router.post('/:legajo/firma', gestiona, upload.single('firma'), async (req, res) => {
     if (!req.file) return res.status(400).json({ error: 'No se recibió archivo PNG' });
     const firma_path = `/firmas/${req.params.legajo}.png`;
     await run(`UPDATE legajos SET firma_path = ? WHERE legajo = ?`, [firma_path, req.params.legajo]);
     res.json({ status: 'Firma subida', firma_path });
 });
 
-router.delete('/:legajo', async (req, res) => {
+router.delete('/:legajo', gestiona, async (req, res) => {
     // Caso 2: el catch traduce el error de FK a un mensaje entendible, así
     // que se mantiene — pero relanzando en vez de armar la respuesta acá.
     try {
@@ -70,7 +74,7 @@ router.get('/:legajo/excepciones', async (req, res) => {
     res.json(await all(query, params));
 });
 
-router.post('/excepciones', async (req, res) => {
+router.post('/excepciones', gestionaExcepciones, async (req, res) => {
     const { legajo, fecha, motivo, horas_descontadas } = req.body;
     await run(
         `INSERT INTO excepciones_mecanicos (legajo, fecha, motivo, horas_descontadas) VALUES (?, ?, ?, ?)`,
@@ -79,7 +83,7 @@ router.post('/excepciones', async (req, res) => {
     res.json({ status: 'Excepción registrada' });
 });
 
-router.delete('/excepciones/:id', async (req, res) => {
+router.delete('/excepciones/:id', gestionaExcepciones, async (req, res) => {
     await run(`DELETE FROM excepciones_mecanicos WHERE id = ?`, [req.params.id]);
     res.json({ status: 'Excepción eliminada' });
 });

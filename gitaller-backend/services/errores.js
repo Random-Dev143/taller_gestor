@@ -22,6 +22,14 @@ function registrar(origen, req, e) {
     } catch (_) { /* el registro nunca debe romper la respuesta */ }
 }
 
+// El detalle técnico de un error interno (nombres de tablas, columnas, rutas) solo lo ve quien administra o audita el sistema;
+// el resto recibe un mensaje general. Siempre queda completo en el registro del backend.
+function puedeVerDetalle(req) {
+    const u = req && req.usuario;
+    return !!u && (String(u.rol_nombre || u.rol || '').toLowerCase() === 'admin' || (Array.isArray(u.permisos) && u.permisos.includes('auditoria_ver')));
+}
+const MENSAJE_GENERAL = 'Ocurrió un error interno. Quedó registrado en el sistema; avisá al administrador si se repite.';
+
 // Responde el 500 con el motivo ("Error interno del servidor: no such column…") y lo deja registrado.
 function responder500(res, origen, e, req) {
     console.error(`⚠️ ${origen}:`, e);
@@ -33,7 +41,8 @@ function responder500(res, origen, e, req) {
         const f = require('../db/migrator').estado.fallida;
         if (f) fondo = ` — La base no terminó de actualizarse: falló la migración ${f.id} (${String(f.mensaje).replace(/\s+/g, ' ').slice(0, 160)}).`;
     } catch (_) { /* sin dato */ }
+    if (!puedeVerDetalle(req)) return res.status(500).json({ error: MENSAJE_GENERAL });
     return res.status(500).json({ error: motivo ? `Error interno del servidor: ${motivo}${fondo}` : `Error interno del servidor.${fondo}` });
 }
 
-module.exports = { responder500, registrar, archivoLog };
+module.exports = { puedeVerDetalle, MENSAJE_GENERAL, responder500, registrar, archivoLog };

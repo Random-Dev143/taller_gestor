@@ -28,7 +28,7 @@ const extraerToken = (req) => {
 // cambios de permisos/rol se apliquen de inmediato, en el siguiente pedido.
 async function obtenerUsuarioConPermisos(usuarioId) {
     const usuario = await get(`
-        SELECT u.id, u.email, u.nombre_completo, u.rol_id, u.legajo, u.estado, r.nombre as rol_nombre
+        SELECT u.id, u.email, u.nombre_completo, u.rol_id, u.legajo, u.estado, u.sesion_desde, r.nombre as rol_nombre
         FROM usuarios u
         LEFT JOIN roles r ON u.rol_id = r.id
         WHERE u.id = ?
@@ -54,6 +54,11 @@ const requireAuth = (permisosRequeridos = []) => {
 
             const usuario = await obtenerUsuarioConPermisos(decoded.id);
             if (!usuario) return res.status(401).json({ error: 'Sesión inválida: el usuario ya no existe.' });
+
+            // Sesión cerrada o contraseña cambiada después de emitir este token: ya no sirve.
+            if (Number(usuario.sesion_desde) > 0 && Number(decoded.iat || 0) <= Number(usuario.sesion_desde)) {
+                return res.status(401).json({ error: 'Sesión inválida o expirada.' });
+            }
 
             if (usuario.estado !== 'aprobado') {
                 return res.status(403).json({ error: 'Su cuenta aún no ha sido aprobada o fue suspendida.' });

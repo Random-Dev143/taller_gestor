@@ -1,3 +1,4 @@
+import { urlConSesion } from '../utils/firmasUrl.js'
 import { useApi } from './useApi'
 import { useToast, errMsg } from './useToast'
 import { useConfigStore } from '../stores/useConfigStore'
@@ -99,7 +100,7 @@ export function usePdfGenerator() {
       let firmaMecanico = ''
       if (safeAportes.length > 0) {
         if (safeAportes[0].firma_path) {
-          firmaMecanico = `<img src="${API_BASE.replace('/api', '')}${safeAportes[0].firma_path}" style="max-height: 50px;">`
+          firmaMecanico = `<img src="${urlConSesion(API_BASE.replace('/api', ''), safeAportes[0].firma_path, localStorage.getItem('gitaller_token'))}" style="max-height: 50px;">`
         } else {
           firmaMecanico = `<span style="font-family: monospace; font-size: 14px;">${safeAportes[0].nombre || safeAportes[0].legajo}</span>`
         }
@@ -108,7 +109,7 @@ export function usePdfGenerator() {
       let firmaJefe = ''
       if (orden.controlada && jefe) {
         if (jefe.firma_path) {
-          firmaJefe = `<img src="${API_BASE.replace('/api', '')}${jefe.firma_path}" style="max-height: 50px;">`
+          firmaJefe = `<img src="${urlConSesion(API_BASE.replace('/api', ''), jefe.firma_path, localStorage.getItem('gitaller_token'))}" style="max-height: 50px;">`
         } else {
           firmaJefe = `<span style="font-family: monospace; font-size: 14px;">${jefe.nombre || jefe.legajo}</span>`
         }

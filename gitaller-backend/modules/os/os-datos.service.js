@@ -62,6 +62,18 @@ async function operacionesDe(ot, { conBajas = false } = {}) {
     return all(`SELECT * FROM os_operaciones WHERE ot = ? ${conBajas ? '' : 'AND baja = 0'} ORDER BY orden, id`, [ot]);
 }
 
+// Tareas de la OT (las que se le asignan a los mecánicos) con operación SRT que todavía no figuran en las operaciones de la ficha.
+// Se ofrecen para traerlas con un clic y, mientras tanto, cuentan como operaciones al revisar lo que falta.
+async function tareasConSrt(ot, ops) {
+    const vinculadas = new Set((ops || []).filter(x => !x.baja && x.actividad_id).map(x => x.actividad_id));
+    const cargadas = new Set((ops || []).filter(x => !x.baja && x.srt).map(x => String(x.srt).replace(/\D/g, '')));
+    const filas = await all(`SELECT a.id AS actividad_id, a.descripcion, s.codigo AS srt, s.descripcion AS srt_descripcion, s.ut
+                             FROM actividades a JOIN srt_operaciones s ON s.id = a.srt_id
+                             WHERE a.ot = ? AND COALESCE(a.es_rutina, 0) = 0 ORDER BY a.id`, [ot]);
+    return filas.filter(a => !vinculadas.has(a.actividad_id) && !cargadas.has(String(a.srt).replace(/\D/g, '')))
+        .map(a => ({ actividad_id: a.actividad_id, srt: formatoSrt(a.srt), descripcion: a.srt_descripcion || a.descripcion || '', ut: Number(a.ut) || 0 }));
+}
+
 async function ver(ot) {
     const o = await exigirOt(ot);
     const datos = (await get(`SELECT * FROM os_datos WHERE ot = ?`, [ot])) || {};
@@ -69,6 +81,7 @@ async function ver(ot) {
     const unidad = await get(`SELECT u.patente, u.unidad, u.chasis, u.fecha_entrega, u.inicio_garantia, c.nombre AS cliente FROM unidades u LEFT JOIN clientes c ON c.id = u.cliente_id WHERE u.patente = ?`, [o.patente]);
     const ud = (await get(`SELECT * FROM unidades_datos WHERE patente = ?`, [o.patente])) || {};
     const ops = await operacionesDe(ot, { conBajas: true });
+    const tareasSrt = await tareasConSrt(ot, ops);
     const garantia = (await get(`SELECT * FROM garantia_datos WHERE ot = ?`, [ot])) || {};
     const piezas = await all(`SELECT c.id AS ot_cargo_id, c.np_referencia, c.descripcion_cargo, c.cantidad_entregada AS cantidad, c.es_garantia,
                                      COALESCE(g.es_causante, 0) AS es_causante, COALESCE(g.retirada_etiqueta, '') AS retirada_etiqueta,
@@ -83,7 +96,7 @@ async function ver(ot) {
         datos: { retorno: o.es_retrabajo ? 1 : 0, contrato_mantenimiento: 0, preorden: '', hora_prometida: null, hora_reprogramada: null, falla_cliente: '', fecha_falla: null,
             pmp_verificado: null, pmp_referencia: '', costo_estimado_modo: 'a_presupuestar', costo_estimado_monto: null, presupuesto_nro: '', km_salida: null, prueba_ruta: 0, ...datos },
         unidad: { ...(unidad || {}), van: ud.van || '', concesionario_vendedor: ud.concesionario_vendedor || '', motor: ud.motor || '', anio_tipo: ud.anio_tipo || '', fin_garantia: ud.fin_garantia || null },
-        operaciones: ops, garantia, piezas, impresiones, revision: await revisionDe(ot)
+        operaciones: ops, tareas_srt: tareasSrt, garantia, piezas, impresiones, revision: await revisionDe(ot)
     };
     r.faltantes = await faltantes(ot, r);
     r.plazos = r.lleva_reclamo ? await plazosSrv.calcularUna(ot) : null;
@@ -99,7 +112,7 @@ async function faltantes(ot, vista = null) {
     if (!v.datos.fecha_falla) f.push('La fecha de la falla.');
     if (!(Number(v.orden.kilometraje) > 0) && !(Number(v.orden.horas_motor) > 0)) f.push('Los kilómetros o las horas motor de la unidad.');
     if (!(v.unidad.chasis || '').trim()) f.push('El chasis (VIN) de la unidad.');
-    const activas = v.operaciones.filter(o => !o.baja);
+    const activas = [...v.operaciones.filter(o => !o.baja), ...(v.tareas_srt || [])];
     if (!activas.length) f.push('Al menos una operación con su código SRT y sus UT.');
     else if (activas.some(o => !o.srt || !(Number(o.ut) > 0))) f.push('Todas las operaciones con código SRT (9 dígitos) y UT.');
     return f;

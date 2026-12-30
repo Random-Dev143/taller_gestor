@@ -68,6 +68,20 @@
       </section>
 
       <section class="form-section">
+        <h3>Falla informada <small>(obligatoria para cerrar garantías y PDI; se puede completar después en «Datos y documentos»)</small></h3>
+        <div class="form-grid">
+          <div class="form-group" style="grid-column: 1 / -1">
+            <label>Falla expresada por el cliente</label>
+            <textarea v-model="form.falla_cliente" rows="2" class="form-control" maxlength="1500" placeholder="Tal como la dijo el cliente"></textarea>
+          </div>
+          <div class="form-group">
+            <label>Fecha de la falla</label>
+            <input v-model="form.fecha_falla" type="date" class="form-control" />
+          </div>
+        </div>
+      </section>
+
+      <section class="form-section">
         <h3>Clasificación y tiempos</h3>
         <div class="form-grid">
           <div class="form-group">
@@ -177,7 +191,7 @@ const formatCurrency = (val) => new Intl.NumberFormat('es-AR', { style: 'currenc
 
 const formBase = {
   ot: '', patente: '', cliente: '', unidad: '', kilometraje: '', tipos_servicio: [], horas_motor: '',
-  asesor_legajo: '', fecha_apertura: '', tiempo_asignado_horas: 0,
+  asesor_legajo: '', fecha_apertura: '', falla_cliente: '', fecha_falla: '', tiempo_asignado_horas: 0,
   tiempo_facturado_horas: 0, es_garantia: 0, es_no_iveco: 0, es_retrabajo: 0, ot_retrabajo_origen: '',
   monto_repuestos: 0, monto_mano_obra: 0, monto_repuestos_garantia: 0, monto_mano_obra_garantia: 0
 }

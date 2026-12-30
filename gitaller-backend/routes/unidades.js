@@ -1,5 +1,9 @@
 const express = require('express');
 const router = express.Router();
+const { exigir } = require('../middlewares/permisos');
+// Se monta con «ver agenda»: escribir exige «gestionar agenda» (o los permisos de las pantallas que ya editan unidades).
+const escribe = exigir('agenda_gestionar', 'turno_gestionar', 'crm_gestionar', 'ot_crear', 'ot_editar');
+const borra = exigir('agenda_gestionar');
 const { run, all, get, withTransaction } = require('../config/database');
 const { limpiarCuit } = require('../modules/importacion/normalizacion');
 
@@ -120,7 +124,7 @@ router.get('/:patente', async (req, res) => {
     res.json(unidad);
 });
 
-router.post('/', async (req, res) => {
+router.post('/', escribe, async (req, res) => {
     const { patente, cliente, unidad, telefono, correo, contacto_nombre, contacto_apellido, chasis, cuit } = req.body;
     if (!patente || !cliente || !unidad) return res.status(400).json({ error: 'Faltan datos' });
     const cuitNuevo = validarCuit(cuit);
@@ -147,7 +151,7 @@ router.post('/', async (req, res) => {
 // - Si la patente nueva ya pertenece a OTRA unidad, se rechaza (no se fusionan unidades).
 // - Si la patente que llega es igual a la guardada, no se toca ni se "normaliza": hay
 //   datos viejos con formato distinto y no queremos disparar un renombre sin que nadie lo pida.
-router.put('/:id', async (req, res) => {
+router.put('/:id', escribe, async (req, res) => {
     const fallo = (status, mensaje) => { const e = new Error(mensaje); e.status = status; return e; };
     const texto = (v) => (v === undefined || v === null ? '' : String(v).trim());
     const { telefono, correo, contacto_nombre, contacto_apellido, chasis, cuit } = req.body;
@@ -194,7 +198,7 @@ router.put('/:id', async (req, res) => {
     res.json({ status: 'Unidad actualizada', patente: patenteNueva, patente_cambiada: patenteNueva !== actual.patente, ordenes_de_la_unidad: n });
 });
 
-router.delete('/:id', async (req, res) => {
+router.delete('/:id', borra, async (req, res) => {
     // Este catch NO es boilerplate: traduce un error técnico de SQLite en un
     // mensaje entendible para el usuario, así que se mantiene. La diferencia
     // con el código anterior es que ya no arma la respuesta HTTP a mano acá

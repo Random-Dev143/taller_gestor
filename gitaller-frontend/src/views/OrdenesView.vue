@@ -73,6 +73,7 @@
     </template>
 
     <ModalLegajoOT v-if="legajoOt" :ot="legajoOt" @close="legajoOt = null" />
+    <ModalDatosOT v-if="fichaIncompleta" :ot="fichaIncompleta" @close="fichaIncompleta = ''; cargarDatos()" />
     <ModalEspera v-if="esperaPendiente" :ot="esperaPendiente.ot" :tipo-inicial="esperaPendiente.tipo" @close="cancelarEspera" @confirm="confirmarEspera" />
     <ModalDetalleOT
       v-if="showModalDetalle"
@@ -111,6 +112,7 @@ import PanelGarantias from '../components/asesor/PanelGarantias.vue'
 import ModalEspera from '../components/common/ModalEspera.vue'
 import { tipoDeEstado, tipoEspera } from '../utils/esperas.js'
 import ModalDetalleOT from '../components/asesor/ModalDetalleOT.vue'
+import ModalDatosOT from '../components/asesor/ModalDatosOT.vue'
 import ModalEditarOT from '../components/asesor/ModalEditarOT.vue'
 import ModalLegajoOT from '../components/asesor/ModalLegajoOT.vue'
 import ModalAsignar from '../components/jefe/ModalAsignar.vue'
@@ -299,13 +301,17 @@ const confirmarEspera = async (datos) => {
 }
 const cancelarEspera = () => { esperaPendiente.value = null; cargarDatos() }   // vuelve a mostrar el estado real en el selector
 
+const fichaIncompleta = ref('')
 const controlarOT = async (ot) => {
   if (!confirm(`¿Confirmar finalización de la OT ${ot}?`)) return
   try {
     await fetchJSON(`/ordenes/${ot}/controlar`, { method: 'POST', body: JSON.stringify({ jefe_legajo: legajoJefe() }) })
     toast.success('OT controlada')
     cargarDatos()
-  } catch (err) { toast.error(errMsg(err)) }
+  } catch (err) {
+    toast.error(errMsg(err))
+    if (err && Array.isArray(err.faltantes) && err.faltantes.length) fichaIncompleta.value = String(ot)   // abre la ficha para completar lo que falta
+  }
 }
 
 const confirmarAsignacion = async (datos) => {

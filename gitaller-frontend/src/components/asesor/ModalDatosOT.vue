@@ -11,6 +11,7 @@
         <div v-if="v.lleva_reclamo" class="dot__garantia" :class="{ 'dot__garantia--falta': v.faltantes.length }">
           <strong>{{ v.faltantes.length ? 'Garantía / PDI: ficha incompleta. No se puede cerrar hasta cargar:' : 'Garantía / PDI: ficha completa.' }}</strong>
           <ul v-if="v.faltantes.length"><li v-for="f in v.faltantes" :key="f">{{ f }}</li></ul>
+          <p v-if="v.faltantes.length" class="sub">Se completa más abajo en esta misma ventana: «Falla expresada por el cliente», «Fecha de la falla», km u horas motor, chasis y las operaciones SRT (podés traerlas de las tareas del taller).</p>
         </div>
 
         <form @submit.prevent="guardar">
@@ -75,6 +76,7 @@
           </div>
           <div class="dot__acciones">
             <button type="button" class="btn btn-secondary btn-sm" @click="agregarOp">+ Operación</button>
+            <button v-if="pendientesTareas.length" type="button" class="btn btn-warning btn-sm" @click="traerTareas">Traer {{ pendientesTareas.length }} {{ pendientesTareas.length === 1 ? 'operación' : 'operaciones' }} SRT de las tareas del taller</button>
             <input v-model="qSrt" class="form-control dot__buscar" placeholder="Buscar en el catálogo SRT (código o palabra)" @input="buscarSrt" />
           </div>
           <ul v-if="resultadosSrt.length" class="dot__srt">
@@ -149,7 +151,7 @@ import { useToast, errMsg } from '../../composables/useToast'
 import { useDocumentosOT } from '../../composables/useDocumentosOT'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { useConfigStore } from '../../stores/useConfigStore'
-import { cuerpoGuardado, formularioDesde } from '../../utils/datosOT'
+import { cuerpoGuardado, formularioDesde, filasDesdeTareas } from '../../utils/datosOT'
 import { fechaPlazo } from '../../utils/plazosGarantia'
 
 // Fase 2: datos extendidos de la OT, operaciones (SRT · UT · cargo), unidad, anexo de garantía y los documentos imprimibles.
@@ -178,6 +180,8 @@ const cargar = async () => {
     error.value = ''
   } catch (e) { error.value = errMsg(e) } finally { cargando.value = false }
 }
+const pendientesTareas = computed(() => (v.value?.tareas_srt || []).filter(t => !ops.value.some(o => !o.baja && o.actividad_id === t.actividad_id)))
+const traerTareas = () => { ops.value.push(...filasDesdeTareas(pendientesTareas.value, !!v.value?.lleva_reclamo)); toast.info('Operaciones traídas. Revisalas y tocá Guardar.') }
 const agregarOp = () => { ops.value.push({ requerimiento: '', diagnostico: '', srt: '', descripcion: '', ut: '', cargo: v.value?.lleva_reclamo ? 'G' : 'C' }) }
 const quitarOp = (i) => {
   const o = ops.value[i]

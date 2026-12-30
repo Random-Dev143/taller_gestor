@@ -26,11 +26,11 @@
     },
     {
       "identifier": "fs:allow-write-file",
-      "allow": [{ "path": "$APPCACHE/**" }, { "path": "**" }]
+      "allow": [{ "path": "$APPCACHE/**" }, { "path": "$DOWNLOAD/**" }, { "path": "$DOCUMENT/**" }, { "path": "$DESKTOP/**" }]
     },
     {
       "identifier": "fs:allow-read-text-file",
-      "allow": [{ "path": "**" }]
+      "allow": [{ "path": "$DATA/GITaller/runtime-port.json" }]
     },
     "dialog:allow-save",
     "dialog:allow-open",

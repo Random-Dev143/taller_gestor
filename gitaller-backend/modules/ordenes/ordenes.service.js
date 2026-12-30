@@ -241,6 +241,10 @@ async function crear(body) {
         );
         await run(`INSERT INTO estados_historial (ot, estado, ts_desde) VALUES (?, 'En Espera', CURRENT_TIMESTAMP)`, [ot]);
         if (horasMotor) await run(`UPDATE ordenes SET horas_motor = ? WHERE ot = ?`, [horasMotor, ot]);
+        // La falla del cliente y su fecha pueden cargarse desde el alta (las OT sin turno no tienen otro origen para este dato).
+        const fallaCliente = String(body.falla_cliente || '').trim().slice(0, 1500);
+        const fechaFalla = /^\d{4}-\d{2}-\d{2}$/.test(String(body.fecha_falla || '')) ? body.fecha_falla : null;
+        if (fallaCliente || fechaFalla) await run(`INSERT OR IGNORE INTO os_datos (ot, falla_cliente, fecha_falla) VALUES (?,?,?)`, [ot, fallaCliente, fechaFalla]);
         if (listaTipos.length) await otTipos.guardar(ot, listaTipos);
         const preEntrega = listaTipos.find(t => tiposServicio.esPreEntrega(t));
         if (preEntrega) await proximoServicio.registrarPreEntrega(patente, fechaAperturaSegura, preEntrega);
