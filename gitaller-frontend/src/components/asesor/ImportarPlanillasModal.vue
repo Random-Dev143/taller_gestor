@@ -156,7 +156,7 @@ const etiqueta = (c) => ETIQUETAS[c] || c
 const archivosConError = computed(() => (imp.value?.resumen.archivos || []).filter(a => a.error))
 const formatFecha = (s) => {
   const d = new Date(String(s || '').replace(' ', 'T') + 'Z')
-  return isNaN(d) ? s : d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
+  return isNaN(d) ? s : d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
 }
 
 const pendientesDe = (id) => {

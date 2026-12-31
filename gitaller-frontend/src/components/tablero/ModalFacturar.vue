@@ -136,7 +136,7 @@ const permisos = computed(() => authStore.usuario?.permisos || [])
 const puedeFacturar = computed(() => permisos.value.includes('factura_cargar'))
 const estado = computed(() => estadoFacturacion(f.value))
 const puedeEntregarOt = computed(() => puedeEntregar(f.value) && (puedeFacturar.value || permisos.value.includes('tablero_gestionar')))
-const fechaHora = (s) => { if (!s) return ''; const d = new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z'); return d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) }
+const fechaHora = (s) => { if (!s) return ''; const d = new Date(s.includes('T') ? s : s.replace(' ', 'T') + 'Z'); return d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) }
 
 const cargar = async (avisar = false) => {
   try { f.value = await fetchJSON(`/tablero/facturas/${encodeURIComponent(props.ot)}`); error.value = ''; if (avisar) emit('cambio') } catch (e) { error.value = errMsg(e) } finally { cargando.value = false }

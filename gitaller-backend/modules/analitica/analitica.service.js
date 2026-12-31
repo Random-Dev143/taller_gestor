@@ -5,7 +5,7 @@
 // getFinanciero(), la misma función de los informes, para que el panel nunca
 // contradiga lo que muestra "Informes".
 //
-// Fechas: se guardan en UTC; los días calendario se calculan con 'localtime',
+// Fechas: se guardan en UTC; los días calendario se calculan con '-3 hours',
 // igual que en el resto de la app (ver FECHAS_Y_HORAS.md).
 
 const { all, get } = require('../../config/database');
@@ -29,7 +29,7 @@ const MONTOS = `(COALESCE(o.monto_repuestos,0) + COALESCE(o.monto_mano_obra,0) +
 //  PANEL DE INICIO ("qué está pasando hoy")
 // ═════════════════════════════════════════════════════════════════
 async function panel({ puedeFinanzas = false } = {}) {
-    const hoy = (await get(`SELECT date('now','localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now','-3 hours') AS d`)).d;
 
     // ── Taller ──
     const filasEstado = await all(
@@ -52,7 +52,7 @@ async function panel({ puedeFinanzas = false } = {}) {
 
     // ── Turnos de hoy ──
     const turnosHoy = await all(
-        `SELECT estado, COUNT(*) AS n FROM turnos WHERE date(fecha_hora,'localtime') = ? GROUP BY estado`, [hoy]);
+        `SELECT estado, COUNT(*) AS n FROM turnos WHERE date(fecha_hora,'-3 hours') = ? GROUP BY estado`, [hoy]);
     const th = { total: 0, confirmado: 0, sin_confirmar: 0, reprogramar: 0, ot_creada: 0, cancelado: 0, no_asistio: 0 };
     for (const f of turnosHoy) { th[f.estado] = f.n; th.total += f.n; }
     const cap = (await turnosService.capacidad({ desde: hoy, hasta: hoy })).dias[0] || {};
@@ -77,10 +77,10 @@ async function panel({ puedeFinanzas = false } = {}) {
     const lim = await require('../turnos/turnos.service').limitesDeAlerta();
     const confirmadosSinOt = await all(
         `SELECT id, fecha_hora, patente, unidad, cliente, tipo FROM turnos
-         WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora,'localtime') <= ?
+         WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora,'-3 hours') <= ?
          ORDER BY fecha_hora`, [lim.confirmados]);
     const turnosPorConfirmar = (await get(
-        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora,'localtime') BETWEEN ? AND ?`, [lim.hoy, lim.a_confirmar])).n;
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora,'-3 hours') BETWEEN ? AND ?`, [lim.hoy, lim.a_confirmar])).n;
 
     const presu = await get(
         `SELECT COUNT(*) AS n, COALESCE(SUM(d.monto),0) AS monto FROM ot_documentos d
@@ -97,7 +97,7 @@ async function panel({ puedeFinanzas = false } = {}) {
     const faltaFacturar = (await get(
         `SELECT COUNT(*) AS n FROM ordenes o
          WHERE ${OT_VIVA} AND o.estado_actual = 'Finalizada' AND ${MONTOS} = 0
-           AND date(o.fecha_cierre,'localtime') >= date('now','localtime','-${DIAS_FALTA_FACTURAR} day')`)).n;
+           AND date(o.fecha_cierre,'-3 hours') >= date('now','-3 hours','-${DIAS_FALTA_FACTURAR} day')`)).n;
     const descuentosPendientes = (await get(`SELECT COUNT(*) AS n FROM ordenes WHERE COALESCE(anulada,0) = 0 AND descuento_estado = 'pendiente'`)).n;
 
     const resultado = {
@@ -159,7 +159,7 @@ async function panel({ puedeFinanzas = false } = {}) {
 //  ANÁLISIS CRUZADO: TURNOS → OT → PRESUPUESTO → FACTURACIÓN
 // ═════════════════════════════════════════════════════════════════
 async function rangoDe({ desde, hasta } = {}) {
-    const hoy = (await get(`SELECT date('now','localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now','-3 hours') AS d`)).d;
     const h = fechaValida(hasta) ? hasta : hoy;
     const d = fechaValida(desde) ? desde : (await get(`SELECT date(?, '-29 day') AS d`, [h])).d;
     if (d > h) throw fail(400, 'La fecha "desde" no puede ser posterior a "hasta".');
@@ -169,7 +169,7 @@ async function rangoDe({ desde, hasta } = {}) {
 
 async function turnosPresupuestos(query = {}) {
     const { desde, hasta, hoy } = await rangoDe(query);
-    const enRango = `date(t.fecha_hora,'localtime') BETWEEN ? AND ?`;
+    const enRango = `date(t.fecha_hora,'-3 hours') BETWEEN ? AND ?`;
     const p = [desde, hasta];
 
     // ── Embudo ──
@@ -204,7 +204,7 @@ async function turnosPresupuestos(query = {}) {
     // ── Asistencia: sobre turnos ya vencidos (antes de hoy) y no cancelados ni reprogramados ──
     const v = await get(
         `SELECT COUNT(*) AS vencidos, SUM(CASE WHEN t.estado = 'ot_creada' THEN 1 ELSE 0 END) AS llegaron
-         FROM turnos t WHERE ${enRango} AND date(t.fecha_hora,'localtime') < ? AND t.estado NOT IN ('cancelado','reprogramar')`, [...p, hoy]);
+         FROM turnos t WHERE ${enRango} AND date(t.fecha_hora,'-3 hours') < ? AND t.estado NOT IN ('cancelado','reprogramar')`, [...p, hoy]);
     const asistencia = {
         vencidos: v.vencidos || 0,
         llegaron: v.llegaron || 0,
@@ -219,7 +219,7 @@ async function turnosPresupuestos(query = {}) {
     // ── Por día de la semana y por tipo ──
     const DIAS = ['Dom', 'Lun', 'Mar', 'Mié', 'Jue', 'Vie', 'Sáb'];
     const filasDia = await all(
-        `SELECT CAST(strftime('%w', t.fecha_hora, 'localtime') AS INTEGER) AS dow,
+        `SELECT CAST(strftime('%w', t.fecha_hora, '-3 hours') AS INTEGER) AS dow,
                 COUNT(*) AS total, SUM(CASE WHEN t.estado = 'ot_creada' THEN 1 ELSE 0 END) AS llegaron,
                 SUM(CASE WHEN t.estado = 'no_asistio' THEN 1 ELSE 0 END) AS no_asistio
          FROM turnos t WHERE ${enRango} AND t.estado != 'cancelado' GROUP BY dow`, p);
@@ -262,7 +262,7 @@ async function turnosPresupuestos(query = {}) {
                 SUM(CASE WHEN EXISTS (SELECT 1 FROM turnos t WHERE t.ot = o.ot) THEN 1 ELSE 0 END) AS con_turno,
                 SUM(CASE WHEN COALESCE(o.es_retrabajo,0) = 1 THEN 1 ELSE 0 END) AS retrabajos,
                 SUM(CASE WHEN o.es_garantia = 1 THEN 1 ELSE 0 END) AS garantias
-         FROM ordenes o WHERE ${OT_VIVA} AND date(o.fecha_apertura,'localtime') BETWEEN ? AND ?`, p);
+         FROM ordenes o WHERE ${OT_VIVA} AND date(o.fecha_apertura,'-3 hours') BETWEEN ? AND ?`, p);
     const origen_ots = {
         total: org.total || 0, con_turno: org.con_turno || 0, mostrador: (org.total || 0) - (org.con_turno || 0),
         pct_con_turno: pct(org.con_turno || 0, org.total || 0),
@@ -271,7 +271,7 @@ async function turnosPresupuestos(query = {}) {
     };
 
     // ── Presupuestos (por fecha de carga) ──
-    const enRangoDoc = `d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND date(d.subido_en,'localtime') BETWEEN ? AND ?`;
+    const enRangoDoc = `d.tipo = 'presupuesto' AND d.borrado_en IS NULL AND date(d.subido_en,'-3 hours') BETWEEN ? AND ?`;
     const pr = await get(
         `SELECT COUNT(*) AS cantidad, COALESCE(SUM(d.monto),0) AS monto,
                 SUM(CASE WHEN d.es_revision = 1 THEN 1 ELSE 0 END) AS revisiones,

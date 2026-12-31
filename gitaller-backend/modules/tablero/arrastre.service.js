@@ -12,7 +12,7 @@ const hoyAr = async () => (await get(`SELECT date('now', '-3 hours') AS d`)).d;
 // Entregadas, finalizadas, sin factura cargada, cerradas hasta la fecha de corte (inclusive) y todavía no marcadas.
 const DONDE = `o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'
     AND f.entregada_en IS NOT NULL AND COALESCE(f.factura_nro, '') = ''
-    AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime') <= ?
+    AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours') <= ?
     AND NOT EXISTS (SELECT 1 FROM ot_arrastre a WHERE a.ot = o.ot)`;
 const DESDE = `FROM ordenes o LEFT JOIN ot_facturacion f ON f.ot = o.ot`;
 
@@ -30,7 +30,7 @@ async function resumen() {
 
 async function vista(hasta) {
     const h = await validarFecha(hasta);
-    const filas = await all(`SELECT o.ot, o.patente, date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime') AS fecha ${DESDE} WHERE ${DONDE} ORDER BY fecha, o.ot`, [h]);
+    const filas = await all(`SELECT o.ot, o.patente, date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours') AS fecha ${DESDE} WHERE ${DONDE} ORDER BY fecha, o.ot`, [h]);
     return { hasta: h, total: filas.length, desde: filas.length ? filas[0].fecha : null, ejemplos: filas.slice(0, 8), ya_marcadas: (await resumen()).total };
 }
 

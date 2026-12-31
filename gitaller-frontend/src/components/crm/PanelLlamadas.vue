@@ -144,7 +144,7 @@ const columnasExport = [
   { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Teléfono', v: 'telefono' }, { t: 'Detalle', v: (i) => detalle(i) },
   { t: 'Intentos', v: 'intentos', tipo: 'entero' }, { t: 'Atrasada', v: (i) => (i.vencido ? 'Sí' : 'No') }
 ]
-const fechaHoraTurno = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '' }
+const fechaHoraTurno = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'short', day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' }) : '' }
 const NOMBRES = ['dom', 'lun', 'mar', 'mié', 'jue', 'vie', 'sáb']
 const nombreDia = (f) => { const d = new Date(+f.slice(0, 4), +f.slice(5, 7) - 1, +f.slice(8, 10), 12); return `${NOMBRES[d.getDay()]} ${f.slice(8, 10)}/${f.slice(5, 7)}` }
 const detalle = (it) => {

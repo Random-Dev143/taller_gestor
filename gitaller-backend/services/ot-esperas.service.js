@@ -17,16 +17,16 @@ const AVISO = { repuestos: 'Llegó el repuesto', terceros: 'Volvió el trabajo d
 
 const fail = (status, message) => Object.assign(new Error(message), { status });
 const fechaValida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
-const hoyLocal = async () => (await get(`SELECT date('now','localtime') AS d`)).d;
+const hoyLocal = async () => (await get(`SELECT date('now','-3 hours') AS d`)).d;
 
 // Fragmento SQL (alias `o` de ordenes): OT que NO ocupa mecánicos porque espera algo de afuera.
 const EN_ESPERA_EXTERNA = `(o.estado_actual IN ('Espera de Repuestos','Trabajos de Terceros')
     OR EXISTS (SELECT 1 FROM ot_esperas _e WHERE _e.ot = o.ot AND _e.hasta IS NULL))`;
 
 const SELECT_ESPERA = `SELECT e.id, e.ot, e.tipo, e.fecha_estimada, e.nota, e.desde, e.creado_por,
-        (e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','localtime')) AS vencida,
+        (e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','-3 hours')) AS vencida,
         CASE WHEN e.fecha_estimada IS NULL THEN NULL
-             ELSE CAST(julianday(e.fecha_estimada) - julianday(date('now','localtime')) AS INTEGER) END AS dias_restantes`;
+             ELSE CAST(julianday(e.fecha_estimada) - julianday(date('now','-3 hours')) AS INTEGER) END AS dias_restantes`;
 
 function decorar(e) {
     if (!e) return null;
@@ -111,7 +111,7 @@ async function aceptar(ot, quien = '') {
 async function listarVigentes({ soloVencidas = false, legajo = null } = {}) {
     const params = [];
     let extra = '';
-    if (soloVencidas) extra += ` AND e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','localtime')`;
+    if (soloVencidas) extra += ` AND e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','-3 hours')`;
     if (legajo) { extra += ` AND EXISTS (SELECT 1 FROM actividades a JOIN actividad_mecanicos am ON am.actividad_id = a.id WHERE a.ot = e.ot AND am.legajo_mecanico = ?)`; params.push(legajo); }
     const filas = await all(
         `${SELECT_ESPERA}, o.patente, u.unidad

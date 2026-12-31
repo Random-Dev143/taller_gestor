@@ -205,7 +205,7 @@ const fmtFechaReclamo = (d) => { if (!d) return '—'; const [a, m, dia] = d.spl
 const fmtFechaHora = (s) => {
   if (!s) return '—'
   const utc = s.includes('T') ? s : s.replace(' ', 'T') + 'Z'
-  return new Date(utc).toLocaleDateString('es-AR')
+  return new Date(utc).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
 }
 </script>
 

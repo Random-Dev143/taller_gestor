@@ -189,7 +189,7 @@ export async function armarDocumentoPDF(d) {
     doc.setFont('helvetica', 'bold'); doc.setFontSize(7); doc.setTextColor(...gris); doc.text('CONTROL DE CALIDAD Y ENTREGA', M + 2, y + 4); doc.text('RECEPCIÓN CONFORME DEL CLIENTE', M + 96, y + 4)
     doc.setFont('helvetica', 'normal'); doc.setFontSize(8); doc.setTextColor(0)
     doc.text([`Prueba de ruta: ${caja(d.datos.prueba_ruta)} realizada     Km salida: ${miles(d.km_salida) || '—'}`, `Controló: ${d.control.jefe || '—'}${d.control.fecha_cierre ? ` · ${fechaCorta(d.control.fecha_cierre.replace(' ', 'T'))}` : ''}`,
-      `Entrega al cliente: ${fechaCorta(d.entrega.replace(' ', 'T')) || '—'}`, `Factura N°: ${d.factura_nro || '____________'}`], M + 2, y + 10)
+      `Entrega al cliente: ${fechaCorta((d.entrega || '').replace(' ', 'T')) || '—'}`, `Factura N°: ${d.factura_nro || '____________'}`], M + 2, y + 10)
     doc.line(M + 100, y + 22, M + ANCHO - 8, y + 22); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('Firma, aclaración y DNI', M + 94 + (ANCHO - 94) / 2, y + 26, { align: 'center' })
     dibujarFirma(doc, d.firma, M + 94, y + 5, ANCHO - 94, 24)
     y += 35

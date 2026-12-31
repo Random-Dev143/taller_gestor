@@ -36,7 +36,7 @@ export function useExportar() {
     const doc = new jsPDF({ orientation: orientacionPara(hojas), unit: 'mm', format: 'a4' })
     const ancho = doc.internal.pageSize.getWidth()
     const taller = configStore.config?.nombre_taller || 'GITaller'
-    const generado = new Date().toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
+    const generado = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
 
     doc.setFontSize(15); doc.setFont('helvetica', 'bold'); doc.text(String(titulo || 'Informe'), 12, 16)
     doc.setFontSize(9); doc.setFont('helvetica', 'normal'); doc.setTextColor(90)

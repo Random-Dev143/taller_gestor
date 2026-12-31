@@ -53,7 +53,7 @@ const total = ref(0)
 const nota = ref('')
 const visor = ref(null)
 
-const cuando = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' }
+const cuando = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '' }
 
 // La imagen se pide con el token (un <img src> directo no lleva la sesión) y se muestra desde un blob.
 const traerBlob = async (id) => {

@@ -69,7 +69,7 @@ const toast = useToast()
 const { controlStock } = useModulos()
 const filas = ref([]); const cargando = ref(false); const q = ref(''); const nueva = ref(null); const detalle = ref(null); const proveedores = ref([])
 let timer = null
-const fecha = (s) => (s ? new Date((s.includes('T') ? s : s.replace(' ', 'T') + 'Z')).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '')
+const fecha = (s) => (s ? new Date((s.includes('T') ? s : s.replace(' ', 'T') + 'Z')).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '')
 const plata = (n) => new Intl.NumberFormat('es-AR', { style: 'currency', currency: 'ARS', minimumFractionDigits: 2 }).format(n || 0)
 const cols = [{ t: 'NP', v: 'np' }, { t: 'Descripción', v: 'descripcion' }, { t: 'Cantidad', v: 'cantidad', tipo: 'numero' }, { t: 'Costo', v: 'costo_total', tipo: 'moneda' }]
 const cargar = async () => {

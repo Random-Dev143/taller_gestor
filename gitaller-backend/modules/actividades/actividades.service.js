@@ -267,7 +267,7 @@ async function equipo() {
     const hoy = await all(`
         SELECT legajo_mecanico AS legajo, COALESCE(SUM((julianday(COALESCE(fin, CURRENT_TIMESTAMP)) - julianday(inicio)) * 24), 0) AS horas
         FROM tiempos_actividad
-        WHERE legajo_mecanico IS NOT NULL AND date(inicio, 'localtime') = date('now', 'localtime')
+        WHERE legajo_mecanico IS NOT NULL AND date(inicio, '-3 hours') = date('now', '-3 hours')
         GROUP BY legajo_mecanico`);
     const horasHoy = new Map(hoy.map(h => [h.legajo, Math.round(h.horas * 100) / 100]));
     const mecanicos = personas.map(p => {

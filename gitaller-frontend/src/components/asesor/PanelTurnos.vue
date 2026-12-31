@@ -238,7 +238,7 @@ const hasta = computed(() => hastaDe(desde.value))
 const turnos = ref([])
 const colsExport = [
   { t: 'Turno', v: (t) => t.codigo || t.id },
-  { t: 'Fecha y hora', v: (t) => { const d = parseUtc(t.fecha_hora); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' } },
+  { t: 'Fecha y hora', v: (t) => { const d = parseUtc(t.fecha_hora); return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '' } },
   { t: 'Patente', v: 'patente' }, { t: 'Unidad', v: 'unidad' }, { t: 'Cliente', v: 'cliente' }, { t: 'Tipo', v: 'tipo' }, { t: 'Estado', v: 'estado' },
   { t: 'Motivo', v: 'motivo' }, { t: 'Horas estimadas', v: 'horas_estimadas', tipo: 'numero' }, { t: 'Mecánico', v: 'mecanico_nombre' }, { t: 'OT', v: 'ot' }
 ]
@@ -292,9 +292,9 @@ const resumenCap = (c) => c && c.abierto
 const pctDe = (horas, c, previo = 0) => c.horas_disponibles > 0 ? Math.max(0, Math.min(100 - (previo / c.horas_disponibles) * 100, (horas / c.horas_disponibles) * 100)) : 0
 const redondear = (n) => Math.round((Number(n) || 0) * 10) / 10
 const nombreDia = (f) => new Date(`${f}T12:00:00`).toLocaleDateString('es-AR', { weekday: 'long', day: 'numeric', month: 'numeric' })
-const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
-const fechaLarga = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
-const fechaCorta = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '' }
+const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
+const fechaLarga = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', weekday: 'short', day: 'numeric', month: 'numeric', hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
+const fechaCorta = (v) => { const d = parseUtc(v); return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '' }
 const nombreEvento = (t) => ({
   creado: 'Turno programado', editado: 'Turno modificado', reprogramado: 'Turno reprogramado', llamado: 'Llamado al cliente',
   confirmado: 'Confirmado', sin_confirmar: 'Sin confirmar', reprogramar: 'Pidió reprogramar', cancelado: 'Cancelado',

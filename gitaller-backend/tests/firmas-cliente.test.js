@@ -15,6 +15,7 @@ beforeAll(async () => {
 });
 
 test('sin activar no se puede pedir la firma', async () => {
+    await put(A('/config'), { activo: false, pantallas: [] }, { token: admin });
     const r = await post(A(`/ot/${ot}/ingreso/solicitar`), {}, { token: admin });
     expect(r.status).toBe(409);
 });
@@ -85,4 +86,37 @@ test('varias pantallas: el pedido llega solo a la pantalla elegida', async () =>
     expect((await get(A('/pantalla/pendiente?pantalla=Oficina'), { token: admin })).data.solicitud.id).toBe(r.data.solicitud_id);
     await post(A(`/solicitudes/${r.data.solicitud_id}/cancelar`), {}, { token: admin });
     await put(A('/config'), { pantallas: [] }, { token: admin });
+});
+
+// Regenerar documentos: lo firmado no se borra y el nuevo cambia de nombre (en este archivo para no pisar la configuración de firmas de otros tests).
+describe('regenerar con firma', () => {
+    const fs = require('fs'), os = require('os'), path = require('path');
+    const { STATE_FILE } = require('./setup/globalSetup');
+    const base = () => JSON.parse(fs.readFileSync(STATE_FILE, 'utf8')).baseURL;
+    const OTR = `78${s}`;
+    const carpeta = fs.mkdtempSync(path.join(os.tmpdir(), 'gitaller-rgf-'));
+    const PDFB = (t) => Buffer.from(`%PDF-1.4\n%${t}\n`);
+    const regenerar = async (campos) => {
+        const fd = new FormData();
+        for (const [k, v] of Object.entries(campos)) fd.append(k, new Blob([v], { type: 'application/pdf' }), `${k}.pdf`);
+        const res = await fetch(`${base()}/api/ot-documentos/${OTR}/regenerar`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: fd });
+        return { status: res.status, data: await res.json().catch(() => ({})) };
+    };
+    test('un documento firmado no se borra y el nuevo cambia de nombre', async () => {
+        await put('/api/configuracion/documentos', { carpeta_documentos: carpeta }, { token: admin });
+        expect((await post('/api/ordenes', { ot: OTR, cliente: `CLI RGF ${s}`, patente: `RF${s}`, unidad: 'Daily', asesor_legajo: 'ADMIN', tipo_servicio: 'servicio_m3' }, { token: admin })).status).toBe(200);
+        await put(A('/config'), { activo: true, pantallas: [] }, { token: admin });
+        const sol = await post(A(`/ot/${OTR}/cierre/solicitar`), {}, { token: admin });
+        const f = await post(A(`/pantalla/${sol.data.solicitud_id}/firmar`), datosFirma, { token: admin });
+        expect(f.status).toBe(200);
+        const fd = new FormData(); fd.append('archivo', new Blob([PDFB('firmado')], { type: 'application/pdf' }), `Orden de cierre firmada - OT ${OTR}.pdf`);
+        expect((await fetch(`${base()}/api/firmas/pantalla/firma/${f.data.firma_id}/pdf`, { method: 'POST', headers: { Authorization: `Bearer ${admin}` }, body: fd })).status).toBe(200);
+        const r = await regenerar({ cierre: PDFB('nuevo2') });
+        expect(r.status).toBe(200);
+        expect(r.data.documentos[0].conservados_firmados).toBe(1);
+        const nombres = (await get(`/api/ot-documentos/${OTR}`, { token: admin })).data.filter(d => !d.borrado_en).map(d => d.nombre_original);
+        expect(nombres).toContain(`Orden de cierre firmada - OT ${OTR}.pdf`);
+        expect(nombres.some(n => /^Orden de cierre - OT .* \(regenerado .*\)\.pdf$/.test(n))).toBe(true);
+        await put('/api/configuracion/documentos', { carpeta_documentos: '' }, { token: admin });
+    });
 });

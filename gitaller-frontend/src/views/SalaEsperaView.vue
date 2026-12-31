@@ -130,18 +130,18 @@ const iniciarCarrusel = () => {
 const cargarSala = async () => {
   try {
     const data = await fetchJSON('/sala')
-    const hoy = new Date().toLocaleDateString('es-AR')
+    const hoy = new Date().toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
 
     ots.value = data.filter(ot => {
       if (ot.estado_actual !== 'Finalizada') return true
       if (ot.fecha_cierre) {
         const cierreUTC = new Date(ot.fecha_cierre.replace(' ', 'T') + 'Z')
-        return cierreUTC.toLocaleDateString('es-AR') === hoy
+        return cierreUTC.toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) === hoy
       }
       return false
     })
 
-    ultimaActualizacion.value = new Date().toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit' })
+    ultimaActualizacion.value = new Date().toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit' })
     calcularGrilla()
     iniciarCarrusel()
   } catch (error) { console.error('Error cargando sala:', error) }
@@ -190,7 +190,7 @@ const calcularFechaFinHabil = (horasRestantes) => {
     }
   }
   const diaStr = fecha.toLocaleDateString('es-AR', { day: '2-digit', month: '2-digit' })
-  const horaStr = fecha.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false })
+  const horaStr = fecha.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false })
   const hoy = new Date()
   const mañana = new Date(); mañana.setDate(mañana.getDate() + 1)
   if (fecha.toDateString() === hoy.toDateString()) return `Hoy a las ${horaStr} hs`

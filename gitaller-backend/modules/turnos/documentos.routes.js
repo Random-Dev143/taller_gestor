@@ -1,5 +1,6 @@
 'use strict';
 const express = require('express');
+const multer = require('multer');
 const router = express.Router();
 const { requireAuth } = require('../../middlewares/auth');
 const docs = require('./documentos.service');
@@ -72,6 +73,14 @@ router.get('/:ot', manejar(async (req, res) => {
     const veBorrados = (req.usuario.permisos || []).includes('ot_documento_borrar');
     const lista = await docs.listar(req.params.ot, { incluirBorrados: veBorrados });
     res.json(soloFotos(req) ? lista.filter(d => d.tipo === 'foto') : lista);
+}));
+
+// Regenerar los documentos del sistema (los arma la pantalla): reemplaza los de la carpeta, salvo los firmados.
+const camposRegenerar = multer({ storage: multer.memoryStorage(), limits: { fileSize: 15 * 1024 * 1024, files: 3 } })
+    .fields([{ name: 'ingreso', maxCount: 1 }, { name: 'cierre', maxCount: 1 }, { name: 'garantia', maxCount: 1 }]);
+router.post('/:ot/regenerar', requireAuth(['ot_documento_subir']), (req, res, next) => camposRegenerar(req, res, (e) => (e ? res.status(400).json({ error: e.message }) : next())), manejar(async (req, res) => {
+    if (!tiene(req, 'ot_documento_borrar')) return res.status(403).json({ error: 'Regenerar reemplaza documentos de la carpeta: hace falta el permiso para darlos de baja.' });
+    res.json(await docs.regenerar(req.params.ot, req.files, req.usuario));
 }));
 
 // Las fotos las puede subir quien tenga el permiso de fotos o el de documentos; el resto de los tipos, solo el de documentos.

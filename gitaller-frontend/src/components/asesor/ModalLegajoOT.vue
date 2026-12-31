@@ -84,6 +84,9 @@
           <p v-else class="sub">No tenés permiso para subir documentos.</p>
         </section>
 
+        <!-- Documentos del sistema: ver, imprimir, firmar, regenerar -->
+        <DocumentosSistemaOT v-if="legajo" :ot="ot" :docs="documentos" @cambio="recargarDocumentos" />
+
         <!-- Fotos de la OT (carpeta Fotos del legajo) -->
         <section v-if="legajo" class="bloque">
           <GaleriaFotosOT :ot="ot" :puede-subir="puedeSubirFotos" />
@@ -141,6 +144,7 @@ import { useAuthStore } from '../../stores/useAuthStore'
 import { parseUtc } from '../../utils/fechas'
 import { TIPOS_LEGAJO, etiquetaTipo } from '../../utils/tiposLegajo'
 import GaleriaFotosOT from '../common/GaleriaFotosOT.vue'
+import DocumentosSistemaOT from './DocumentosSistemaOT.vue'
 
 // Se abre por OT (legajo completo) o por turno todavía sin OT (solo presupuestos y documentos).
 const props = defineProps({ ot: { type: String, default: '' }, turnoId: { type: Number, default: null } })
@@ -170,7 +174,7 @@ const docsVisibles = computed(() => documentos.value.filter(d => d.tipo !== 'fot
 
 const fechaHora = (v) => {
   const d = parseUtc(v)
-  return d ? d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—'
+  return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '—'
 }
 const horasTxt = (h) => `${String(Math.round(h * 100) / 100).replace('.', ',')} h`
 const tipoTurno = (t) => ({ normal: 'normal', garantia: 'garantía', retrabajo: 'retrabajo' }[t] || t)

@@ -17,11 +17,11 @@ const sumarMes = (mes, n) => { const [a, m] = mes.split('-').map(Number); const 
 async function trabajos(desde, hasta) {
     const filas = await all(
         `SELECT o.ot, o.patente, COALESCE(c.nombre, '(sin cliente)') AS cliente,
-                date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime') AS cierre,
+                date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours') AS cierre,
                 EXISTS (SELECT 1 FROM ot_arrastre ar WHERE ar.ot = o.ot) AS arrastre
          FROM ordenes o LEFT JOIN unidades u ON u.patente = o.patente LEFT JOIN clientes c ON c.id = u.cliente_id
          WHERE o.ot != '0000' AND COALESCE(o.anulada, 0) = 0 AND o.estado_actual = 'Finalizada'
-           AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime') >= ? AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime') < ?
+           AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours') >= ? AND date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours') < ?
          ORDER BY cierre, o.ot`, [desde, hasta]);
     const montos = await desglose(filas.map(f => f.ot));
     return filas.map(f => { const m = montos.get(f.ot); return { ...f, arrastre: !!f.arrastre, cliente_monto: m ? m.total : 0, marca_monto: m ? m.garantia.total : 0 }; });
@@ -89,7 +89,7 @@ async function mensual(mesPedido) {
     const cierres = new Map();
     for (let i = 0; i < otsFm.length; i += 400) {
         const trozo = otsFm.slice(i, i + 400);
-        for (const r of await all(`SELECT ot, date(COALESCE(fecha_cierre, fecha_apertura), 'localtime') AS cierre FROM ordenes WHERE ot IN (${trozo.map(() => '?').join(',')})`, trozo)) cierres.set(r.ot, r.cierre);
+        for (const r of await all(`SELECT ot, date(COALESCE(fecha_cierre, fecha_apertura), '-3 hours') AS cierre FROM ordenes WHERE ot IN (${trozo.map(() => '?').join(',')})`, trozo)) cierres.set(r.ot, r.cierre);
     }
     const facturadoDe = (tipo) => {
         const r = { facturas: 0, monto: 0, de_trabajo_del_mes: 0, de_meses_anteriores: 0 };

@@ -231,7 +231,7 @@ const formatCurrency = (val) => new Intl.NumberFormat('es-AR', { style: 'currenc
 const formatearFechaAporte = (fechaStr) => {
   if (!fechaStr) return '';
   const utcStr = fechaStr.includes('T') ? fechaStr : fechaStr.replace(' ', 'T') + 'Z';
-  return new Date(utcStr).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' });
+  return new Date(utcStr).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' });
 }
 
 const cargarDatos = async () => {

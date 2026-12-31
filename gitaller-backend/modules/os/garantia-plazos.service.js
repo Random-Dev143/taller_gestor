@@ -57,14 +57,14 @@ function calcularPlazos(x, hoy, p = DEFECTOS) {
 
 // Datos de varias OT en pocas consultas.
 async function calcularVarios(ots) {
-    const hoy = (await get(`SELECT date('now', 'localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now', '-3 hours') AS d`)).d;
     const p = await parametros();
     const res = new Map();
     if (!ots.length) return res;
     const est = await reclamable.estados(ots);
     for (let i = 0; i < ots.length; i += 400) {
         const trozo = ots.slice(i, i + 400), q = trozo.map(() => '?').join(',');
-        const base = await all(`SELECT o.ot, date(o.fecha_cierre, 'localtime') AS cierre, gd.fecha_reparacion, gd.fecha_pago, gd.envio_scrap, gd.pieza_enviada, gd.pieza_descartada, g.fecha_reclamo,
+        const base = await all(`SELECT o.ot, date(o.fecha_cierre, '-3 hours') AS cierre, gd.fecha_reparacion, gd.fecha_pago, gd.envio_scrap, gd.pieza_enviada, gd.pieza_descartada, g.fecha_reclamo,
                                        (SELECT MAX(x.fecha_factura) FROM ot_facturas x WHERE x.ot = o.ot AND x.tipo = 'marca' AND x.anulada_en IS NULL) AS fecha_factura_marca,
                                        (SELECT COUNT(*) FROM garantia_piezas gp WHERE gp.ot = o.ot AND gp.es_causante = 1) AS piezas_causantes,
                                        (SELECT COUNT(*) FROM garantia_piezas gp WHERE gp.ot = o.ot AND gp.es_causante = 1 AND (TRIM(gp.retirada_etiqueta) = '' OR TRIM(gp.retirada_ubicacion) = '')) AS piezas_sin_ubicacion

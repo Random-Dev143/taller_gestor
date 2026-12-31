@@ -70,7 +70,7 @@ const auto = ref(false)
 const f = ref({ dia: '', nivel: '', origen: '', q: '' })
 let reloj = null
 
-const hora = (iso) => (iso ? new Date(iso).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' }) : '—')
+const hora = (iso) => (iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium' }) : '—')
 const corta = (d) => `${d.slice(8, 10)}/${d.slice(5, 7)}`
 const duracion = (s) => textoDuracion(s)
 const nivelTxt = (n) => ({ info: 'Info', warn: 'Aviso', error: 'Error' }[n] || n)

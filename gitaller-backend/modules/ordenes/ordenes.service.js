@@ -76,10 +76,10 @@ async function listar(query) {
 
     // Rango de fechas opcional (YYYY-MM-DD, en hora local). Se compara contra la
     // fecha de cierre; si la OT no tiene (datos viejos), contra la de apertura.
-    // Las fechas se guardan en UTC, por eso 'localtime' antes de comparar el día.
+    // Las fechas se guardan en UTC, por eso '-3 hours' antes de comparar el día.
     // Valores con formato inválido se ignoran (igual que `garantia`).
     const fechaValida = (v) => typeof v === 'string' && /^\d{4}-\d{2}-\d{2}$/.test(v) && !isNaN(Date.parse(v));
-    const FECHA_REF = `date(COALESCE(o.fecha_cierre, o.fecha_apertura), 'localtime')`;
+    const FECHA_REF = `date(COALESCE(o.fecha_cierre, o.fecha_apertura), '-3 hours')`;
     if (fechaValida(query.desde)) { where += ` AND ${FECHA_REF} >= ?`; params.push(query.desde); }
     if (fechaValida(query.hasta)) { where += ` AND ${FECHA_REF} <= ?`; params.push(query.hasta); }
 
@@ -111,7 +111,7 @@ async function listar(query) {
                (SELECT COUNT(*) FROM actividades WHERE ot = o.ot) AS total_tareas,
                (SELECT e.tipo FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) AS espera_tipo,
                (SELECT e.fecha_estimada FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL) AS espera_fecha,
-               COALESCE((SELECT e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','localtime') FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL), 0) AS espera_vencida
+               COALESCE((SELECT e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','-3 hours') FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL), 0) AS espera_vencida
         FROM ordenes o 
         JOIN unidades u ON o.patente = u.patente
         JOIN clientes c ON u.cliente_id = c.id

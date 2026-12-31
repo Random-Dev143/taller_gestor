@@ -23,7 +23,7 @@ const CONDICIONES = {
     sin_tareas: `${ABIERTA} AND NOT EXISTS (SELECT 1 FROM actividades a WHERE a.ot = o.ot)`,
     // Esperas (repuesto, terceros, cliente) cuya fecha estimada ya llegó y nadie aceptó que la situación cambió.
     esperas_vencidas: `${ABIERTA} AND EXISTS (SELECT 1 FROM ot_esperas e WHERE e.ot = o.ot AND e.hasta IS NULL
-        AND e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','localtime'))`
+        AND e.fecha_estimada IS NOT NULL AND e.fecha_estimada <= date('now','-3 hours'))`
 };
 
 // Filtros por estado que se piden por nombre corto desde la interfaz.

@@ -160,7 +160,7 @@ const desgloseEstados = computed(() => {
 // Las tarjetas del taller llevan a la lista de órdenes ya filtrada (el número de la tarjeta = las filas que se ven).
 const filtro = (f) => ({ path: '/ordenes', query: { filtro: f } })
 
-const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
+const hora = (v) => { const d = parseUtc(v); return d ? d.toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false }) : '' }
 const ESTADOS = {
   sin_confirmar: ['Sin confirmar', 'var(--amber)'], confirmado: ['Confirmado', 'var(--success)'], reprogramar: ['Reprogramar', 'var(--violet)'],
   ot_creada: ['OT creada', 'var(--primary-text)'], no_asistio: ['No asistió', 'var(--muted)'], cancelado: ['Cancelado', 'var(--danger)']

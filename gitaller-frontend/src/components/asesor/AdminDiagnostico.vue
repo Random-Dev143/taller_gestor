@@ -44,7 +44,7 @@
         </table>
       </div>
 
-      <h4 class="subtitulo">Tiempo de las peticiones <small>(desde {{ new Date(d.peticiones.desde).toLocaleString('es-AR') }}, se reinicia al apagar el programa)</small></h4>
+      <h4 class="subtitulo">Tiempo de las peticiones <small>(desde {{ new Date(d.peticiones.desde).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) }}, se reinicia al apagar el programa)</small></h4>
       <div class="table-wrapper">
         <table>
           <thead><tr><th>Petición</th><th>Veces</th><th>Promedio</th><th>p95</th><th>Máximo</th><th>Tamaño prom.</th><th>Errores</th></tr></thead>

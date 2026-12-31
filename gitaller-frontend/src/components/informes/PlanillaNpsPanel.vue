@@ -99,7 +99,7 @@ const falloReciente = computed(() => {
 const formatFecha = (s) => {
   if (!s) return ''
   const d = new Date(String(s).replace(' ', 'T') + 'Z')
-  return isNaN(d) ? s : d.toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
+  return isNaN(d) ? s : d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
 }
 
 const cargarEstado = async () => {

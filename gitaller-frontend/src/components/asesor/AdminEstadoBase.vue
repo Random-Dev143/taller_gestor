@@ -71,7 +71,7 @@ const { fetchJSON } = useApi()
 const toast = useToast()
 const e = ref(null), cargando = ref(false), reintentando = ref(false)
 
-const cuando = (iso) => { const f = new Date(iso); return isNaN(f) ? iso : f.toLocaleString('es-AR') }
+const cuando = (iso) => { const f = new Date(iso); return isNaN(f) ? iso : f.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) }
 const cargar = async () => {
   cargando.value = true
   try { e.value = await fetchJSON('/sistema/migraciones') } catch (err) { toast.error(errMsg(err)) } finally { cargando.value = false }

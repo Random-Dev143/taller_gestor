@@ -67,7 +67,7 @@ async function actualizarProveedor(id, d = {}, usuario) {
 
 // ───────────────────────── Recepciones ─────────────────────────
 
-const hoy = async () => (await get(`SELECT date('now','localtime') AS d`)).d;
+const hoy = async () => (await get(`SELECT date('now','-3 hours') AS d`)).d;
 
 // Valida y normaliza lo que manda la pantalla. No toca la base salvo para resolver proveedor y piezas por código.
 async function limpiarRecepcion(d = {}) {

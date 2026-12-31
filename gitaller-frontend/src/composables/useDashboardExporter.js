@@ -63,7 +63,7 @@ export function useDashboardExporter() {
       const dibujarPiePagina = () => {
         pdf.setFontSize(8)
         pdf.setTextColor(150, 150, 150)
-        const fecha = new Date().toLocaleString('es-AR')
+        const fecha = new Date().toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' })
         pdf.text(`IVEMAR · Generado el ${fecha}`, MARGIN, PAGE_H - 6)
         pdf.text(`Página ${pagina}`, PAGE_W - MARGIN - 15, PAGE_H - 6)
         pdf.setTextColor(0, 0, 0)

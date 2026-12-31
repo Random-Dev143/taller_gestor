@@ -27,7 +27,7 @@ const { contextoHabil, sumarHabiles } = require('../crm/dias-habiles');
 // Fechas límite de las alertas: turnos con día <= límite (incluye los atrasados que nadie resolvió).
 async function limitesDeAlerta() {
     const ctx = await contextoHabil();
-    const hoy = (await get(`SELECT date('now', 'localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now', '-3 hours') AS d`)).d;
     return { hoy, confirmados: sumarHabiles(hoy, HABILES_ALERTA_CONFIRMADOS, ctx), a_confirmar: sumarHabiles(hoy, HABILES_ALERTA_A_CONFIRMAR, ctx) };
 }
 
@@ -55,7 +55,7 @@ const nombreUsuario = (u) => (u && (u.nombre_completo || u.email)) || '';
 
 // Días (calendario local) entre hoy y la fecha del turno.
 async function diasDeAntelacion(fechaHoraUtc) {
-    const r = await get(`SELECT CAST(julianday(date(?, 'localtime')) - julianday(date('now', 'localtime')) AS INTEGER) AS dias`, [fechaHoraUtc]);
+    const r = await get(`SELECT CAST(julianday(date(?, '-3 hours')) - julianday(date('now', '-3 hours')) AS INTEGER) AS dias`, [fechaHoraUtc]);
     return r.dias;
 }
 
@@ -234,16 +234,16 @@ async function registrarLlamado(id, { resultado, nota } = {}, usuario) {
 }
 
 async function listar({ desde, hasta, estado } = {}) {
-    const hoy = (await get(`SELECT date('now', 'localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now', '-3 hours') AS d`)).d;
     const d1 = fechaValida(desde) ? desde : hoy;
     const d2 = fechaValida(hasta) ? hasta : (await get(`SELECT date(?, '+6 day') AS d`, [d1])).d;
     const params = [d1, d2];
     let filtro = '';
     if (estado) { filtro = ' AND t.estado = ?'; params.push(estado); }
     return all(
-        `SELECT t.*, o.estado_actual AS ot_estado, lm.nombre AS mecanico_nombre, date(t.fecha_hora, 'localtime') AS dia
+        `SELECT t.*, o.estado_actual AS ot_estado, lm.nombre AS mecanico_nombre, date(t.fecha_hora, '-3 hours') AS dia
          FROM turnos t LEFT JOIN ordenes o ON o.ot = t.ot LEFT JOIN legajos lm ON lm.legajo = t.mecanico_legajo
-         WHERE date(t.fecha_hora, 'localtime') BETWEEN ? AND ?${filtro}
+         WHERE date(t.fecha_hora, '-3 hours') BETWEEN ? AND ?${filtro}
          ORDER BY t.fecha_hora, t.id`, params);
 }
 
@@ -261,7 +261,7 @@ async function buscar({ q, limit } = {}) {
         return `(${cols.map(c => `LOWER(COALESCE(${c}, '')) LIKE ? ESCAPE '\\'`).join(' OR ')})`;
     }).join(' AND ');
     return all(
-        `SELECT t.id, t.codigo, t.fecha_hora, t.estado, t.cliente, t.patente, t.unidad, t.telefono, t.motivo, t.ot, date(t.fecha_hora, 'localtime') AS dia
+        `SELECT t.id, t.codigo, t.fecha_hora, t.estado, t.cliente, t.patente, t.unidad, t.telefono, t.motivo, t.ot, date(t.fecha_hora, '-3 hours') AS dia
          FROM turnos t WHERE ${cond} ORDER BY t.fecha_hora DESC, t.id DESC LIMIT ?`, [...params, tope]);
 }
 
@@ -270,9 +270,9 @@ async function buscar({ q, limit } = {}) {
 async function resumen() {
     const l = await limitesDeAlerta();
     const c = await get(
-        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora, 'localtime') <= ?`, [l.confirmados]);
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'confirmado' AND ot IS NULL AND date(fecha_hora, '-3 hours') <= ?`, [l.confirmados]);
     const a = await get(
-        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora, 'localtime') BETWEEN ? AND ?`, [l.hoy, l.a_confirmar]);
+        `SELECT COUNT(*) AS n FROM turnos WHERE estado = 'sin_confirmar' AND ot IS NULL AND date(fecha_hora, '-3 hours') BETWEEN ? AND ?`, [l.hoy, l.a_confirmar]);
     return { confirmados_sin_ot: c.n, a_confirmar: a.n };
 }
 

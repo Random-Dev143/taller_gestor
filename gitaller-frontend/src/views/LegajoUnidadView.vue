@@ -188,8 +188,8 @@ const tab = ref('cronologia')
 const desplegadas = ref([])   // OT desplegadas en la cronología (por defecto todas colapsadas)
 const abierta = ref(null)
 
-const fecha = (v) => (parseUtc(v) ? parseUtc(v).toLocaleDateString('es-AR') : '—')
-const fechaHora = (v) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' }) : '—')
+const fecha = (v) => (parseUtc(v) ? parseUtc(v).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' }) : '—')
+const fechaHora = (v) => (parseUtc(v) ? parseUtc(v).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' }) : '—')
 const iconoDe = (tipo) => (TIPOS_EVENTO.find(t => t.clave === tipo) || {}).icono || 'info'
 
 // Legajo completo para exportar: datos, resumen, OT con sus tareas, repuestos y cronología.

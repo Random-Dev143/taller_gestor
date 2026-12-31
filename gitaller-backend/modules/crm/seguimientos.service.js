@@ -104,8 +104,8 @@ async function sincronizarTurnos(hoy) {
     const hasta = sumarHabiles(hoy, MAX_HABILES_ANTES, ctx);
     const turnos = await all(
         `SELECT t.id, t.fecha_hora, t.codigo, t.tipo, t.motivo, t.cliente, t.patente, t.unidad, t.telefono, t.contacto_nombre, t.creado_en,
-                date(t.fecha_hora, 'localtime') AS dia, (SELECT u.cliente_id FROM unidades u WHERE u.patente = t.patente) AS cliente_id
-         FROM turnos t WHERE t.estado = 'sin_confirmar' AND t.ot IS NULL AND date(t.fecha_hora, 'localtime') BETWEEN ? AND ?`, [hoy, hasta]);
+                date(t.fecha_hora, '-3 hours') AS dia, (SELECT u.cliente_id FROM unidades u WHERE u.patente = t.patente) AS cliente_id
+         FROM turnos t WHERE t.estado = 'sin_confirmar' AND t.ot IS NULL AND date(t.fecha_hora, '-3 hours') BETWEEN ? AND ?`, [hoy, hasta]);
     for (const t of turnos) {
         const inicio = sumarHabiles(t.dia, -MAX_HABILES_ANTES, ctx), creado = f.utcALocal(t.creado_en) || hoy;
         const datos = JSON.stringify({ cliente: t.cliente, fecha_hora: t.fecha_hora, dia: t.dia, codigo: t.codigo, tipo_turno: t.tipo, motivo: t.motivo, telefono: t.telefono, contacto: t.contacto_nombre,
@@ -115,7 +115,7 @@ async function sincronizarTurnos(hoy) {
     }
     // Las llamadas que ya no hacen falta (se confirmó o canceló por otro lado, se generó la OT, se reprogramó, pasó el día) se cierran solas.
     const abiertos = await all(
-        `SELECT s.id, s.clave, t.estado, t.ot, date(t.fecha_hora, 'localtime') AS dia
+        `SELECT s.id, s.clave, t.estado, t.ot, date(t.fecha_hora, '-3 hours') AS dia
          FROM seguimientos s LEFT JOIN turnos t ON t.id = s.turno_id WHERE s.tipo = 'turno' AND s.estado IN ('pendiente','agendado')`);
     const TXT = { confirmado: 'Turno confirmado', cancelado: 'Turno cancelado', reprogramar: 'Pidió reprogramar', ot_creada: 'Llegó: OT generada', no_asistio: 'No asistió' };
     for (const a of abiertos) {

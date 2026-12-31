@@ -1,4 +1,6 @@
 'use strict';
+// Hora del taller: Argentina (GMT-3, sin horario de verano). Se fija antes de usar cualquier fecha para que no dependa de la configuración del equipo.
+process.env.TZ = 'America/Argentina/Buenos_Aires';
 const path = require('path');
 const os = require('os');
 const fs = require('fs');
@@ -212,6 +214,7 @@ app.use('/api/ordenes', requireAuth(['ot_ver_lista', 'ot_crear', 'ot_editar']), 
 // además su permiso específico dentro del router; acá solo se pide estar habilitado
 // para alguna de las funciones.
 app.use('/api/registro-backend', requireAuth(), require('./modules/registro-backend/registro.routes'));
+app.use('/api/preferencias', requireAuth(), require('./modules/preferencias/preferencias.routes'));
 app.use('/api/firmas', require('./modules/os/firmas.routes'));
 app.use('/api/recordatorios', requireAuth(['usuario_gestionar']), require('./modules/turnos/recordatorios.routes'));
 app.use('/api/turnos', requireAuth(['turno_ver', 'turno_gestionar', 'ot_ver_detalle']), require('./modules/turnos/turnos.routes'));

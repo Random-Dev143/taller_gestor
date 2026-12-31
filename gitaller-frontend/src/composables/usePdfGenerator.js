@@ -119,7 +119,7 @@ export function usePdfGenerator() {
         if (!fechaStr) return '';
         // Reemplaza el espacio por T y añade la Z de UTC
         const utcStr = fechaStr.includes('T') ? fechaStr : fechaStr.replace(' ', 'T') + 'Z';
-        return new Date(utcStr).toLocaleDateString('es-AR');
+        return new Date(utcStr).toLocaleDateString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires' });
       };
 
     

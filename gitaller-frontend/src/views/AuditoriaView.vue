@@ -197,8 +197,8 @@ const obtenerTodo = async () => {
   return out
 }
 const subtituloFiltro = computed(() => Object.entries(f).filter(([, v]) => v).map(([k, v]) => `${k}: ${v}`).join(' · '))
-const fecha = (iso) => (iso ? new Date(iso).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'medium' }) : '—')
-const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-AR', { timeStyle: 'short' }) : '—')
+const fecha = (iso) => (iso ? new Date(iso).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'medium' }) : '—')
+const hora = (iso) => (iso ? new Date(iso).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', timeStyle: 'short' }) : '—')
 const columnasBitacora = [
   { t: 'N.º', v: 'id', tipo: 'entero' }, { t: 'Fecha', v: 'creado_en', tipo: 'fecha' }, { t: 'Persona', v: 'usuario' }, { t: 'Legajo', v: 'legajo' },
   { t: 'Acción', v: (r) => accionLegible(r.accion) }, { t: 'Entidad', v: 'entidad' }, { t: 'Identificador', v: 'entidad_id' }, { t: 'Causa', v: 'causa' }, { t: 'IP', v: 'ip' }

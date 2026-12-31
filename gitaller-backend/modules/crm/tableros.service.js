@@ -42,13 +42,13 @@ async function gerencia({ mes } = {}) {
 
     const t = await get(`SELECT COUNT(*) AS total, SUM(CASE WHEN estado = 'no_asistio' THEN 1 ELSE 0 END) AS no_asistio, SUM(CASE WHEN estado = 'ot_creada' THEN 1 ELSE 0 END) AS con_ot,
                                 SUM(CASE WHEN estado = 'cancelado' THEN 1 ELSE 0 END) AS cancelados
-                         FROM turnos WHERE date(fecha_hora, 'localtime') >= ? AND date(fecha_hora, 'localtime') <= ?`, [r.inicio, ultimoDia]);
+                         FROM turnos WHERE date(fecha_hora, '-3 hours') >= ? AND date(fecha_hora, '-3 hours') <= ?`, [r.inicio, ultimoDia]);
     const turnosVigentes = (t.total || 0) - (t.cancelados || 0);
 
     const p = await get(`SELECT COUNT(*) AS subidos, COALESCE(SUM(monto), 0) AS monto,
                                 SUM(CASE WHEN estado_presupuesto IN ('aprobado','aprobado_parcial') THEN 1 ELSE 0 END) AS aprobados,
                                 COALESCE(SUM(CASE WHEN estado_presupuesto IN ('aprobado','aprobado_parcial') THEN monto END), 0) AS monto_aprobado
-                         FROM ot_documentos WHERE tipo = 'presupuesto' AND borrado_en IS NULL AND date(subido_en, 'localtime') >= ? AND date(subido_en, 'localtime') <= ?`, [r.inicio, ultimoDia]);
+                         FROM ot_documentos WHERE tipo = 'presupuesto' AND borrado_en IS NULL AND date(subido_en, '-3 hours') >= ? AND date(subido_en, '-3 hours') <= ?`, [r.inicio, ultimoDia]);
     const pend = await get(`SELECT COUNT(*) AS n, COALESCE(SUM(monto), 0) AS monto FROM ot_documentos WHERE tipo = 'presupuesto' AND borrado_en IS NULL AND estado_presupuesto = 'pendiente'`);
 
     const nps = await encuestas.resumen({ desde: r.inicio, hasta: ultimoDia });
@@ -96,18 +96,18 @@ async function repuestos({ mes } = {}) {
 
     // Repuestos facturados por mes (últimos 6, terminando en el mes elegido).
     const desde6 = new Date(Date.UTC(+r.mes.slice(0, 4), +r.mes.slice(5) - 6, 1)).toISOString().slice(0, 10);
-    const serie = await all(`SELECT strftime('%Y-%m', fecha_cierre, 'localtime') AS mes, ROUND(SUM(monto_repuestos + monto_repuestos_garantia), 2) AS repuestos, COUNT(*) AS ots
+    const serie = await all(`SELECT strftime('%Y-%m', fecha_cierre, '-3 hours') AS mes, ROUND(SUM(monto_repuestos + monto_repuestos_garantia), 2) AS repuestos, COUNT(*) AS ots
                              FROM ordenes WHERE COALESCE(anulada,0) = 0 AND estado_actual = 'Finalizada' AND fecha_cierre IS NOT NULL AND fecha_cierre >= ? AND fecha_cierre < ? GROUP BY mes ORDER BY mes`, [desde6, r.fin]);
 
     const piezas = await all(`SELECT COALESCE(c.np, k.np_referencia, '') AS np, COALESCE(c.descripcion, k.descripcion_cargo) AS descripcion, ROUND(SUM(k.cantidad_entregada), 2) AS cantidad, ROUND(SUM(k.venta_total), 2) AS venta, COUNT(DISTINCT k.ot) AS ots
                               FROM ot_cargos k LEFT JOIN catalogo_repuestos c ON c.id = k.catalogo_id
-                              WHERE k.ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) AND k.estado IN ('entregado','parcial') AND k.tipo_cargo != 'Servicio_Tercero' AND date(k.fecha_cargo, 'localtime') >= ? AND date(k.fecha_cargo, 'localtime') <= ?
+                              WHERE k.ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) AND k.estado IN ('entregado','parcial') AND k.tipo_cargo != 'Servicio_Tercero' AND date(k.fecha_cargo, '-3 hours') >= ? AND date(k.fecha_cargo, '-3 hours') <= ?
                               GROUP BY COALESCE(k.catalogo_id, k.descripcion_cargo) ORDER BY cantidad DESC LIMIT 10`, [r.inicio, ultimoDia]);
 
     const ped = await get(`SELECT SUM(CASE WHEN estado IN ('solicitado','parcial') THEN 1 ELSE 0 END) AS sin_confirmar,
                                   MAX(CASE WHEN estado IN ('solicitado','parcial') THEN (julianday('now') - julianday(fecha_cargo)) * 24 END) AS horas_mas_vieja,
-                                  SUM(CASE WHEN estado = 'rechazado' AND date(cerrado_en, 'localtime') >= ? AND date(cerrado_en, 'localtime') <= ? THEN 1 ELSE 0 END) AS rechazados,
-                                  AVG(CASE WHEN estado IN ('entregado','parcial') AND confirmado_en IS NOT NULL AND date(confirmado_en, 'localtime') >= ? AND date(confirmado_en, 'localtime') <= ?
+                                  SUM(CASE WHEN estado = 'rechazado' AND date(cerrado_en, '-3 hours') >= ? AND date(cerrado_en, '-3 hours') <= ? THEN 1 ELSE 0 END) AS rechazados,
+                                  AVG(CASE WHEN estado IN ('entregado','parcial') AND confirmado_en IS NOT NULL AND date(confirmado_en, '-3 hours') >= ? AND date(confirmado_en, '-3 hours') <= ?
                                            THEN (julianday(confirmado_en) - julianday(fecha_cargo)) * 24 END) AS horas_entrega_promedio
                            FROM ot_cargos WHERE ot NOT IN (SELECT ot FROM ordenes WHERE COALESCE(anulada,0) = 1) AND tipo_cargo != 'Servicio_Tercero'`, [r.inicio, ultimoDia, r.inicio, ultimoDia]);
 

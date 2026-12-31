@@ -220,7 +220,7 @@ const puedeVerOt = computed(() => tiene('ot_ver_detalle'))
 
 const fechaHora = (v) => {
   const d = parseUtc(v)
-  return d ? d.toLocaleString('es-AR', { day: 'numeric', month: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''
+  return d ? d.toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', day: 'numeric', month: 'numeric', year: '2-digit', hour: 'numeric', minute: '2-digit' }) : ''
 }
 
 const route = useRoute()

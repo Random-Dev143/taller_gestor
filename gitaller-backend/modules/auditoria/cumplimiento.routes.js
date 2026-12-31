@@ -76,7 +76,7 @@ router.get('/identidad/sin-usuario', auth('rol_gestionar', 'usuario_gestionar'),
 // ── Fase 2 · OT extendida y Orden de Cierre ──
 router.get('/os/:ot', auth('os_ver', 'ot_ver_detalle', 'ot_ver_lista'), conDetalle((req) => osDatos.ver(req.params.ot)));
 router.put('/os/:ot', auth('os_editar', 'ot_editar'), conDetalle((req) => osDatos.guardar(req.params.ot, req.body, req.usuario, { causa: causaDe(req), ip: req.ip })));
-router.get('/os/:ot/documento/:tipo', auth('os_imprimir', 'os_ver', 'ot_ver_detalle'), conDetalle((req) => osDatos.documento(req.params.ot, req.params.tipo, req.usuario, { ip: req.ip })));
+router.get('/os/:ot/documento/:tipo', auth('os_imprimir', 'os_ver', 'ot_ver_detalle'), conDetalle((req) => osDatos.documento(req.params.ot, req.params.tipo, req.usuario, { ip: req.ip, registrar: req.query.vista !== '1' })));
 
 router.get('/verificar', auth('os_ver', 'os_imprimir', 'ot_ver_detalle', 'ot_ver_lista'), conErrores((req) => osDatos.verificar(req.query.codigo)));
 

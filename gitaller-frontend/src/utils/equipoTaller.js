@@ -3,7 +3,7 @@ export const textoEstado = (e) => ({ trabajando: 'Trabajando', con_tareas: 'Con 
 
 // El servidor guarda las horas en UTC («AAAA-MM-DD HH:MM:SS» sin zona): se muestran en hora local.
 const aFecha = (s) => new Date(String(s).includes('T') ? s : String(s).replace(' ', 'T') + 'Z')
-export const hora = (s) => (s ? aFecha(s).toLocaleTimeString('es-AR', { hour: '2-digit', minute: '2-digit', hour12: false }) : '')
+export const hora = (s) => (s ? aFecha(s).toLocaleTimeString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', hour: '2-digit', minute: '2-digit', hour12: false }) : '')
 
 export const duracion = (s, ahora = Date.now()) => {
   if (!s) return ''

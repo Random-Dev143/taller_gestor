@@ -75,10 +75,10 @@ async function resolver(id, { resolucion } = {}, usuario = '') {
 
 async function resumen() {
     const hoy = f.hoy(), mes = hoy.slice(0, 7);
-    const a = await get(`SELECT SUM(CASE WHEN estado = 'abierto' THEN 1 ELSE 0 END) AS abiertos, SUM(CASE WHEN strftime('%Y-%m', resuelto_en, 'localtime') = ? THEN 1 ELSE 0 END) AS resueltos_mes,
+    const a = await get(`SELECT SUM(CASE WHEN estado = 'abierto' THEN 1 ELSE 0 END) AS abiertos, SUM(CASE WHEN strftime('%Y-%m', resuelto_en, '-3 hours') = ? THEN 1 ELSE 0 END) AS resueltos_mes,
                                 AVG(CASE WHEN estado = 'resuelto' THEN julianday(resuelto_en) - julianday(creado_en) END) AS dias_promedio FROM reclamos`, [mes]);
     const v = await get(`SELECT COUNT(*) AS n FROM reclamo_acciones a JOIN reclamos r ON r.id = a.reclamo_id WHERE r.estado = 'abierto' AND a.cumplida_en IS NULL AND a.fecha_compromiso < ?`, [hoy]);
-    const c = await get(`SELECT COUNT(*) AS con_fecha, SUM(CASE WHEN date(cumplida_en, 'localtime') <= fecha_compromiso THEN 1 ELSE 0 END) AS en_plazo
+    const c = await get(`SELECT COUNT(*) AS con_fecha, SUM(CASE WHEN date(cumplida_en, '-3 hours') <= fecha_compromiso THEN 1 ELSE 0 END) AS en_plazo
                          FROM reclamo_acciones WHERE cumplida_en IS NOT NULL AND fecha_compromiso IS NOT NULL`);
     return {
         abiertos: a.abiertos || 0, resueltos_mes: a.resueltos_mes || 0,

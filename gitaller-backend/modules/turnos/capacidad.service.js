@@ -34,8 +34,8 @@ const sumarDias = (iso, n) => { const d = new Date(`${iso}T12:00:00`); d.setDate
 const diasEntre = (a, b) => Math.round((new Date(`${b}T12:00:00`) - new Date(`${a}T12:00:00`)) / 86400000);
 
 async function simular({ desde, hasta, excluirTurno = null } = {}) {
-    const hoy = (await get(`SELECT date('now','localtime') AS d`)).d;
-    const ahora = (await get(`SELECT strftime('%H','now','localtime') * 1.0 + strftime('%M','now','localtime') / 60.0 AS h`)).h;
+    const hoy = (await get(`SELECT date('now','-3 hours') AS d`)).d;
+    const ahora = (await get(`SELECT strftime('%H','now','-3 hours') * 1.0 + strftime('%M','now','-3 hours') / 60.0 AS h`)).h;
     const d1 = fechaValida(desde) ? desde : hoy;
     const d2 = fechaValida(hasta) ? hasta : sumarDias(d1, 6);
     if (d2 < d1) throw fail(400, 'La fecha "desde" no puede ser posterior a "hasta".');
@@ -110,9 +110,9 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
 
     // ── Turnos (sin OT, vigentes, de hoy en adelante) ──
     const turnos = await all(
-        `SELECT id, date(fecha_hora,'localtime') AS dia, fecha_hora, tipo, estado, horas_estimadas, mecanico_legajo
+        `SELECT id, date(fecha_hora,'-3 hours') AS dia, fecha_hora, tipo, estado, horas_estimadas, mecanico_legajo
          FROM turnos WHERE estado IN ('sin_confirmar','confirmado') AND ot IS NULL
-           AND date(fecha_hora,'localtime') >= ? ${excluirTurno ? 'AND id != ?' : ''}
+           AND date(fecha_hora,'-3 hours') >= ? ${excluirTurno ? 'AND id != ?' : ''}
          ORDER BY fecha_hora, id`, excluirTurno ? [hoy, excluirTurno] : [hoy]);
     const base = ots.length + 1;
     turnos.forEach((t, i) => {
@@ -180,8 +180,8 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
     // ── Salida ──
     const porIso = new Map(dias.map(d => [d.iso, d]));
     const turnosEnRango = await all(
-        `SELECT date(fecha_hora,'localtime') AS dia, tipo, horas_estimadas FROM turnos
-         WHERE date(fecha_hora,'localtime') BETWEEN ? AND ? AND estado IN ('sin_confirmar','confirmado','ot_creada')`, [d1, d2]);
+        `SELECT date(fecha_hora,'-3 hours') AS dia, tipo, horas_estimadas FROM turnos
+         WHERE date(fecha_hora,'-3 hours') BETWEEN ? AND ? AND estado IN ('sin_confirmar','confirmado','ot_creada')`, [d1, d2]);
     const salida = [];
     for (let iso = d1; iso <= d2; iso = sumarDias(iso, 1)) {
         const rec = porIso.get(iso);
@@ -225,7 +225,7 @@ async function simular({ desde, hasta, excluirTurno = null } = {}) {
 
 // ¿Quién tiene lugar ese día y cuándo es el primer día con hueco para N horas?
 async function disponibilidad({ fecha, horas, mecanico, excluirTurno } = {}) {
-    const hoy = (await get(`SELECT date('now','localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now','-3 hours') AS d`)).d;
     const f = fechaValida(fecha) ? fecha : hoy;
     const necesarias = Math.max(0, Number(horas) || 0);
     const sim = await simular({ desde: f, hasta: sumarDias(f, 30), excluirTurno: Number(excluirTurno) || null });

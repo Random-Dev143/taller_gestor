@@ -7,8 +7,8 @@ const f = require('./fechas');
 
 async function listar({ desde, hasta, q } = {}) {
     const cond = [`o.es_retrabajo = 1`, `COALESCE(o.anulada,0) = 0`], p = [];
-    if (desde) { cond.push(`date(o.fecha_apertura, 'localtime') >= ?`); p.push(desde); }
-    if (hasta) { cond.push(`date(o.fecha_apertura, 'localtime') <= ?`); p.push(hasta); }
+    if (desde) { cond.push(`date(o.fecha_apertura, '-3 hours') >= ?`); p.push(desde); }
+    if (hasta) { cond.push(`date(o.fecha_apertura, '-3 hours') <= ?`); p.push(hasta); }
     if (q) { const like = `%${String(q).trim()}%`; cond.push('(o.ot LIKE ? OR o.patente LIKE ? OR o.ot_retrabajo_origen LIKE ? OR c.nombre LIKE ?)'); p.push(like, like, like, like); }
     const filas = await all(
         `SELECT o.ot, o.patente, o.fecha_apertura, o.ot_retrabajo_origen AS ot_origen, c.nombre AS cliente, u.unidad,
@@ -56,7 +56,7 @@ async function guardar(ot, d = {}, usuario = '') {
 async function estadisticas({ desde, hasta } = {}) {
     const fin = hasta || f.hoy(), ini = desde || f.sumarDias(fin, -364);
     const p = [ini, fin];
-    const rango = `date(o.fecha_apertura, 'localtime') >= ? AND date(o.fecha_apertura, 'localtime') <= ? AND o.ot != '0000' AND COALESCE(o.anulada,0) = 0`;
+    const rango = `date(o.fecha_apertura, '-3 hours') >= ? AND date(o.fecha_apertura, '-3 hours') <= ? AND o.ot != '0000' AND COALESCE(o.anulada,0) = 0`;
     const t = await get(`SELECT COUNT(*) AS ots, SUM(CASE WHEN o.es_retrabajo = 1 THEN 1 ELSE 0 END) AS retrabajos FROM ordenes o WHERE ${rango}`, p);
     const comp = await all(`SELECT COALESCE(NULLIF(r.componente,''), 'Sin clasificar') AS componente, COUNT(*) AS n FROM ordenes o LEFT JOIN retrabajos_detalle r ON r.ot = o.ot
                             WHERE o.es_retrabajo = 1 AND ${rango} GROUP BY 1 ORDER BY n DESC LIMIT 10`, p);

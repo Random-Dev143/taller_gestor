@@ -55,7 +55,7 @@ async function exigirOt(ot) {
 
 // ─── Lectura ────────────────────────────────────────────────────────────────
 async function revisionDe(ot) {
-    const { n } = await get(`SELECT COUNT(*) AS n FROM bitacora WHERE entidad = 'orden' AND entidad_id = ? AND accion <> 'OS_IMPRIMIR'`, [ot]);
+    const { n } = await get(`SELECT COUNT(*) AS n FROM bitacora WHERE entidad = 'orden' AND entidad_id = ? AND accion <> 'OS_IMPRIMIR' AND accion NOT LIKE 'FIRMA!_%' ESCAPE '!'`, [ot]);
     const sello = await sellos.estadoSello(ot);
     return { numero: Math.max(1, n), sellada: !!sello, sello };
 }
@@ -279,8 +279,17 @@ async function filasDeTiempos(ot, minutosPorUt) {
     const acts = await all(`SELECT a.id, a.descripcion, a.tiempo_estimado, s.codigo AS srt FROM actividades a LEFT JOIN srt_operaciones s ON s.id = a.srt_id
                             WHERE a.ot = ? AND COALESCE(a.es_rutina, 0) = 0 ORDER BY a.id`, [ot]);
     const vinculadas = new Set(ops.filter(x => x.actividad_id).map(x => x.actividad_id));
+    // Una operación cargada a mano en la ficha y la tarea del mecánico con ese mismo SRT son la misma operación: se unen (sino se contaba dos veces).
+    const clave = (c) => { try { return claveSrt(c); } catch (_) { return String(c || ''); } };
+    const unidas = new Map();
+    for (const x of ops.filter(o => !o.actividad_id && o.srt)) {
+        const a = acts.find(t => !vinculadas.has(t.id) && !unidas.has(t.id) && t.srt && clave(t.srt) === clave(x.srt));
+        if (a) { unidas.set(a.id, x.id); }
+    }
+    const actDe = new Map([...unidas].map(([act, op]) => [op, act]));
+    for (const act of unidas.keys()) vinculadas.add(act);
     const base = [
-        ...ops.map(x => ({ srt: x.srt, descripcion: x.descripcion || x.diagnostico || x.requerimiento, ut: x.ut, actividad_id: x.actividad_id })),
+        ...ops.map(x => ({ srt: x.srt, descripcion: x.descripcion || x.diagnostico || x.requerimiento, ut: x.ut, actividad_id: x.actividad_id || actDe.get(x.id) || null })),
         ...acts.filter(a => !vinculadas.has(a.id)).map(a => ({ srt: a.srt || '', descripcion: a.descripcion, ut: r2((a.tiempo_estimado || 0) * 60 / minutosPorUt), actividad_id: a.id }))
     ];
     const filas = [];
@@ -365,7 +374,7 @@ async function documento(ot, tipo, u, { ip = '', registrar = true } = {}) {
         unidad: { patente: o.patente, modelo: v.unidad.unidad || '', chasis: v.unidad.chasis || '', motor: v.unidad.motor, van: v.unidad.van, concesionario_vendedor: v.unidad.concesionario_vendedor,
             anio_tipo: v.unidad.anio_tipo, fecha_entrega: v.unidad.fecha_entrega || null, fin_garantia: v.unidad.fin_garantia },
         km_ingreso: o.kilometraje, km_salida: v.datos.km_salida, horas_motor: o.horas_motor,
-        datos: v.datos, ingreso: o.fecha_apertura, estado: o.estado_actual, entrega: aLocal(fact.entregada_en), factura_nro: fact.factura_nro || '',
+        datos: v.datos, ingreso: aLocal(o.fecha_apertura), estado: o.estado_actual, entrega: aLocal(fact.entregada_en), factura_nro: fact.factura_nro || '',
         operaciones: v.operaciones.filter(x => !x.baja), tiempos, piezas: piezasUsadas,
         garantia: v.plazos ? { ...v.garantia, fecha_reparacion: v.plazos.fecha_reparacion, fecha_limite_reclamo: v.plazos.limite_reclamo, fecha_pago: v.plazos.fecha_pago, conservar_hasta: v.plazos.conservar_hasta } : v.garantia,
         trabajo: { causa: expl ? expl.causa : '', aportes },

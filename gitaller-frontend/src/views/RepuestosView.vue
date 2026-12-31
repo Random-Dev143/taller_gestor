@@ -234,7 +234,7 @@ const tab = ref(puedeConfirmar.value && conConfirmacion.value ? 'pedidos' : 'cat
 const fechaHora = (s) => {
   if (!s) return ''
   const utc = s.includes('T') ? s : s.replace(' ', 'T') + 'Z'
-  return new Date(utc).toLocaleString('es-AR', { dateStyle: 'short', timeStyle: 'short' })
+  return new Date(utc).toLocaleString('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', dateStyle: 'short', timeStyle: 'short' })
 }
 
 // ── Pedidos ──

@@ -20,20 +20,20 @@ const limpio = (s) => String(s == null ? '' : s).trim();
 async function obtenerFilas(desde, hasta) {
     const ordenes = await all(`
         SELECT o.ot, o.es_garantia, o.es_no_iveco, o.fecha_cierre, o.anulada, o.motivo_descarte_manual,
-               o.patente, strftime('%Y-%m', o.fecha_apertura, 'localtime') AS mes,
+               o.patente, strftime('%Y-%m', o.fecha_apertura, '-3 hours') AS mes,
                u.unidad, u.chasis, u.contacto_nombre, u.contacto_apellido,
                u.telefono AS u_tel, u.correo AS u_mail,
                c.nombre, c.cuit, c.telefono AS c_tel, c.correo AS c_mail
         FROM ordenes o
         JOIN unidades u ON o.patente = u.patente
         JOIN clientes c ON u.cliente_id = c.id
-        WHERE o.ot != '0000' AND date(o.fecha_apertura, 'localtime') BETWEEN ? AND ?
+        WHERE o.ot != '0000' AND date(o.fecha_apertura, '-3 hours') BETWEEN ? AND ?
         ORDER BY CAST(o.ot AS INTEGER), o.ot
     `, [desde, hasta]);
 
     const tareas = await all(`
         SELECT a.ot, a.descripcion FROM actividades a JOIN ordenes o ON o.ot = a.ot
-        WHERE o.ot != '0000' AND date(o.fecha_apertura, 'localtime') BETWEEN ? AND ?
+        WHERE o.ot != '0000' AND date(o.fecha_apertura, '-3 hours') BETWEEN ? AND ?
     `, [desde, hasta]);
     const tareasPorOt = new Map();
     for (const t of tareas) {

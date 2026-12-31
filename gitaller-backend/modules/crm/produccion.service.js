@@ -8,7 +8,7 @@ const f = require('./fechas');
 async function deUsuario(u, ini, fin) {
     const nombres = [u.nombre_completo, u.email].filter(Boolean);
     const en = nombres.map(() => '?').join(',');
-    const rango = (col) => `date(${col}, 'localtime') >= ? AND date(${col}, 'localtime') <= ?`;
+    const rango = (col) => `date(${col}, '-3 hours') >= ? AND date(${col}, '-3 hours') <= ?`;
     const t = await get(`SELECT COUNT(*) AS creados, SUM(CASE WHEN estado = 'ot_creada' THEN 1 ELSE 0 END) AS con_ot, SUM(CASE WHEN estado = 'no_asistio' THEN 1 ELSE 0 END) AS no_asistio
                          FROM turnos WHERE creado_por IN (${en}) AND ${rango('creado_en')}`, [...nombres, ini, fin]);
     const pre = await get(`SELECT COUNT(*) AS subidos, COALESCE(SUM(monto), 0) AS monto,

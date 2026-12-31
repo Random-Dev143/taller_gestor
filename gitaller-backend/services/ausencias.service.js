@@ -53,7 +53,7 @@ async function cargar(legajo, { desde, hasta, motivo } = {}) {
 
 // Períodos ausentes (vigentes y futuros por defecto). Días de trabajo seguidos del mismo motivo se agrupan, pasando por fines de semana y feriados.
 async function listar({ legajo = null, desde = null } = {}) {
-    const hoy = (await get(`SELECT date('now','localtime') AS d`)).d;
+    const hoy = (await get(`SELECT date('now','-3 hours') AS d`)).d;
     const filas = await all(`SELECT e.id, e.legajo, l.nombre, l.rol, DATE(e.fecha) AS fecha, e.motivo FROM excepciones_mecanicos e JOIN legajos l ON l.legajo = e.legajo
                              WHERE DATE(e.fecha) >= ? AND e.motivo IN (${MOTIVOS.map(() => '?').join(',')}) ${legajo ? 'AND e.legajo = ?' : ''}
                              ORDER BY e.legajo, e.motivo, e.fecha`, [FECHA.test(String(desde || '')) ? desde : hoy, ...MOTIVOS, ...(legajo ? [legajo] : [])]);

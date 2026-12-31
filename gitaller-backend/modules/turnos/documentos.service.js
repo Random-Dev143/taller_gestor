@@ -195,4 +195,48 @@ async function zipDeLegajo({ ot = null, patente = null, soloFotos = false }) {
     return { zip: crearZip(entradas), nombre: ot ? `legajo-OT-${limpiarNombre(ot)}.zip` : `legajo-${limpiarNombre(patente)}.zip` };
 }
 
-module.exports = { zipDeLegajo, prepararCarpetaOt, SUBCARPETAS, listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };
+// ─── Regenerar los documentos del sistema (OT de ingreso, orden de cierre, anexo de garantía) ───
+// Los PDF los arma la pantalla (con los datos actuales de la OT) y llegan acá. Los que ya estaban en la carpeta se dan de baja y se
+// borra su archivo, salvo los que tienen la firma del cliente: esos no se tocan y el nuevo lleva otro nombre.
+const GENERADOS = {
+    ingreso: { re: /(- ingreso\.pdf$|apertura)/i, nombre: (ot) => `OT ${ot} - ingreso.pdf` },
+    cierre: { re: /^Orden de cierre/i, nombre: (ot) => `Orden de cierre - OT ${ot}.pdf` },
+    garantia: { re: /^Anexo de garantia/i, nombre: (ot) => `Anexo de garantia - OT ${ot}.pdf` }
+};
+const fechaAR = () => {
+    const p = new Intl.DateTimeFormat('es-AR', { timeZone: 'America/Argentina/Buenos_Aires', year: 'numeric', month: '2-digit', day: '2-digit', hour: '2-digit', minute: '2-digit', hour12: false }).formatToParts(new Date());
+    const g = (t) => (p.find(x => x.type === t) || {}).value || '';
+    return `${g('day')}-${g('month')}-${g('year')} ${g('hour')}.${g('minute')}`;
+};
+
+async function regenerar(ot, archivos, usuario) {
+    if (!(await get(`SELECT 1 AS x FROM ordenes WHERE ot = ?`, [ot]))) throw fail(404, 'OT no encontrada.');
+    const tipos = Object.keys(GENERADOS).filter(t => archivos && archivos[t] && archivos[t][0]);
+    if (!tipos.length) throw fail(400, 'No llegó ningún documento para regenerar.');
+    const base = await carpetaBase();
+    const hecho = [];
+    for (const tipo of tipos) {
+        const g = GENERADOS[tipo];
+        const existentes = await all(`SELECT id, nombre_original, ruta_relativa, nota FROM ot_documentos WHERE ot = ? AND tipo = 'ot' AND borrado_en IS NULL`, [ot]);
+        const delTipo = existentes.filter(d => g.re.test(d.nombre_original || '') || new RegExp(`\\(${tipo}\\)$`).test(d.nota || ''));
+        const firmados = new Set((await all(`SELECT documento_id FROM firmas_pdf`)).map(r => r.documento_id));
+        const protegidos = delTipo.filter(d => firmados.has(d.id) || /firmad[ao]/i.test(d.nombre_original || ''));
+        const aBorrar = delTipo.filter(d => !protegidos.includes(d));
+        let nombre = g.nombre(ot);
+        if (protegidos.length) nombre = nombre.replace(/\.pdf$/, ` (regenerado ${fechaAR()}).pdf`);
+        const f = archivos[tipo][0];
+        // Primero se guarda el nuevo: si falla, lo que había queda como estaba.
+        const r = await guardar({ ot }, { buffer: f.buffer, originalname: nombre }, { tipo: 'ot', nota: `Generado por el sistema (${tipo})` }, usuario);
+        for (const d of aBorrar) {
+            await run(`UPDATE ot_documentos SET borrado_en = CURRENT_TIMESTAMP, borrado_por = ?, borrado_motivo = ? WHERE id = ?`, [nombreUsuario(usuario), `Regenerado el ${fechaAR()}`, d.id]);
+            try {
+                const abs = path.resolve(base, d.ruta_relativa);
+                if (abs.startsWith(base + path.sep) && fs.existsSync(abs)) fs.unlinkSync(abs);
+            } catch (_) { /* el registro de baja queda igual */ }
+        }
+        hecho.push({ tipo, id: r.id, nombre, reemplazados: aBorrar.length, conservados_firmados: protegidos.length });
+    }
+    return { status: 'Documentos regenerados', documentos: hecho };
+}
+
+module.exports = { regenerar, zipDeLegajo, prepararCarpetaOt, SUBCARPETAS, listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };

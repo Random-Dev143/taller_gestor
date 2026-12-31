@@ -113,7 +113,7 @@ const calcularNps = (p, n, d) => { const t = p + n + d; return t ? Math.round(10
 async function resumen({ desde, hasta, asesor } = {}) {
     const cfg = await configModulos.leer();
     const fin = hasta || f.hoy(), ini = desde || f.sumarDias(fin, -29);
-    const cond = [`date(e.fecha, 'localtime') >= ?`, `date(e.fecha, 'localtime') <= ?`], p = [ini, fin];
+    const cond = [`date(e.fecha, '-3 hours') >= ?`, `date(e.fecha, '-3 hours') <= ?`], p = [ini, fin];
     if (asesor) { cond.push('e.asesor_legajo = ?'); p.push(asesor); }
     const where = cond.join(' AND ');
     const agg = (alias = 'e') => `COUNT(*) AS total, SUM(CASE WHEN ${alias}.nota >= 9 THEN 1 ELSE 0 END) AS promotores,
@@ -124,11 +124,11 @@ async function resumen({ desde, hasta, asesor } = {}) {
     const g = forma(await get(`SELECT ${agg()} FROM encuestas_respuestas e WHERE ${where}`, p));
     const controladas = await get(`SELECT COUNT(*) AS n FROM ordenes o WHERE o.controlada = 1 AND o.ot != '0000' AND COALESCE(o.anulada,0) = 0
                                    AND NOT EXISTS (SELECT 1 FROM seguimientos s WHERE s.tipo = 'encuesta' AND s.ot = o.ot AND s.estado = 'cerrado' AND s.resultado LIKE 'Descartada:%')
-                                   AND date(o.fecha_cierre, 'localtime') >= ? AND date(o.fecha_cierre, 'localtime') <= ? ${asesor ? 'AND o.asesor_legajo = ?' : ''}`, asesor ? [ini, fin, asesor] : [ini, fin]);
+                                   AND date(o.fecha_cierre, '-3 hours') >= ? AND date(o.fecha_cierre, '-3 hours') <= ? ${asesor ? 'AND o.asesor_legajo = ?' : ''}`, asesor ? [ini, fin, asesor] : [ini, fin]);
     const pendientes = await get(`SELECT COUNT(*) AS n FROM seguimientos WHERE tipo = 'encuesta' AND estado = 'pendiente'`);
     // Encuestas que se cerraron sin respuesta en el período: descartadas (con su causa) y clientes que no atendieron las 3 llamadas.
     const cerradas = await all(`SELECT resultado, COUNT(*) AS n FROM seguimientos WHERE tipo = 'encuesta' AND estado = 'cerrado'
-                                AND (resultado LIKE 'Descartada:%' OR resultado LIKE 'No atendió%') AND date(cerrado_en, 'localtime') >= ? AND date(cerrado_en, 'localtime') <= ? GROUP BY resultado`, [ini, fin]);
+                                AND (resultado LIKE 'Descartada:%' OR resultado LIKE 'No atendió%') AND date(cerrado_en, '-3 hours') >= ? AND date(cerrado_en, '-3 hours') <= ? GROUP BY resultado`, [ini, fin]);
     const descartadas = { total: 0, por_motivo: [] };
     let noAtendieron = 0;
     for (const c of cerradas) {
@@ -138,8 +138,8 @@ async function resumen({ desde, hasta, asesor } = {}) {
     descartadas.por_motivo.sort((a, b) => b.n - a.n);
 
     const desdeSerie = f.sumarMeses(fin.slice(0, 8) + '01', -11);
-    const meses = await all(`SELECT strftime('%Y-%m', e.fecha, 'localtime') AS mes, ${agg()} FROM encuestas_respuestas e
-                             WHERE date(e.fecha, 'localtime') >= ? ${asesor ? 'AND e.asesor_legajo = ?' : ''} GROUP BY mes ORDER BY mes`, asesor ? [desdeSerie, asesor] : [desdeSerie]);
+    const meses = await all(`SELECT strftime('%Y-%m', e.fecha, '-3 hours') AS mes, ${agg()} FROM encuestas_respuestas e
+                             WHERE date(e.fecha, '-3 hours') >= ? ${asesor ? 'AND e.asesor_legajo = ?' : ''} GROUP BY mes ORDER BY mes`, asesor ? [desdeSerie, asesor] : [desdeSerie]);
     const porAsesor = await all(`SELECT e.asesor_legajo AS legajo, COALESCE(l.nombre, e.asesor_legajo, 'Sin asesor') AS nombre, ${agg()}
                                  FROM encuestas_respuestas e LEFT JOIN legajos l ON l.legajo = e.asesor_legajo WHERE ${where} GROUP BY e.asesor_legajo ORDER BY total DESC`, p);
     const detractores = await all(`SELECT e.id, e.ot, e.patente, e.nota, e.nota_marca, e.nota_unidad, e.nota_concesionario, e.comentario, e.fecha, c.nombre AS cliente FROM encuestas_respuestas e LEFT JOIN clientes c ON c.id = e.cliente_id
