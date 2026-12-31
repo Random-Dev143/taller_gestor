@@ -4,6 +4,7 @@
       <button class="close-btn" @click="$emit('close')">&times;</button>
       <h2 v-if="turnoId">Presupuestos y documentos del turno</h2>
       <h2 v-else>Legajo digital · OT {{ ot }}</h2>
+      <button v-if="!turnoId" type="button" class="btn btn-secondary btn-sm" @click="descargarLegajo(`/ot-documentos/${encodeURIComponent(ot)}/zip`)">Descargar legajo completo</button>
 
       <div v-if="cargando" class="loading-state"><div class="spinner"></div>Cargando legajo...</div>
       <template v-else-if="legajo || turno">
@@ -60,6 +61,7 @@
                 <InputMonto v-model="d.monto" @change="guardarPresupuesto(d)" :disabled="!puedeSubir" placeholder="Monto $" title="Monto del presupuesto" />
               </template>
               <button class="btn btn-secondary btn-sm" @click="verPdf(d)">Ver PDF</button>
+              <button v-if="esEscritorio()" class="btn btn-secondary btn-sm" @click="abrirUbicacion(d)">Abrir ubicación</button>
               <button v-if="puedeBorrar" class="btn btn-danger btn-sm" @click="bajaDe = d; bajaMotivo = ''">Dar de baja</button>
             </div>
           </div>
@@ -132,6 +134,8 @@
 import InputMonto from '../common/InputMonto.vue'
 import { ref, computed, onMounted } from 'vue'
 import { useApi } from '../../composables/useApi'
+import { usePdfOutput } from '../../composables/usePdfOutput'
+import { useUbicacionDocumento } from '../../composables/useUbicacionDocumento'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useAuthStore } from '../../stores/useAuthStore'
 import { parseUtc } from '../../utils/fechas'
@@ -227,19 +231,13 @@ const guardarPresupuesto = async (d) => {
 }
 
 // El PDF se pide con el token y se abre desde un blob (un enlace directo no llevaría la sesión).
+const { previsualizarPDF } = usePdfOutput()
+const { abrirUbicacion, descargarLegajo, esEscritorio } = useUbicacionDocumento()
 const verPdf = async (d) => {
   try {
     const res = await fetch(`${API_BASE}/ot-documentos/item/${d.id}/archivo`, { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo abrir el PDF')
-    const url = URL.createObjectURL(await res.blob())
-    const ventana = window.open(url, '_blank')
-    if (!ventana) {
-      // Si el visor bloquea la ventana nueva, se descarga.
-      const a = document.createElement('a')
-      a.href = url; a.download = d.nombre_original || `${d.tipo}_v${d.version}.pdf`
-      document.body.appendChild(a); a.click(); a.remove()
-    }
-    setTimeout(() => URL.revokeObjectURL(url), 60000)
+    await previsualizarPDF(await res.blob(), d.nombre_original || `${d.tipo}_v${d.version}.pdf`)   // app: visor integrado; web: pestaña nueva
   } catch (err) { toast.error(errMsg(err)) }
 }
 

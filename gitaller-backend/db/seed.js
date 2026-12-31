@@ -110,6 +110,10 @@ async function inicializarRolesYPermisos() {
         { clave: 'tesoreria_gestionar', modulo: 'Finanzas', desc: 'Registrar movimientos de caja y banco, arqueos, conciliar extractos y manejar cheques.' },
         { clave: 'contabilidad_ver', modulo: 'Contabilidad', desc: 'Ver el plan de cuentas, el libro diario, el mayor, el balance, el Libro IVA y el cierre mensual.' },
         { clave: 'contabilidad_gestionar', modulo: 'Contabilidad', desc: 'Editar el plan de cuentas, cargar asientos manuales y cerrar o reabrir períodos.' },
+        // Firma del cliente
+        { clave: 'firma_solicitar', modulo: 'Firma del cliente', desc: 'Pedir la firma del cliente en la pantalla de firma y ver su estado en la OT.' },
+        { clave: 'firma_pantalla', modulo: 'Firma del cliente', desc: 'Usar la pantalla de firma (equipo del mostrador o tablet donde firma el cliente).' },
+        { clave: 'firma_omitir', modulo: 'Firma del cliente', desc: 'Registrar que una OT sigue sin la firma del cliente, con el motivo.' },
         // SRT (tiempos de reparación)
         { clave: 'srt_ver', modulo: 'SRT', desc: 'Buscar operaciones SRT por código o palabra clave.' },
         { clave: 'srt_cargar', modulo: 'SRT', desc: 'Dar de alta una operación SRT desde el buscador cuando todavía no está en el catálogo.' },

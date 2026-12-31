@@ -11,6 +11,7 @@
 //   con el plugin de fs y abrirlo con el lector de PDF del sistema
 //   (plugin opener), o dejar elegir dónde guardarlo (plugin dialog).
 import { useToast, errMsg } from './useToast'
+import { abrirVisor } from './visorPdf'
 
 const isTauri = () =>
   typeof window !== 'undefined' && window.__TAURI_INTERNALS__ !== undefined
@@ -29,13 +30,10 @@ function nombreSeguro(filename) {
 export function usePdfOutput() {
   const toast = useToast()
 
-  // Previsualizar: en navegador abre una pestaña nueva. En Tauri escribe
-  // un archivo temporal en la carpeta de caché de la app y lo abre con la
-  // aplicación de PDF por defecto del sistema operativo.
-  const previsualizarPDF = async (blob, filename = 'documento.pdf') => {
+  // Abrir con el programa de PDF del sistema: escribe un archivo temporal en la carpeta de caché de la app.
+  const abrirConSistema = async (blob, filename = 'documento.pdf') => {
     const nombre = nombreSeguro(filename)
-
-    if (isTauri()) {
+    {
       try {
         const { writeFile, mkdir, BaseDirectory } = await import('@tauri-apps/plugin-fs')
         const { openPath } = await import('@tauri-apps/plugin-opener')
@@ -51,17 +49,28 @@ export function usePdfOutput() {
       } catch (err) {
         toast.error('No se pudo abrir la previsualización: ' + errMsg(err))
       }
-      return
     }
+  }
 
-    // Navegador: comportamiento original, pestaña nueva con el blob.
+  // Previsualizar: en la app de escritorio se ve dentro de la propia app (visor integrado);
+  // en el navegador (versión web) se abre en una pestaña nueva y, si el navegador la bloquea, se descarga.
+  const previsualizarPDF = async (blob, filename = 'documento.pdf') => {
+    const nombre = nombreSeguro(filename)
+    if (isTauri()) { abrirVisor(blob, nombre); return }
+
     const blobUrl = URL.createObjectURL(blob)
-    window.open(blobUrl, '_blank')
+    const ventana = window.open(blobUrl, '_blank')
+    if (!ventana) {
+      const a = document.createElement('a')
+      a.href = blobUrl; a.download = nombre
+      document.body.appendChild(a); a.click(); a.remove()
+    }
+    setTimeout(() => URL.revokeObjectURL(blobUrl), 60000)
   }
 
   // Descargar: en navegador dispara la descarga estándar. En Tauri abre
   // el diálogo nativo "Guardar como" y escribe el archivo ahí.
-  const descargarPDF = async (blob, filename = 'documento.pdf') => {
+  const descargarPDF = async (blob, filename = 'documento.pdf', filtros = [{ name: 'PDF', extensions: ['pdf'] }]) => {
     const nombre = nombreSeguro(filename)
 
     if (isTauri()) {
@@ -71,15 +80,15 @@ export function usePdfOutput() {
 
         const destino = await save({
           defaultPath: nombre,
-          filters: [{ name: 'PDF', extensions: ['pdf'] }]
+          filters: filtros
         })
         if (!destino) return // el usuario canceló el diálogo
 
         const bytes = await blobToUint8Array(blob)
         await writeFile(destino, bytes)
-        toast.success('PDF guardado correctamente.')
+        toast.success('Archivo guardado correctamente.')
       } catch (err) {
-        toast.error('No se pudo guardar el PDF: ' + errMsg(err))
+        toast.error('No se pudo guardar el archivo: ' + errMsg(err))
       }
       return
     }
@@ -95,5 +104,5 @@ export function usePdfOutput() {
     setTimeout(() => URL.revokeObjectURL(blobUrl), 5000)
   }
 
-  return { previsualizarPDF, descargarPDF, isTauri }
+  return { previsualizarPDF, descargarPDF, abrirConSistema, isTauri }
 }

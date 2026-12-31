@@ -34,6 +34,15 @@ export const pieDePagina = (d, titulo) => {
   return `${titulo} ${d.ot} · Rev. ${i.revision}${i.sellada ? ' SELLADA' : ''} · ${copia} · Impreso ${i.impreso_en ? fechaCorta(i.impreso_en.replace(' ', 'T')) : ''} por: ${i.impreso_por} · Copia n.° ${i.copia_numero}`
 }
 
+// Firma del cliente tomada en pantalla: la imagen, quién firmó y el sello propio de la firma.
+const dibujarFirma = (doc, f, x, y, w, h) => {
+  if (!f || !f.png) return
+  try { doc.addImage(f.png, 'PNG', x + 2, y, w - 4, h - 5) } catch (_) { /* si la imagen no se puede dibujar, queda el recuadro en blanco */ }
+  doc.setFont('helvetica', 'normal'); doc.setFontSize(5.5); doc.setTextColor(60)
+  const rel = f.relacion === 'autorizado' ? 'autorizado' : 'titular'
+  doc.text(`Firmó en pantalla: ${f.nombre} · DNI ${f.dni} · ${rel} · ${f.fecha || ''} · Sello ${String(f.hash_firma || '').slice(0, 16)}`, x + 1.5, y + h - 1, { maxWidth: w - 3 })
+}
+
 export async function armarDocumentoPDF(d) {
   const [m1, m2] = await Promise.all([import('jspdf'), import('jspdf-autotable')])
   const jsPDF = m1.jsPDF || m1.default
@@ -127,6 +136,7 @@ export async function armarDocumentoPDF(d) {
     firma(M, 70, 'CLIENTE: autoriza los trabajos y declara conocer y aceptar las condiciones generales de reparación del dorso', 'Firma, aclaración y DNI')
     firma(M + 72, 56, 'ASESOR DE SERVICIO', d.asesor || 'Firma y legajo')
     firma(M + 130, 60, 'JEFE DE TALLER', 'Firma y legajo')
+    dibujarFirma(doc, d.firma, M, y + 7, 70, 21)
     // Dorso
     let y2 = cabecera('ORDEN DE TRABAJO', `N° ${d.ot}`, cajaCabecera([['Cliente', (d.cliente.nombre || '').slice(0, 22)], ['Patente', d.unidad.patente]]))
     y2 = titulo('CONDICIONES GENERALES DE REPARACIÓN', y2 + 2) + 4
@@ -181,11 +191,12 @@ export async function armarDocumentoPDF(d) {
     doc.text([`Prueba de ruta: ${caja(d.datos.prueba_ruta)} realizada     Km salida: ${miles(d.km_salida) || '—'}`, `Controló: ${d.control.jefe || '—'}${d.control.fecha_cierre ? ` · ${fechaCorta(d.control.fecha_cierre.replace(' ', 'T'))}` : ''}`,
       `Entrega al cliente: ${fechaCorta(d.entrega.replace(' ', 'T')) || '—'}`, `Factura N°: ${d.factura_nro || '____________'}`], M + 2, y + 10)
     doc.line(M + 100, y + 22, M + ANCHO - 8, y + 22); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('Firma, aclaración y DNI', M + 94 + (ANCHO - 94) / 2, y + 26, { align: 'center' })
+    dibujarFirma(doc, d.firma, M + 94, y + 5, ANCHO - 94, 24)
     y += 35
-    y = titulo('HISTORIAL DE MODIFICACIONES', y) + 2
+    y = titulo('HISTORIAL DE LA OT', y) + 2
     autoTable(doc, { startY: y, margin: { left: M, right: M }, theme: 'grid', styles: { fontSize: 7, cellPadding: 1.1 }, headStyles: { fillColor: [235, 235, 235], textColor: 0 },
-      head: [['Rev.', 'Fecha y hora', 'Usuario', 'Causa', 'Qué cambió']], body: d.historial.slice(-12).map(h => [h.rev, fechaCorta((h.fecha || '').replace(' ', 'T')), h.usuario, h.causa, h.accion]),
-      columnStyles: { 0: { cellWidth: 9 }, 1: { cellWidth: 28 } } })
+      head: [['Fecha y hora', 'Evento', 'Responsable', 'Detalle']], body: d.historial.length ? d.historial.map(h => [fechaCorta((h.fecha || '').replace(' ', 'T')), h.evento, h.quien, h.detalle]) : [['', '— sin movimientos registrados —', '', '']],
+      columnStyles: { 0: { cellWidth: 28 }, 1: { cellWidth: 32 }, 2: { cellWidth: 36 } } })
     y = doc.lastAutoTable.finalY + 5
     if (y > 270) { doc.addPage(); pagina += 1; y = 15 }
     doc.setDrawColor(150); doc.rect(M, y, ANCHO, 22); doc.setFont('helvetica', 'bold'); doc.setFontSize(6.5); doc.setTextColor(...gris); doc.text('SELLO DE INTEGRIDAD', M + 2, y + 4)

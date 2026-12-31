@@ -166,4 +166,33 @@ async function rutaArchivo(id) {
     return { abs, nombre: doc.nombre_original || `${doc.tipo}_v${doc.version}.${ext || 'pdf'}`, mime: MIME_POR_EXT[ext] || 'application/octet-stream', tipo: doc.tipo };
 }
 
-module.exports = { prepararCarpetaOt, SUBCARPETAS, listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };
+// Legajo completo para descargar: todos los documentos de una OT (o de todas las OT de una unidad) en un .zip,
+// con una carpeta por OT y un LEEME.txt con lo incluido y lo que no se encontró en la carpeta.
+const limpiarNombre = (s) => String(s || '').replace(/[\\/:*?"<>|\x00-\x1f]/g, '_').trim() || 'archivo';
+async function zipDeLegajo({ ot = null, patente = null, soloFotos = false }) {
+    const { crearZip } = require('../../utils/zip');
+    const filas = ot
+        ? await all(`SELECT d.*, d.ot AS ot_doc FROM ot_documentos d WHERE d.ot = ? AND d.borrado_en IS NULL ORDER BY d.subido_en, d.id`, [ot])
+        : await all(`SELECT d.*, d.ot AS ot_doc FROM ot_documentos d JOIN ordenes o ON o.ot = d.ot WHERE o.patente = ? AND d.borrado_en IS NULL ORDER BY d.ot, d.subido_en, d.id`, [patente]);
+    const base = await carpetaBase();
+    const entradas = [], incluidos = [], faltan = [], usados = new Set();
+    for (const d of filas) {
+        if (soloFotos && d.tipo !== 'foto') continue;
+        const abs = path.resolve(base, d.ruta_relativa || '');
+        const ext = path.extname(d.nombre_original || abs) || '.pdf';
+        const original = limpiarNombre(d.nombre_original || `${d.tipo}_v${d.version}${ext}`);
+        let nombre = `${ot ? '' : `OT ${limpiarNombre(d.ot_doc)}/`}${limpiarNombre(d.tipo)}_${original}`;
+        for (let n = 2; usados.has(nombre.toLowerCase()); n++) nombre = nombre.replace(/(\.[^./]*)?$/, `_${n}$1`);
+        usados.add(nombre.toLowerCase());
+        if ((abs !== base && !abs.startsWith(base + path.sep)) || !fs.existsSync(abs)) { faltan.push(`OT ${d.ot_doc} · ${d.tipo} · ${d.nombre_original || d.ruta_relativa}`); continue; }
+        entradas.push({ nombre, datos: fs.readFileSync(abs), fecha: new Date(d.subido_en ? String(d.subido_en).replace(' ', 'T') + 'Z' : Date.now()) });
+        incluidos.push(`${nombre}  (OT ${d.ot_doc}, subido ${d.subido_en || ''})`);
+    }
+    if (!entradas.length && !faltan.length) throw fail(404, 'Todavía no hay documentos en este legajo.');
+    const leeme = [`Legajo ${ot ? `de la OT ${ot}` : `de la unidad ${patente}`}`, `Generado: ${new Date().toISOString().slice(0, 16).replace('T', ' ')} (UTC)`, '', `Incluidos (${incluidos.length}):`, ...incluidos.map(x => `  - ${x}`),
+        ...(faltan.length ? ['', `No se encontraron en la carpeta de documentos (${faltan.length}):`, ...faltan.map(x => `  - ${x}`)] : [])].join('\r\n');
+    entradas.push({ nombre: 'LEEME.txt', datos: Buffer.from(leeme, 'utf8') });
+    return { zip: crearZip(entradas), nombre: ot ? `legajo-OT-${limpiarNombre(ot)}.zip` : `legajo-${limpiarNombre(patente)}.zip` };
+}
+
+module.exports = { zipDeLegajo, prepararCarpetaOt, SUBCARPETAS, listar, listarDeTurno, subirATurno, subir, actualizarPresupuesto, borrar, rutaArchivo, TIPOS, ESTADOS_PRESUPUESTO };

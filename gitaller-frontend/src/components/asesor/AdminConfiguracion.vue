@@ -150,6 +150,7 @@
     <!-- 4b. Módulos y tiempos -->
     <ConfigCorreoRepuestos />
     <ConfigRecordatorios />
+    <ConfigFirmaCliente />
     <ConfigPlazosGarantia />
 
     <section class="card config-block">
@@ -305,6 +306,7 @@
 <script setup>
 import ConfigCorreoRepuestos from './ConfigCorreoRepuestos.vue'
 import ConfigRecordatorios from './ConfigRecordatorios.vue'
+import ConfigFirmaCliente from './ConfigFirmaCliente.vue'
 import ConfigPlazosGarantia from './ConfigPlazosGarantia.vue'
 import ConfigActualizaciones from './ConfigActualizaciones.vue'
 import AdminDiagnostico from './AdminDiagnostico.vue'

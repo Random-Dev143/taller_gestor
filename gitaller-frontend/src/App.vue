@@ -5,6 +5,7 @@
     <SessionExpiryModal />
     <ModalCausa />
     <BloqueoInactividad />
+    <VisorPdf />
   </div>
 </template>
 
@@ -13,6 +14,7 @@ import ToastContainer from './components/common/ToastContainer.vue';
 import SessionExpiryModal from './components/common/SessionExpiryModal.vue';
 import ModalCausa from './components/common/ModalCausa.vue';
 import BloqueoInactividad from './components/common/BloqueoInactividad.vue';
+import VisorPdf from './components/common/VisorPdf.vue';
 import { onMounted } from 'vue';
 import { invoke } from '@tauri-apps/api/core';
 import { getVersion } from '@tauri-apps/api/app';

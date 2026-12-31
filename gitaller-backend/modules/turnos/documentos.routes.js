@@ -28,6 +28,13 @@ router.get('/item/:id/archivo', manejar(async (req, res) => {
     res.sendFile(abs);
 }));
 
+// Ubicación del archivo en la carpeta de documentos (para abrirla en el explorador de la PC donde está la carpeta).
+router.get('/item/:id/ubicacion', manejar(async (req, res) => {
+    const { abs, tipo } = await docs.rutaArchivo(Number(req.params.id));
+    if (soloFotos(req) && tipo !== 'foto') return res.status(403).json({ error: 'No tenés permiso para ver este documento.' });
+    res.json({ ruta: abs });
+}));
+
 router.put('/item/:id', requireAuth(['ot_documento_subir']), manejar(async (req, res) => {
     res.json(await docs.actualizarPresupuesto(Number(req.params.id), req.body, req.usuario));
 }));
@@ -45,6 +52,19 @@ router.get('/turno/:id', manejar(async (req, res) => {
 
 router.post('/turno/:id', requireAuth(['ot_documento_subir']), recibirArchivoLegajo, manejar(async (req, res) => {
     res.json(await docs.subirATurno(Number(req.params.id), req.file, req.body, req.usuario));
+}));
+
+// Legajo completo en un .zip (todas las PC pueden descargarlo, también las que no son el servidor).
+const enviarZip = (res, { zip, nombre }) => {
+    res.setHeader('Content-Type', 'application/zip');
+    res.setHeader('Content-Disposition', `attachment; filename="${encodeURIComponent(nombre)}"`);
+    res.send(zip);
+};
+router.get('/unidad/:patente/zip', manejar(async (req, res) => {
+    enviarZip(res, await docs.zipDeLegajo({ patente: String(req.params.patente), soloFotos: soloFotos(req) }));
+}));
+router.get('/:ot/zip', manejar(async (req, res) => {
+    enviarZip(res, await docs.zipDeLegajo({ ot: String(req.params.ot), soloFotos: soloFotos(req) }));
 }));
 
 router.get('/:ot', manejar(async (req, res) => {

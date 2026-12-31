@@ -584,6 +584,7 @@ async function entregar(tarjetaId, usuario) {
     await sincronizar({ usuario: 'sistema', causa: 'Antes de entregar' });
     const act = await get(`SELECT etapa, ot FROM tablero_tarjetas WHERE id = ?`, [tarjetaId]);
     if (act.etapa !== 'listo' || !act.ot) throw fail(409, 'Solo se entrega lo que está en "Listo para la entrega": con factura (o con cuenta corriente) y sin pendientes. Sin cuenta corriente, primero hay que cargar la factura.');
+    await require('../os/firmas.service').exigirParaEntregar(act.ot, usuario);
     const quien = nombreUsuario(usuario);
     // Con cuenta corriente puede no haber fila de facturación todavía (se factura después): se crea al entregar.
     await run(`INSERT INTO ot_facturacion (ot, entregada_en, entregada_por) VALUES (?, CURRENT_TIMESTAMP, ?)

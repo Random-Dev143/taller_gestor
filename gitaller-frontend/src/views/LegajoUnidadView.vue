@@ -19,6 +19,7 @@
           <div v-if="contacto"><dt>Contacto</dt><dd>{{ contacto }}</dd></div>
           <div v-if="data.unidad.telefono || data.unidad.cliente_telefono"><dt>Teléfono</dt><dd>{{ data.unidad.telefono || data.unidad.cliente_telefono }}</dd></div>
         </dl>
+        <button type="button" class="btn btn-secondary btn-sm" @click="descargarLegajo(`/ot-documentos/unidad/${encodeURIComponent(data.unidad.patente)}/zip`)">Descargar legajo completo</button>
         <BotonExportar :titulo="`Legajo de la unidad ${data.unidad.patente}`" :subtitulo="`${data.unidad.cliente} · ${$modelo(data.unidad.unidad)}`" :nombre="`legajo-${data.unidad.patente}`" :hojas="hojasExport" />
       </header>
 
@@ -134,7 +135,7 @@
 
             <h5>Documentos</h5>
             <p v-if="!o.documentos.length" class="vacio">Sin documentos.</p>
-            <ul v-else class="lu__docs"><li v-for="d in o.documentos" :key="d.id"><DocFila :d="d" :puede-ver="puedeVerDocs" @ver="verPdf" /></li></ul>
+            <ul v-else class="lu__docs"><li v-for="d in o.documentos" :key="d.id"><DocFila :d="d" :puede-ver="puedeVerDocs" @ver="verPdf" @ubicacion="abrirUbicacion" /></li></ul>
           </div>
         </article>
       </section>
@@ -142,7 +143,7 @@
       <!-- ═══ Documentos ═══ -->
       <section v-else-if="tab === 'documentos'" class="card">
         <p v-if="!data.documentos.length" class="empty-state">Todavía no hay documentos cargados en las OT de esta unidad.</p>
-        <ul v-else class="lu__docs"><li v-for="d in data.documentos" :key="d.id"><DocFila :d="d" :con-ot="true" :puede-ver="puedeVerDocs" @ver="verPdf" /></li></ul>
+        <ul v-else class="lu__docs"><li v-for="d in data.documentos" :key="d.id"><DocFila :d="d" :con-ot="true" :puede-ver="puedeVerDocs" @ver="verPdf" @ubicacion="abrirUbicacion" /></li></ul>
       </section>
 
       <!-- ═══ Repuestos ═══ -->
@@ -162,6 +163,8 @@
 import { ref, computed, onMounted, nextTick, h, defineComponent } from 'vue'
 import { useRoute } from 'vue-router'
 import { useApi } from '../composables/useApi'
+import { usePdfOutput } from '../composables/usePdfOutput'
+import { useUbicacionDocumento, esEscritorio } from '../composables/useUbicacionDocumento'
 import FichaServicio from '../components/crm/FichaServicio.vue'
 import EstadoCuentaCliente from '../components/finanzas/EstadoCuentaCliente.vue'
 import { useToast, errMsg } from '../composables/useToast'
@@ -222,20 +225,20 @@ const irAOt = async (ot) => {
   document.getElementById(`ot-${ot}`)?.scrollIntoView({ behavior: 'smooth', block: 'start' })
 }
 
+const { previsualizarPDF } = usePdfOutput()
+const { abrirUbicacion, descargarLegajo } = useUbicacionDocumento()
 const verPdf = async (d) => {
   try {
     const res = await fetch(`${API_BASE}/ot-documentos/item/${d.id}/archivo`, { headers: { Authorization: `Bearer ${getToken()}` } })
     if (!res.ok) throw new Error((await res.json().catch(() => ({}))).error || 'No se pudo abrir el archivo')
-    const url = URL.createObjectURL(await res.blob())
-    window.open(url, '_blank')
-    setTimeout(() => URL.revokeObjectURL(url), 60000)
+    await previsualizarPDF(await res.blob(), d.nombre_original || `${d.tipo || 'documento'}.pdf`)   // app: visor integrado; web: pestaña nueva
   } catch (e) { toast.error(errMsg(e)) }
 }
 
 // Una fila de documento, usada en la OT y en la pestaña de documentos.
 const DocFila = defineComponent({
   props: { d: Object, conOt: Boolean, puedeVer: Boolean },
-  emits: ['ver'],
+  emits: ['ver', 'ubicacion'],
   setup(props, { emit }) {
     return () => h('div', { class: 'doc' }, [
       h('span', { class: 'doc__tit' }, [
@@ -245,7 +248,8 @@ const DocFila = defineComponent({
       props.d.monto ? h('span', { class: 'doc__monto' }, moneda(props.d.monto)) : null,
       props.d.tipo === 'presupuesto' ? h('span', { class: 'pill' }, String(props.d.estado_presupuesto).replace('_', ' ')) : null,
       h('span', { class: 'doc__f' }, fechaHora(props.d.subido_en)),
-      props.puedeVer ? h('button', { class: 'btn btn-outline btn-sm', onClick: () => emit('ver', props.d) }, props.d.tipo === 'foto' ? 'Ver foto' : 'Ver PDF') : null
+      props.puedeVer ? h('button', { class: 'btn btn-outline btn-sm', onClick: () => emit('ver', props.d) }, props.d.tipo === 'foto' ? 'Ver foto' : 'Ver PDF') : null,
+      props.puedeVer && esEscritorio() ? h('button', { class: 'btn btn-outline btn-sm', onClick: () => emit('ubicacion', props.d) }, 'Abrir ubicación') : null
     ])
   }
 })

@@ -299,7 +299,46 @@ async function filasDeTiempos(ot, minutosPorUt) {
     return { filas, total: tot };
 }
 
-async function documento(ot, tipo, u, { ip = '' } = {}) {
+// Línea de tiempo del trabajo para la OT impresa: lo que le interesa al cliente y al taller (apertura, asignación, cuándo y en qué trabajó
+// cada mecánico, fin de los trabajos, cierre y control). Las correcciones y cambios de datos quedan en la auditoría, no acá.
+async function lineaDeTiempo(ot, o, asesor, jefe, filasBitacora) {
+    const ev = [];
+    const nombreAsesor = asesor ? asesor.nombre : '';
+    if (o.fecha_apertura) ev.push({ ts: o.fecha_apertura, evento: 'Apertura de la OT', quien: nombreAsesor, detalle: '' });
+
+    const acts = await all(`SELECT a.id, a.descripcion, a.es_rutina FROM actividades a WHERE a.ot = ? ORDER BY a.id`, [ot]);
+    const equipo = await all(`SELECT am.actividad_id, COALESCE(l.nombre, am.legajo_mecanico) AS nombre FROM actividad_mecanicos am LEFT JOIN legajos l ON l.legajo = am.legajo_mecanico
+                              WHERE am.actividad_id IN (SELECT id FROM actividades WHERE ot = ?) ORDER BY am.rowid`, [ot]);
+    const mecanicosDe = (id) => equipo.filter(e => e.actividad_id === id).map(e => e.nombre).join(', ');
+    // Asignación: la hora sale del registro de altas de tareas; si coincide la cantidad se asigna cada hora a su tarea, si no se informa en general.
+    const altas = (filasBitacora || []).filter(f => /^POST \/actividades\/orden\//.test(f.accion || '')).slice().reverse();
+    const tareas = acts.filter(a => !a.es_rutina);
+    if (altas.length && altas.length === tareas.length) {
+        altas.forEach((f, i) => ev.push({ ts: f.creado_en, evento: 'Asignación', quien: mecanicosDe(tareas[i].id), detalle: tareas[i].descripcion }));
+    } else if (altas.length) {
+        ev.push({ ts: altas[0].creado_en, evento: 'Asignación de tareas', quien: [...new Set(equipo.map(e => e.nombre))].join(', '), detalle: tareas.map(t => t.descripcion).join(' · ') });
+    }
+
+    const tramos = await all(`SELECT t.inicio, t.fin, a.descripcion, COALESCE(l.nombre, t.legajo_mecanico) AS nombre
+                              FROM tiempos_actividad t JOIN actividades a ON a.id = t.actividad_id LEFT JOIN legajos l ON l.legajo = t.legajo_mecanico
+                              WHERE a.ot = ? ORDER BY t.inicio, t.id`, [ot]);
+    for (const t of tramos) {
+        const ini = aLocal(t.inicio), fin = aLocal(t.fin);
+        const min = t.fin ? Math.max(0, Math.round((new Date(String(t.fin).replace(' ', 'T') + 'Z') - new Date(String(t.inicio).replace(' ', 'T') + 'Z')) / 60000)) : null;
+        ev.push({ ts: t.inicio, evento: 'Trabajo', quien: t.nombre, detalle: `${t.descripcion} · ${ini ? ini.slice(11) : ''} a ${fin ? fin.slice(11) : 'en curso'}${min !== null ? ` (${min} min)` : ''}` });
+    }
+    const fines = tramos.filter(t => t.fin).map(t => t.fin).sort();
+    if (fines.length && !tramos.some(t => !t.fin)) ev.push({ ts: fines[fines.length - 1], evento: 'Fin de los trabajos', quien: '', detalle: '' });
+
+    const control = (filasBitacora || []).find(f => /\/ordenes\/[^/]+\/controlar$/.test(f.accion || ''));
+    const ctl = o.controlada ? (o.fecha_cierre || (control && control.creado_en)) : null;
+    if (ctl) ev.push({ ts: ctl, evento: 'Control y cierre', quien: jefe ? jefe.nombre : '', detalle: '' });
+
+    return ev.filter(e => aLocal(e.ts)).sort((a, b) => String(a.ts).replace('T', ' ').localeCompare(String(b.ts).replace('T', ' ')))
+        .map(e => ({ fecha: aLocal(e.ts), evento: e.evento, quien: e.quien, detalle: e.detalle }));
+}
+
+async function documento(ot, tipo, u, { ip = '', registrar = true } = {}) {
     if (!TIPOS_DOC.includes(tipo)) throw err(400, `Tipo de documento inválido. Usá: ${TIPOS_DOC.join(', ')}.`);
     const o = await exigirOt(ot);
     const v = await ver(ot);
@@ -314,7 +353,7 @@ async function documento(ot, tipo, u, { ip = '' } = {}) {
     const expl = await get(`SELECT causa FROM explicaciones WHERE ot = ?`, [ot]);
     const aportes = await all(`SELECT ap.legajo, COALESCE(l.nombre, ap.legajo) AS nombre, ap.actividades FROM aportes ap LEFT JOIN legajos l ON l.legajo = ap.legajo WHERE ap.ot = ? ORDER BY ap.id`, [ot]);
     const hist = await bitacora.listar({ entidad: 'orden', entidad_id: ot, por_pagina: 200 });
-    const historial = hist.filas.slice().reverse().map((f, i) => ({ rev: i + 1, fecha: aLocal(f.creado_en), usuario: f.usuario + (f.legajo ? ` (leg. ${f.legajo})` : ''), causa: f.causa || (i === 0 ? 'Alta de la OT' : ''), accion: f.accion }));
+    const historial = await lineaDeTiempo(ot, o, asesor, jefe, hist.filas);
     const piezasUsadas = v.piezas;
     const tiempos = await filasDeTiempos(ot, minUt);
     const prioridad = v.lleva_reclamo || v.datos.retorno ? 'ALTA' : 'NORMAL';
@@ -338,6 +377,8 @@ async function documento(ot, tipo, u, { ip = '' } = {}) {
     const { n } = await get(`SELECT COUNT(*) AS n FROM documentos_impresos WHERE ot = ? AND tipo = ?`, [ot, tipo]);
     const copia = n + 1;
     const rev = v.revision;
+    // Vista previa (la pantalla donde firma el cliente): no cuenta como copia impresa ni deja registro.
+    if (!registrar) return { ...datos, impresion: { tipo, revision: rev.numero, sellada: rev.sellada, copia_numero: copia, hash, codigo_qr: '', vista_previa: true, impreso_en: aLocal(new Date().toISOString()), impreso_por: '', original: copia === 1 } };
     await run(`INSERT INTO documentos_impresos (ot, tipo, revision, copia_numero, hash_doc, usuario) VALUES (?,?,?,?,?,?)`, [ot, tipo, rev.numero, copia, hash, quien(u).usuario]);
     await bitacora.registrar({ entidad: 'orden', entidad_id: ot, accion: 'OS_IMPRIMIR', despues: { tipo, revision: rev.numero, copia, hash }, causa: '', ...quien(u), ip, ruta: `/api/cumplimiento/os/${ot}/documento/${tipo}` });
     return { ...datos, impresion: { tipo, revision: rev.numero, sellada: rev.sellada, copia_numero: copia, hash, codigo_qr: `GIT|${ot}|${tipo}|${copia}|${hash.slice(0, 12)}`, impreso_en: aLocal(new Date().toISOString()), impreso_por: `${quien(u).usuario}${u.legajo ? ` (leg. ${u.legajo})` : ''}`, original: copia === 1 } };

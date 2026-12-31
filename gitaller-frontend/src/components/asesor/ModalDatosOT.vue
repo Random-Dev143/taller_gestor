@@ -1,5 +1,6 @@
 <template>
   <div class="modal-overlay" @click.self="$emit('close')">
+    <ModalFirmaCliente v-if="modalFirma" :ot="ot" @close="modalFirma = false" />
     <div class="modal-content ficha-ot" role="dialog" aria-modal="true">
       <button type="button" class="close-btn" @click="$emit('close')" aria-label="Cerrar">&times;</button>
       <h2>Datos y documentos · OT {{ ot }}</h2>
@@ -126,6 +127,7 @@
             <button class="btn btn-success" :disabled="guardando || !puedeEditar">{{ guardando ? 'Guardando...' : 'Guardar' }}</button>
             <button type="button" class="btn btn-secondary" :disabled="!puedeImprimir" @click="imprimir('ingreso')">OT de ingreso (con dorso)</button>
             <button type="button" class="btn btn-secondary" :disabled="!puedeImprimir" @click="imprimir('cierre')">Orden de cierre</button>
+            <button v-if="firmaActiva && puedeFirma" type="button" class="btn btn-secondary" @click="modalFirma = true">Firma del cliente</button>
             <button v-if="v.lleva_reclamo" type="button" class="btn btn-warning" :disabled="!puedeImprimir" @click="imprimir('garantia')">Anexo de garantía</button>
           </div>
         </form>
@@ -146,6 +148,7 @@
 
 <script setup>
 import { ref, computed, onMounted } from 'vue'
+import ModalFirmaCliente from './ModalFirmaCliente.vue'
 import { useApi } from '../../composables/useApi'
 import { useToast, errMsg } from '../../composables/useToast'
 import { useDocumentosOT } from '../../composables/useDocumentosOT'
@@ -167,6 +170,9 @@ const v = ref(null); const cargando = ref(true); const guardando = ref(false); c
 const f = ref({}); const u = ref({}); const g = ref({}); const ops = ref([]); const piezas = ref([])
 const qSrt = ref(''); const resultadosSrt = ref([])
 const permisos = computed(() => authStore.usuario?.permisos || [])
+const firmaActiva = ref(false)
+const modalFirma = ref(false)
+const puedeFirma = computed(() => permisos.value.includes('firma_solicitar'))
 const puedeEditar = computed(() => permisos.value.includes('ot_editar') || permisos.value.includes('os_editar'))
 const puedeImprimir = computed(() => !!v.value && !guardando.value)
 const minutosPorUt = computed(() => Number(configStore.config?.minutos_por_ut) > 0 ? Number(configStore.config.minutos_por_ut) : 6)
@@ -224,7 +230,7 @@ const verificarCopia = async () => {
   catch (e) { resultadoQR.value = { valida: false, motivo: errMsg(e) } }
 }
 const imprimir = async (tipo) => { await imprimirDoc(props.ot, tipo); await cargar() }
-onMounted(cargar)
+onMounted(async () => { cargar(); try { firmaActiva.value = !!(await fetchJSON('/firmas/config')).activo } catch (_) { /* sin firma */ } })
 </script>
 
 <style scoped>

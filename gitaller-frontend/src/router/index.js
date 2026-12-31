@@ -101,6 +101,13 @@ const routes = [
     meta: { requiresAuth: true, requiredPermission: 'tarea_ver_propias' }
   },
   {
+    // Pantalla táctil donde firma el cliente: pantalla completa, sin menú ni bloqueo por inactividad.
+    path: '/firmar',
+    name: 'firmar',
+    component: () => import('../views/FirmaPantallaView.vue'),
+    meta: { requiresAuth: true, requiredPermission: 'firma_pantalla' }
+  },
+  {
     path: '/sala',
     name: 'sala',
     component: () => import('../views/SalaEsperaView.vue'),

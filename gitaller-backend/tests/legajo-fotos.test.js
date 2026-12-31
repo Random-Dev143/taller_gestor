@@ -83,3 +83,25 @@ test('el permiso nuevo aparece en el catálogo de permisos', async () => {
     const perms = (await get('/api/roles/permisos', { token: admin })).data;
     expect(JSON.stringify(perms)).toContain('ot_foto_subir');
 });
+
+test('el legajo completo se descarga en un .zip (OT y unidad); el mecánico solo recibe las fotos', async () => {
+    const pedir = (token, ruta) => fetch(`${baseURL()}/api/ot-documentos${ruta}`, { headers: { Authorization: `Bearer ${token}` } });
+    const r = await pedir(admin, `/${OT}/zip`);
+    expect(r.status).toBe(200);
+    expect(r.headers.get('content-type')).toBe('application/zip');
+    expect(decodeURIComponent(r.headers.get('content-disposition'))).toContain(`legajo-OT-${OT}.zip`);
+    const zip = Buffer.from(await r.arrayBuffer());
+    const texto = zip.toString('latin1');
+    expect(texto).toContain('LEEME.txt');
+    expect(texto).toMatch(/oc_/);            // el PDF de la OC
+    expect(texto).toMatch(/foto_/);          // y las fotos
+    expect(zip.readUInt32LE(zip.length - 22)).toBe(0x06054b50);
+    // por unidad: agrupa en una carpeta por OT
+    const u = await pedir(admin, `/unidad/${encodeURIComponent('LF' + s)}/zip`);
+    expect(u.status).toBe(200);
+    expect(Buffer.from(await u.arrayBuffer()).toString('latin1')).toContain(`OT ${OT}/`);
+    // el mecánico con permiso de fotos: sin la OC
+    const m = Buffer.from(await (await pedir(mec, `/${OT}/zip`)).arrayBuffer()).toString('latin1');
+    expect(m).toMatch(/foto_/);
+    expect(m).not.toMatch(/oc_/);
+});
