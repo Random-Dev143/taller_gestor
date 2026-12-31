@@ -18,10 +18,10 @@
         <label>Hasta:</label>
         <input type="date" v-model="hasta" class="form-control date-input" />
       </div>
-      <button class="btn" @click="descargar" :disabled="!periodoValido || ocupado">
+      <button class="btn" @click="descargar" :disabled="!periodoValido || !!ocupado">
         {{ ocupado === 'descargar' ? 'Generando...' : 'Descargar planilla' }}
       </button>
-      <button class="btn btn-outline" @click="guardarEnCarpeta" :disabled="!periodoValido || ocupado || !estado.carpeta"
+      <button class="btn btn-outline" @click="guardarEnCarpeta" :disabled="!periodoValido || !!ocupado || !estado.carpeta"
         :title="estado.carpeta ? 'Guarda una copia en ' + estado.carpeta : 'Configure la carpeta en Configuración'">
         {{ ocupado === 'guardar' ? 'Guardando...' : 'Guardar en carpeta' }}
       </button>
